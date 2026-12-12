@@ -136,6 +136,35 @@ hacer que vectores muy pequeños ocupen menos de un píxel. Las muestras describ
 los nodos de la malla, sin certificar el comportamiento entre ellos.
 Las regresiones están en `tests.test_precision_muestras` y `tests.test_compatibilidad_ed_av`.
 
+#### Identidad de la notación después de H
+
+Los pasos se archivan dentro de `resultado`, así que reescribir ED-02 y AV-01 cambia
+lo guardado y la misma entrada necesita otra identidad.
+
+| Ruta | Esquema de escritura | Lector añadido |
+| --- | --- | --- |
+| `ecuaciones-ordinarias` | 4 | 3 → 4. Se suma a los lectores 1 y 2. |
+| `geometria-vectorial` | 2 | 1 → 2. |
+| Las demás rutas de ED y AV | Sin cambio | — |
+
+Los dos lectores nuevos solo añaden en memoria `procedimiento_anterior` cuando los pasos
+guardados tienen la escritura anterior (`(μy)′ = μ (q)` o las barras seguidas de la
+proyección). El aviso habla de la notación, no del resultado, y no toca pasos, valores,
+resumen ni bytes. En el PDF acompaña a Completo y Esencial. Respuestas no imprime el
+procedimiento y tampoco el aviso. Las advertencias de ED-01 y NUM-01 siguen igual.
+
+Los documentos nuevos cumplen este contrato:
+
+- el factor se define con `P′ = p` y `μ = exp(P)`, y `μ(x)·q(x)` se escribe como
+  producto (con `q = 0`, `μ(x)·0 = 0`). La hoja web conserva ese punto;
+- la rama con particular usa `y = Y + A·exp(−(P(x) − P(x₀)))` con
+  `A = y₀ − Y(x₀)`, y `Y = 0` si la ecuación es homogénea. Sin condición inicial la
+  constante es `C`, arbitraria;
+- la proyección se escribe como `((A · B)/(B · B)) B`, después el cociente exacto y
+  el vector. Con `B` nulo no hay paso ni división.
+
+Las pruebas están en `tests.test_procedimientos_ed_av` y `tests.test_compatibilidad_ed_av`.
+
 ### D · PDF-01
 
 Compón la curva de C, `gradiente-direccional` con `expresion=(x+y+1)^8` y

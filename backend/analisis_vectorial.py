@@ -17,6 +17,12 @@ def _tupla(valores):
     return "(" + ", ".join(map(_numero, valores)) + ")"
 
 
+def _agrupado(n):
+    """Como factor o término de un cociente: con paréntesis si lleva signo o su propia barra."""
+    texto = _numero(n)
+    return f"({texto})" if n < 0 or n.denominator != 1 else texto
+
+
 def _paso(titulo, formula, detalle=""):
     return {"titulo": titulo, "formula": formula, "detalle": detalle}
 
@@ -269,7 +275,10 @@ def geometria(datos):
         proyeccion = multiplicar_escalar(ab / bb, b)
         componente = _normalizado((ab,), bb)[0]
         respuestas |= {"Proyección de A sobre B": _tupla(proyeccion), "Componente escalar sobre B": _numero(componente)}
-        pasos.append(_paso("Escala el vector de referencia", f"proyᵦ(A) = ({_numero(ab)}/{_numero(bb)}) B = {_tupla(proyeccion)}"))
+        pasos.append(_paso("Escala el vector de referencia",
+                           f"proyᵦ(A) = ((A · B)/(B · B)) B = ({_agrupado(ab)}/{_agrupado(bb)}) B = "
+                           f"{_agrupado(ab / bb)} B = {_tupla(proyeccion)}",
+                           "El cociente divide A · B entre B · B = ‖B‖² y multiplica a B."))
     else:
         respuestas["Proyección de A sobre B"] = "Indeterminada para B nulo"
     if len(a) == 3:

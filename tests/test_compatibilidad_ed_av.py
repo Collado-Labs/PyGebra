@@ -162,8 +162,9 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
                 texto_nuevo = cuaderno.obtener(nueva["id"])[1]
                 actual = json.loads(texto_nuevo)
                 self.assertEqual(actual["entrada"], doc["entrada"])
+                # La ED parte del esquema 2 y ya pasó también por la revisión de notación (4).
                 self.assertEqual(actual["herramienta"], doc["herramienta"] | {
-                    "esquema": doc["herramienta"]["esquema"] + 1})
+                    "esquema": 4 if area == "ed_muestras" else doc["herramienta"]["esquema"] + 1})
                 self.assertNotIn("muestreo_anterior", texto_nuevo)
                 self.assertEqual(actual["resultado"]["resultado"], pagina.context_data["resultado"])
                 self.assertNotEqual(actual["resultado"]["resultado"]["tabla"], doc["resultado"]["resultado"]["tabla"])
@@ -197,12 +198,69 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
                 self.assertNotEqual(*recursos)
                 self.assertEqual(almacen().referencias(proyecto=proyecto), referencias)
 
+    def test_procedimientos_anteriores_conviven_con_la_revision_de_notacion(self):
+        # POST sintéticos: ED 1 (41a2c83), ED 2 (728b239), ED 3 y Geometría 1 (2b1ea6a), series reducidas.
+        cuaderno = almacen()
+        proyecto = cuaderno.crear_proyecto("Notación")
+        ejercicio = cuaderno.crear_ejercicio("Procedimientos", proyecto=proyecto, numero="1")
+        nuevas = {}
+        for area, esquema, actual, antes, ahora in (
+            ("ed_coeficiente", 1, 4, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
+            ("ed_factor_v2", 2, 4, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
+            ("ed_factor", 3, 4, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
+            ("geometria", 1, 2, "proyᵦ(A) = (1/2/1/4) B = (1, 0)", "((1/2)/(1/4)) B = 2 B = (1, 0)"),
+        ):
+            with self.subTest(area=area):
+                texto = documento_historico(area)
+                doc = json.loads(texto)
+                ruta = doc["herramienta"]["ruta"]
+                self.assertEqual(doc["herramienta"]["esquema"], esquema)
+                anterior = guardar_fixture(texto, doc)
+                cuaderno.anadir([anterior], ejercicio)
+                referencias = cuaderno.referencias(proyecto=proyecto)
+                url = reverse("calculadora:" + ruta)
+                entrada = doc["entrada"]
+                nueva = self.client.post(url, entrada).context_data["resolucion_cuaderno"]
+                # ED 2 y ED 3 comparten el POST: la segunda vez ya existe la revisión nueva.
+                clave = (ruta, json.dumps(entrada, sort_keys=True))
+                self.assertEqual(nueva["estado"], "existente" if clave in nuevas else "guardada")
+                self.assertEqual(nueva["id"], nuevas.setdefault(clave, nueva["id"]))
+                self.assertNotEqual(nueva["id"], anterior)
+                repetida = self.client.post(url, entrada).context_data["resolucion_cuaderno"]
+                self.assertEqual((repetida["estado"], repetida["id"]), ("existente", nueva["id"]))
+                texto_nuevo = cuaderno.obtener(nueva["id"])[1]
+                guardado = json.loads(texto_nuevo)
+                self.assertEqual(guardado["herramienta"]["esquema"], actual)
+                self.assertNotIn("procedimiento_anterior", texto_nuevo)
+                if area != "ed_coeficiente":  # ahí la conclusión sí cambió, por ED-01
+                    self.assertEqual(guardado["resumen"], doc["resumen"])
+                self.reiniciar()
+
+                vista = "views_analisis_vectorial.presentar_analisis" if area == "geometria" else "views_edo.presentar_edo"
+                for ident, original, historica in ((anterior, texto, True), (nueva["id"], texto_nuevo, False)):
+                    esperado = contrato.decodificar(json.loads(original)["resultado"])["resultado"]
+                    with patch(f"frontend.web.calculadora.{vista}", side_effect=AssertionError("recalculó")):
+                        abierta = self.client.get(url_reabrir(ruta, ident))
+                        arbol = exportacion.arbol("resolucion", ident)
+                    self.assertEqual(abierta.context_data["resultado"], esperado)
+                    self.assertContains(abierta, "revisión anterior de la notación", count=int(historica))
+                    self.assertEqual("procedimiento_anterior" in abierta.context_data, historica)
+                    formulas = [paso["formula"] for paso in esperado["pasos"]]
+                    self.assertTrue(any((antes if historica else ahora) in f for f in formulas), formulas)
+                    for nivel in ("completo", "esencial", "respuestas"):
+                        preparado = exportacion.preparar(arbol, modelo.Opciones(nivel=nivel))
+                        self.assertEqual("revisión anterior de la notación" in preparado.fuente,
+                                         historica and nivel != "respuestas", nivel)
+                    self.assertEqual(almacen().obtener(ident)[1].encode(), original.encode())
+                self.assertEqual(almacen().referencias(proyecto=proyecto), referencias)
+
     def test_sin_plano_no_se_atribuye_un_problema_de_muestreo(self):
         datos = {"resultado": {"grafica": None, "tabla": None}}
         adaptador = registro.ADAPTADORES["ecuaciones-ordinarias"]
         self.assertEqual(adaptador.actualizar(datos, 1), datos | {"lectura_edo_anterior": True})
         self.assertEqual(adaptador.actualizar(datos, 2), datos)
-        for ruta in ("geometria-vectorial", "gradiente-direccional", "integrales-cartesianas", "teoremas-vectoriales"):
+        self.assertEqual(adaptador.actualizar(datos, 3), datos)  # sin traza, no hay aviso de notación
+        for ruta in ("gradiente-direccional", "integrales-cartesianas", "teoremas-vectoriales"):
             self.assertEqual(registro.ADAPTADORES[ruta].esquema, 1)
 
     def test_misma_entrada_y_ruta_conviven_con_una_revision_simulada_de_esquema(self):
