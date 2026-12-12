@@ -23,9 +23,10 @@ conservan `ALGEBRA_DESKTOP`, `ALGEBRA_DESKTOP_DEBUG`, el thread
 `AlgebraLineal-Waitress` y las claves internas/localStorage existentes.
 
 El repositorio se llama `Collado-Labs/PyGebra` (antes `Algebra-Lineal`). El
-actualizador, la URL del publisher del instalador y la prueba de distribución
-todavía usan el nombre anterior y dependen de la redirección de GitHub: no debe
-crearse otro repositorio con ese nombre en la organización.
+actualizador y la URL del publisher usan ya el nombre nuevo, pero las releases
+hasta 0.21.0 siguen pidiendo el anterior: no debe crearse otro repositorio con
+ese nombre en la organización. Consulta
+[las dos generaciones del actualizador](instalacion-windows.md#nombre-del-repositorio-y-generaciones-del-actualizador).
 
 El AppId de Inno Setup y el AUMID `PyGebra.Desktop` son estables entre versiones.
 Al actualizar desde 0.8.0, el instalador conserva la carpeta previa y sustituye
