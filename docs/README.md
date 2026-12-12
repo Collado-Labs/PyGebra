@@ -34,6 +34,8 @@
 
 ## Contribuir y mantener
 
+- [Mantenimiento](mantenimiento.md): qué hay en cada canal, por dónde empezar, datos
+  aislados, privacidad, dependencias, recuperación y decisiones que conviene preservar.
 - [Guía de contribución](../CONTRIBUTING.md), [entorno de desarrollo](desarrollo.md)
   y [arquitectura](arquitectura.md).
 - [Incorporar un módulo](desarrollo.md#incorporar-un-módulo) a la interfaz gráfica y a la consola.
