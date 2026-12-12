@@ -60,11 +60,26 @@ class CortesSeguros(SimpleTestCase):
     def assertMismaFormula(self, nodo, cortes):
         self.assertEqual(reconstruir(*cortes), SIN_ESPACIOS.sub("", escritura.mat(nodo)))
 
+    def test_primas_y_proyeccion_forman_un_solo_nodo_con_su_base(self):
+        for simbolo, typst in (("y′", "y'"), ("R″", "R''"), ("P′", "P'"), ("y′₀", "y'_(0)"),
+                               ("(μ(x) y(x))′", r"lr(\( μ lr(\( x \)) y lr(\( x \)) \))'")):
+            with self.subTest(simbolo=simbolo):
+                nodo, = m.lineal(simbolo)[1]
+                self.assertEqual(escritura.mat(nodo), typst)
+        proyeccion, argumento = m.lineal("proyᵦ(A)")[1]
+        self.assertEqual(proyeccion, ("sub", ("fnombre", "proy"), ("var", "B", None)))
+        self.assertEqual(escritura.mat(proyeccion), 'op("proy")_(B)')
+        self.assertEqual(argumento, ("paren", m.lineal("A"), "(", ")"))
+        self.assertEqual(m.lineal("′")[1], [("txt", "′")])
+        self.assertEqual(m.lineal("β")[1], [("var", "β", None)])
+        for texto, indice in (("Dᵤ", "u"), ("Aₓ", "x"), ("Bᵧ", "y"), ("fₓᵧ", "xy")):
+            self.assertEqual(m.lineal(texto)[1], [("sub", ("var", texto[0], None), ("num", indice))])
+
     def test_vector_ancho_se_abre_y_cada_componente_empieza_linea(self):
         nodo = lineal("R′(t) = (1, 8t^7 − 56000t^6 + 168000000t^5 − 280000000000t^4 + 280000000000000t^3 "
                       "− 168000000000000000t^2 + 56000000000000000000t − 8000000000000000000000)")
         cabeza, segmentos = escritura._segmentos(nodo)
-        self.assertEqual(SIN_ESPACIOS.sub("", cabeza), 'R"′"lr(\\(t\\))')
+        self.assertEqual(SIN_ESPACIOS.sub("", cabeza), "R'lr(\\(t\\))")
         self.assertMismaFormula(nodo, (cabeza, segmentos))
         # La relación abre, la coma separa componentes (corte forzado) y cada signo binario es un corte.
         self.assertEqual(segmentos[0][2][:2], ["=", ("a", "\\(")])  # tras la cabeza: «= (1,»
