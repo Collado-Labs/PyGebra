@@ -243,7 +243,8 @@ function Start-FakeGitHub {
                 if ($file) {
                     $source = [IO.File]::OpenRead($file)
                     try { $source.CopyTo($tls) } finally { $source.Dispose() }
-                } else {
+                } elseif ($length) {
+                    # Un 301 no tiene cuerpo: el if de $body deja $null y Write lo rechaza.
                     $tls.Write($body, 0, $body.Length)
                 }
                 $tls.Flush()
