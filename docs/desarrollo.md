@@ -18,12 +18,20 @@
 - **Textual** construye la consola interactiva. **Matplotlib** y **textual-image**
   permiten mostrar gráficas en terminales compatibles. **plotext** ofrece una
   gráfica de texto como alternativa. **colorama** da color al menú clásico.
+- **SymPy** representa y transforma las expresiones de [Cálculo](calculo.md).
+- **truststore** (solo Windows) valida los certificados del actualizador con el
+  almacén del sistema.
+- **platformdirs** localiza la carpeta de datos del historial de la consola.
 - **PyInstaller** está en el grupo `dev` y empaqueta la aplicación Windows.
   **Inno Setup** se instala aparte para [construir el instalador](instalacion-windows.md#construir-el-instalador).
+- Fuera de uv: el compilador **Typst** fijado para el PDF
+  (`scripts/obtener_typst.py`) y **Node 22** para las
+  [pruebas de navegador](pruebas.md#navegador-en-ci).
 
-Los cálculos y la interpretación de los sistemas siguen apoyándose en nuestra
-implementación del backend y en la biblioteca estándar (`random`, `fractions` y
-`re`).
+Álgebra lineal, sistemas numéricos, raíces, conjuntos, ED y AV calculan con
+nuestra implementación del backend y la biblioteca estándar (`fractions`,
+`decimal`, `ast`). [Mantenimiento](mantenimiento.md#dependencias) explica cómo
+revisar versiones y avisos de seguridad.
 
 ## Preparar el entorno
 
@@ -200,7 +208,8 @@ de cálculo existentes en [Algoritmos](algoritmos.md).
 
 ## Integración y entrega
 
-Trabaja en `feature/*` desde el `develop` actualizado y abre un PR a `develop`.
+Trabaja en una rama `feature/*`, `fix/*`, `docs/*` o `test/*` desde el `develop`
+actualizado y abre un PR a `develop`.
 La promoción estable se realiza mediante otro PR de `develop` a `main`,
 conservando ambas historias. No uses reset ni force-push para igualarlas.
 El merge a `main` dispara Release: valida el SHA del push, reutiliza CI y crea

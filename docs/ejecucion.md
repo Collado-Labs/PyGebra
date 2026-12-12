@@ -4,7 +4,9 @@
 
 Esta guía sigue la rama `develop`. Para usar el instalador publicado, consulta
 [Instalación Windows](instalacion-windows.md). Las interfaces funcionan con
-datos locales, sin servidor de base de datos, migraciones ni archivo `.env`.
+datos locales, sin servidor de base de datos ni archivo `.env`; el cuaderno aplica
+sus migraciones solo. Para probar sin tocar tus datos, usa un
+[perfil aislado](mantenimiento.md#datos-locales-y-aislamiento).
 
 ## Requisitos comunes
 
@@ -46,8 +48,11 @@ uv run --locked python manage.py runserver
 
 Abre [http://127.0.0.1:8000/](http://127.0.0.1:8000/) en un navegador moderno.
 En Inicio, Métodos numéricos y Álgebra lineal tienen accesos destacados.
-En «Otros» puedes abrir Sistemas numéricos y Conjuntos. Cálculo, Estadística,
-Ecuaciones diferenciales y Análisis vectorial aparecen como «Próximamente».
+En «Otros» puedes abrir Sistemas numéricos, Conjuntos, [Cálculo](calculo.md),
+[Ecuaciones diferenciales](ecuaciones-diferenciales.md) y
+[Análisis vectorial](analisis-vectorial.md). Estadística aparece como
+«Próximamente» y `/areas/estadistica/` responde 404. La versión publicada tiene
+menos áreas: consulta [qué hay en cada canal](mantenimiento.md#qué-hay-en-cada-canal).
 Detén el servidor con `Ctrl+C`.
 
 El servidor de Django escucha solo en tu equipo. No requiere configurar una
@@ -113,7 +118,8 @@ lista de archivos, pulsa `Enter` para localizar el archivo o `Ctrl+C` para
 copiar su ruta absoluta. La consola guarda el historial y los ajustes en
 `consola.sqlite3`, en el directorio local de datos de PyGebra. En Arch Linux
 es `${XDG_DATA_HOME:-~/.local/share}/PyGebra/`. En Windows corresponde a
-`%LOCALAPPDATA%\PyGebra\`.
+`%LOCALAPPDATA%\PyGebra\`. `main.py` siempre usa ese historial: la consola no tiene
+[perfil aislado](mantenimiento.md#datos-locales-y-aislamiento).
 
 En `/ajustes` puedes cambiar el tema, la convención decimal y el espaciado
 del procedimiento. La consola guarda estas preferencias junto al historial.
@@ -144,9 +150,11 @@ con pywebview. **Opciones → Actualizaciones** abre el
 la interfaz web es la vía compatible y recomendada para tener todas las
 funciones visuales.
 
-La ventana abre maximizada y siempre en Inicio. Entre aperturas recuerda solo
-el tema, Exacto/Decimal y la precisión decimal, en
-`%LOCALAPPDATA%\PyGebra\preferencias.json`; nunca la sesión de trabajo. Para
+La ventana abre maximizada y siempre en Inicio; nunca recuerda la sesión de
+trabajo. Las [preferencias de presentación](interfaz.md#escritorio) se guardan en
+`%LOCALAPPDATA%\PyGebra\preferencias.json` y el [cuaderno](resoluciones.md#dónde-se-guarda),
+aparte, en la misma carpeta. Para probar `desktop.py` sin tocarlos, sigue el
+[ejemplo de escritorio aislado](mantenimiento.md#datos-locales-y-aislamiento). Para
 volver o avanzar usa los botones laterales del ratón o Alt+← / Alt+→. El clic
 derecho ofrece Cortar, Copiar, Pegar y Seleccionar todo; sobre las celdas de
 matrices y vectores y el número romano abre el [menú de edición](edicion-entradas.md)
@@ -164,11 +172,14 @@ raíz:
 
 ```bash
 uv run --locked python manage.py check
-uv run --locked python -m unittest discover -s tests
+uv run --locked python -m unittest discover -v
 ```
 
 El primer comando debe terminar con `System check identified no issues`; el
-segundo debe terminar con `OK`. Para una comprobación manual de la interfaz,
+segundo debe terminar con `OK`. La suite escribe su cuaderno en un temporal propio.
+Sin el compilador Typst fijado, las pruebas que componen PDF se omiten; obtenlo con
+`uv run --locked python scripts/obtener_typst.py`. [Pruebas](pruebas.md) reúne las
+demás verificaciones. Para una comprobación manual de la interfaz,
 inicia el servidor web y verifica que puedes:
 
 1. Reducción por filas por Gauss o Gauss-Jordan.

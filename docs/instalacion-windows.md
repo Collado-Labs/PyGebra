@@ -31,10 +31,12 @@ antes de iniciar y muestra un mensaje legible si falta. La desinstalación elimi
 los archivos y accesos directos de PyGebra; conserva WebView2, que puede ser
 utilizado por otras aplicaciones.
 
-PyGebra guarda solo tus preferencias de presentación (tema, Exacto/Decimal y
-precisión) en `%LOCALAPPDATA%\PyGebra\preferencias.json`, fuera de la carpeta
-instalada. Las actualizaciones lo conservan y la desinstalación no lo borra;
-puedes eliminarlo a mano para volver a los valores iniciales.
+PyGebra guarda tus datos fuera de la carpeta instalada, en `%LOCALAPPDATA%\PyGebra`:
+las [preferencias de presentación](interfaz.md#escritorio) en `preferencias.json` y
+el [cuaderno de resoluciones](resoluciones.md#dónde-se-guarda) en
+`resoluciones.sqlite3`. Las actualizaciones los conservan y la desinstalación no
+los borra. Borra `preferencias.json` para volver a los valores iniciales; antes de
+tocar el cuaderno, copia el archivo con PyGebra cerrada.
 
 ## Actualizar PyGebra
 

@@ -71,7 +71,7 @@ Rutas relativas al repositorio; no se cambia backend matemático ni dependencias
 
 ## Verificación
 
-Comandos y acceso a los runners: [pruebas](pruebas.md#p281--selección-matricial).
+Comandos y acceso a los runners: [pruebas](registro-pruebas.md#p281--selección-matricial).
 
 - Runner P27/P28.1: **108/108**; con forced-colors activo: **112/112**.
 - Pulido: **16/16**, incluida altura del primer viewport, separación de etiquetas

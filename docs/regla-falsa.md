@@ -11,9 +11,10 @@ Escribe una función para ver su gráfica antes de elegir extremos. El teclado,
 la sintaxis y las herramientas de exploración son los mismos de [Bisección](biseccion.md#uso).
 Selecciona a y b en la curva, arrastra sus líneas o escribe los valores; después
 pulsa **Resolver por regla falsa**. La tolerancia predeterminada es `0.0001`,
-positiva y reducible; el máximo es 200 iteraciones, configurable entre 1 y 1000.
-El campo HTTP `precision` se conserva en ambos métodos, pero aquí se etiqueta
-**Tolerancia del error absoluto**.
+positiva y reducible, y es el máximo del criterio absoluto
+([umbrales de parada](fiabilidad-raices.md#umbrales-de-parada)). Admite de 1 a 1000
+iteraciones, 200 por defecto. El campo HTTP `precision` se conserva en ambos métodos;
+aquí se etiqueta **Tolerancia** y el **Criterio de parada** elige la medida.
 
 La gráfica dibuja la secante entre `(a,f(a))` y `(b,f(b))`, su corte `(xr,0)`
 y el segmento hasta `(xr,f(xr))`. La franja representa el intervalo anterior a
