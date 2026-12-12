@@ -91,8 +91,9 @@ indicar que faltan muestras utilizables.
 
 ### Resumen de lectura
 
-`registro.resumen_lectura(doc)` entrega el resumen guardado cuando existe.
-Para Regla Falsa de esquemas 1 a 4 con resumen vacío, usa el `xr` finito
+`registro.resumen_lectura(doc)` entrega la ficha del documento: el resumen guardado
+o, si lo reconoce en los datos archivados, su presentación actual
+([fichas del cuaderno](resoluciones.md#fichas-del-cuaderno)). Para Regla Falsa de esquemas 1 a 4 con resumen vacío, usa el `xr` finito
 del resultado guardado cuando `convergio` es verdadero, y el `mensaje` de
 parada guardado en los demás casos. El texto `x ≈ …` es una aproximación de
 lectura redondeada a diez cifras significativas. `xr` conserva toda su precisión
