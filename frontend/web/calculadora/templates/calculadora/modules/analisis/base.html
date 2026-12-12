@@ -73,6 +73,7 @@
     {% endif %}
     {% if resultado.pasos %}
     {% disclosure titulo="Ver procedimiento" id="procedimiento" clase="disclosure-procedure" nivel=3 %}
+        {% if procedimiento_anterior %}<p class="field-help">{{ procedimiento_anterior }}</p>{% endif %}
         {% for paso in resultado.pasos %}
         <div class="procedure-stage">
             <h4 class="stage-title">{{ paso.titulo }}</h4>

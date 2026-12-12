@@ -1,0 +1,184 @@
+{
+ "contrato": "pygebra.resolucion",
+ "version": 1,
+ "app": "0.21.0",
+ "creado": "2026-12-12T00:00:00+00:00",
+ "herramienta": {
+  "id": "ecuaciones-ordinarias",
+  "nombre": "Ecuaciones ordinarias",
+  "ruta": "ecuaciones-ordinarias",
+  "esquema": 3
+ },
+ "entrada": {
+  "metodo": [
+   "auto"
+  ],
+  "expresion": [
+   "y′+2x*y=0"
+  ],
+  "inicial": [
+   "0;3"
+  ]
+ },
+ "resultado": {
+  "resultado": {
+   "titulo": "Ecuación lineal de primer orden",
+   "pasos": [
+    {
+     "titulo": "Lleva todos los términos al primer miembro",
+     "formula": "2 xy + y′ = 0",
+     "detalle": "EDO lineal de orden 1."
+    },
+    {
+     "titulo": "Calcula el factor integrante",
+     "formula": "μ(x) = exp(x²)",
+     "detalle": "El exponente es una primitiva de p(x). μ(x) > 0."
+    },
+    {
+     "titulo": "Multiplica por el factor",
+     "formula": "(μy)′ = μ (0)",
+     "detalle": "Aplica la regla del producto antes de integrar."
+    },
+    {
+     "titulo": "Ajusta la solución homogénea",
+     "formula": "y₀ − Y(x₀) = 3",
+     "detalle": "Se eligió el exponente cero en x₀ para que su exponencial valga uno allí."
+    }
+   ],
+   "respuesta": "y(x) = 3 exp(−x²)",
+   "estado": "exacto",
+   "restricciones": [
+    "Válida para todo x real."
+   ],
+   "grafica": {
+    "x": [
+     -4.0,
+     4.0
+    ],
+    "y": [
+     -1.0,
+     7.0
+    ],
+    "series": [
+     {
+      "tipo": "campo",
+      "nombre": "Pendientes locales",
+      "puntos": [
+       [
+        -3.5467025917425543,
+        -0.33654092890106
+       ],
+       [
+        -3.4532974082574457,
+        -0.66345907109894
+       ],
+       null
+      ]
+     },
+     {
+      "tipo": "curva",
+      "nombre": "Solución particular",
+      "puntos": [
+       [
+        -4.0,
+        3.3760552415777734e-07
+       ],
+       [
+        -3.0,
+        0.00037022941226003863
+       ],
+       [
+        -2.0,
+        0.05494691666620254
+       ],
+       [
+        -1.0,
+        1.103638323514327
+       ],
+       [
+        0.0,
+        3.0
+       ],
+       [
+        1.0,
+        1.103638323514327
+       ],
+       [
+        2.0,
+        0.05494691666620254
+       ],
+       [
+        3.0,
+        0.00037022941226003863
+       ],
+       [
+        4.0,
+        3.3760552415777734e-07
+       ]
+      ]
+     },
+     {
+      "tipo": "puntos",
+      "nombre": "Condición ingresada",
+      "puntos": [
+       [
+        0.0,
+        3.0
+       ]
+      ]
+     }
+    ],
+    "titulo": "Campo de pendientes",
+    "descripcion": "Cada segmento muestra la inclinación de una solución en ese punto. Los puntos donde la pendiente no está definida se omiten. Condición ingresada (0, 3). La tabla y la curva muestran muestras aproximadas de la solución particular."
+   },
+   "tabla": {
+    "encabezado": [
+     "x (≈)",
+     "y (≈)"
+    ],
+    "filas": [
+     [
+      "-4",
+      "3.3760552415777734e-07"
+     ],
+     [
+      "-3",
+      "0.00037022941226003863"
+     ],
+     [
+      "-2",
+      "0.05494691666620254"
+     ],
+     [
+      "-1",
+      "1.103638323514327"
+     ],
+     [
+      "0",
+      "3"
+     ],
+     [
+      "1",
+      "1.103638323514327"
+     ],
+     [
+      "2",
+      "0.05494691666620254"
+     ],
+     [
+      "3",
+      "0.00037022941226003863"
+     ],
+     [
+      "4",
+      "3.3760552415777734e-07"
+     ]
+    ]
+   },
+   "enunciado": "y′+2x*y=0 · Condición inicial: 0; 3",
+   "formula_resultado": true
+  }
+ },
+ "resumen": "y(x) = 3 exp(−x²)",
+ "grafica": null
+}

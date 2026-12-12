@@ -218,9 +218,33 @@ def _muestreo_anterior(datos):
     return datos
 
 
+def _notacion_anterior(inicio, aviso):
+    """Aviso en memoria para una traza guardada con la escritura anterior; no toca pasos ni valores."""
+    def leer(datos):
+        resultado = datos.get("resultado")
+        pasos = (resultado.get("pasos") if isinstance(resultado, dict) else None) or ()
+        if any(isinstance(paso, dict) and str(paso.get("formula", "")).startswith(inicio) for paso in pasos):
+            return datos | {"procedimiento_anterior": aviso}
+        return datos
+    return leer
+
+
+_REVISION = ("El procedimiento proviene de una revisión anterior de la notación y se conserva sin recalcular. "
+             "Este aviso trata solo de cómo está escrito. ")
+_factor_anterior = _notacion_anterior(
+    "(μy)′", _REVISION + "En «(μy)′ = μ (q)», el factor μ(x) multiplica a q(x): no es μ evaluada en q. "
+    "Si aparece y₀ − Y(x₀), es la constante de la solución; en una ecuación homogénea, Y(x) = 0.")
+_proyeccion_anterior = _notacion_anterior(
+    "proyᵦ(A) = (", _REVISION + "En la proyección, el paréntesis que multiplica a B divide A · B entre B · B; "
+    "si alguno es una fracción, sus barras no se leen de izquierda a derecha.")
+
+
 def _vectorial(ruta):
     if ruta in {"campos-vectoriales", "curvas-vectoriales", "integral-linea"}:
         return Adaptador(("resultado",), esquema=2, anteriores={1: _muestreo_anterior},
+                         resumen=lambda c: c["resultado"]["respuesta"])
+    if ruta == "geometria-vectorial":
+        return Adaptador(("resultado",), esquema=2, anteriores={1: _proyeccion_anterior},
                          resumen=lambda c: c["resultado"]["respuesta"])
     return Adaptador(("resultado",), resumen=lambda c: c["resultado"]["respuesta"])
 
@@ -238,7 +262,8 @@ ADAPTADORES = {
     "limites-funciones": _CALCULO,
     "integrales-indefinidas": _CALCULO,
     "integrales-definidas": _CALCULO,
-    "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=3, anteriores={1: _edo_v1, 2: _muestreo_anterior},
+    "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=4,
+                                      anteriores={1: _edo_v1, 2: _muestreo_anterior, 3: _factor_anterior},
                                       resumen=lambda c: c["resultado"]["respuesta"]),
     # Una o varias expresiones; las filas con error se guardan con su mensaje, como se ven.
     "operaciones-matrices": Adaptador(

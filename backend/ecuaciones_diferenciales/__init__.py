@@ -143,12 +143,18 @@ def _exponencial(e, coeficiente, exponente):
     return e.multiplicar(e.racional(coeficiente), e.monotona("exp", e.racional(exponente)))
 
 
+def _restado(n):
+    return f"({numero_texto(n)})" if n < 0 else numero_texto(n)
+
+
 def _resolver_lineal(p, q, inicial):
     if not p:
         return _integracion(q, inicial)
     primitiva = p.integrar("x")
-    pasos = [_paso("Calcula el factor integrante", f"μ(x) = exp({primitiva})", "El exponente es una primitiva de p(x). μ(x) > 0."),
-             _paso("Multiplica por el factor", f"(μy)′ = μ ({q})", "Aplica la regla del producto antes de integrar.")]
+    producto = "(μ(x) y(x))′ = μ(x)·q(x)" + (f"; q(x) = {q}" if q else " = μ(x)·0 = 0")
+    pasos = [_paso("Calcula el factor integrante", f"P′(x) = p(x) = {p}; μ(x) = exp(P(x)) = exp({primitiva})",
+                   "La ecuación queda como y′ + p(x)·y = q(x). P es una primitiva de p, y μ(x) > 0."),
+             _paso("Multiplica por el factor", producto, "Aplica la regla del producto antes de integrar.")]
     constante = p.constante_si_existe
     if q and constante is None:
         if inicial:
@@ -156,7 +162,15 @@ def _resolver_lineal(p, q, inicial):
             texto = f"y(x) = [μ({x0}) ({y0}) + ∫[{x0}, x] μ(t) q(t) dt] / μ(x)"
         else:
             texto = "y(x) = [C + ∫[0, x] μ(t) q(t) dt] / μ(x)"
-        pasos.append(_paso("Integra la derivada del producto", f"q(x) = {q}", "La integral definida da una solución exacta por el teorema fundamental del cálculo."))
+        if inicial:
+            integrada = f"μ(x) y(x) = μ(x₀)·y₀ + ∫[x₀, x] μ(t)·q(t) dt; x₀ = {x0}; y₀ = {y0}"
+            constantes = "t es la variable de integración."
+        else:
+            integrada = "μ(x) y(x) = C + ∫[0, x] μ(t)·q(t) dt"
+            constantes = "t es la variable de integración y C una constante real arbitraria."
+        pasos.append(_paso("Integra la derivada del producto", integrada,
+                           f"{constantes} La integral definida da una solución exacta por el teorema fundamental del "
+                           "cálculo; al dividir entre μ(x) queda despejada y(x)."))
         return _salida("Factor integrante con cuadratura exacta", pasos, texto,
                        restricciones=[DOMINIO_GLOBAL], caso="lineal_cuadratura"), None
     particular = CERO
@@ -173,8 +187,12 @@ def _resolver_lineal(p, q, inicial):
         valor = particular.evaluar(x=x0)
         amplitud = y0 - valor
         exponente = (primitiva - Polinomio.constante(VARIABLES, primitiva.evaluar(x=x0))).escalar(-1)
-        pasos.append(_paso("Ajusta la solución homogénea", f"y₀ − Y(x₀) = {numero_texto(amplitud)}",
-                           "Se eligió el exponente cero en x₀ para que su exponencial valga uno allí."))
+        sin_particular = "" if q else "Y(x) = 0; "
+        pasos.append(_paso("Ajusta la solución homogénea",
+                           f"{sin_particular}A = y₀ − Y(x₀) = {numero_texto(y0)} − {_restado(valor)} = {numero_texto(amplitud)}",
+                           f"La solución es y(x) = Y(x) + A·exp(−(P(x) − P(x₀))), con x₀ = {numero_texto(x0)} "
+                           f"e y₀ = {numero_texto(y0)}. En x₀ la exponencial vale 1, así que A es la constante que fija "
+                           "el dato inicial."))
         e = EnvolventeReal(PRECISION_MUESTRAS)
 
         def muestra(x):
@@ -190,6 +208,8 @@ def _resolver_lineal(p, q, inicial):
     else:
         exponente = primitiva.escalar(-1)
         cola = f"C exp({exponente})"
+        pasos.append(_paso("Escribe la solución general", ("" if q else "Y(x) = 0; ") + "y(x) = Y(x) + C exp(−P(x))",
+                           "C es una constante real arbitraria: sin condición inicial no queda determinada."))
         muestra = None
     texto = (str(particular) if cola == "0" else _suma(str(particular), cola))
     return _salida("Ecuación lineal de primer orden", pasos, f"y(x) = {texto}", restricciones=[DOMINIO_GLOBAL]), muestra

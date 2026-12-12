@@ -12,7 +12,8 @@ register = template.Library()
 _ELEVADOS = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻")
 _POTENCIA = re.compile(r"\^(-?\d+)")
 # 3·x, 2·(x + 1), «2 x» y «2 xy» del motor se escriben juntos, como en el cuaderno; x·sen(x) conserva su punto.
-_PRODUCTO = re.compile(r"(?<=[\d)])\s?·\s?(?=[a-zA-Z(√])|(?<=\d) (?=[xyzt]+(?![a-zA-Z]))")
+# μ(x)·q(x) conserva su punto: junto se leería como μ evaluada en otro argumento.
+_PRODUCTO = re.compile(r"(?<=[\d)])(?<!μ\([xt]\))(?<!μ\(x₀\))\s?·\s?(?=[a-zA-Z(√])|(?<=\d) (?=[xyzt]+(?![a-zA-Z]))")
 # √(5) → √5 con vínculo; ∫[a, b] → límites apilados, que el lector de pantalla oye «de a a b».
 _MARCAS = re.compile(r"√\(([^()]*)\)|∫\[([^,\[\]]+), ([^\[\]]+)\]")
 
