@@ -116,6 +116,11 @@
             esperar(lectura() === "= 25000000000000000000000000001/1000000000000000000000000000000",
                 "Se perdió el racional exacto");
         }],
+        ["Primitiva nula con dominio partido", async () => {
+            const doc = await guardar(base + "integrales/indefinidas/", {funcion: "0/x"});
+            esperar(doc.querySelector(".calculo-valor").textContent.trim() === "F(x) = 0 + C", "Familia incorrecta");
+            esperar(doc.querySelector('[data-marca="abierta"]'), "Falta el hueco en cero");
+        }],
         ["G05 · integral y área geométrica", async () => {
             const doc = await guardar(definida, {funcion: "x", inferior: "-1", superior: "1"});
             const g = JSON.parse(doc.querySelector("#calculo-muestras").textContent);

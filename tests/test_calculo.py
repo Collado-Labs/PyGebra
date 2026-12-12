@@ -272,6 +272,31 @@ class BancoCalculo(TestCase):
         self.assertEqual(proceso.calcular("rápido", {})[0], "resultado")
 
 
+class IntegralesNulas(TestCase):
+    def test_primitivas_y_controles(self):
+        for f, esperado in (("0", "0"), ("0*x", "0"), ("x-x", "0"), ("0/2", "0"),
+                            ("2", "2·x"), ("-3", "−3·x"), ("2/3", "2·x/3"), ("2*x", "x^2")):
+            with self.subTest(funcion=f):
+                r = resolver("primitiva", {"funcion": f})
+                self.assertEqual(exacto(r), esperado)
+                self.assertTrue(r["constante"])
+                self.assertEqual(r["pasos"][-2]["regla"], "Verificación por derivación")
+
+    def test_cero_en_el_dominio_original(self):
+        f = "(x-x)/(x-1)"
+        r = resolver("primitiva", {"funcion": f})
+        self.assertEqual(exacto(r), "0")
+        self.assertEqual(r["dominio"], "(−∞, 1) ∪ (1, +∞)")
+        self.assertIn("independiente en cada componente", r["pasos"][-1]["razon"])
+        for funcion, a, b in (("0", "-2", "2"), (f, "-1", "0"), (f, "3", "2")):
+            definida = integral(funcion, a, b)
+            self.assertEqual(exacto(definida), "0")
+            self.assertEqual(definida["area"]["exacto"], "0")
+            self.assertNotIn("constante", definida)
+        for a, b in (("0", "2"), ("1", "2"), ("1", "1")):
+            self.assertEqual(integral(f, a, b)["estado"], "fuera_de_alcance")
+
+
 class CalculoWeb(CuadernoTemporal, SimpleTestCase):
     def test_g07_g09_y_presupuesto_no_guardan(self):
         ruta = "/calculo/derivadas/"
