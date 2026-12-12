@@ -15,6 +15,19 @@ Bisección y Regla Falsa reducen el intervalo usando signos certificados. La ver
 
 La cota corresponde a alguna raíz del tramo probado. En un problema con varias raíces, no describe la distancia a todas ellas. Los métodos abiertos pueden ofrecer evidencia de existencia en el último tramo. Sus criterios de parada carecen de una cota de distancia, salvo para un cero verificado. Si la aproximación es cero o subnormal, puede verificarse el cero aunque el criterio relativo quede indefinido.
 
+## Umbrales de parada
+
+Esta es la regla común de los cuatro métodos. `validar_tolerancia_raices` (`backend/metodos_cerrados.py`) y cada motor la aplican.
+
+| Criterio | Tolerancia admitida | Qué se compara |
+|---|---|---|
+| Absoluto | Positiva y no mayor que 0.0001, que es la predeterminada. | La medida del método en unidades de x. |
+| Relativo o porcentual | Cualquier proporción positiva; `2%` equivale a 0.02. | En Newton, Secante y Regla falsa, el cambio dividido por \|x\| de la nueva aproximación. En Bisección, una cota relativa que exige un intervalo sin cero. Si no se puede calcular, el estado es `criterio_indefinido`. |
+
+Newton-Raphson y Secante exigen además un residuo |f(xₙ₊₁)| no mayor que la tolerancia en modo absoluto y no mayor que 0.0001 en los modos relativo y porcentual. Bisección y Regla falsa no tienen umbral de residuo: Bisección mide la longitud del intervalo certificado y Regla falsa confirma la cercanía con su punto de prueba.
+
+Cumplir los umbrales detiene el método; no certifica una raíz. La certificación está en `evidencia_raiz` y `clasificacion`. Con f(x) = cos(x) + 1.00001, que no tiene raíces reales, Secante desde x₀ = 3 y x₁ = 3.2, con la tolerancia predeterminada, se detiene por `tolerancia` (`convergio` verdadero, residuo ≈ 1.1·10⁻⁵) y se clasifica como `aproximacion_sin_certificar`. Con x³ − x − 2 desde 1 y 2 y un 2 % relativo, la iteración 4 ya cumple el cambio relativo (0.0067), pero su residuo (0.0027) supera 0.0001: el método sigue y para en la 5.
+
 ## Potencias reales y derivadas
 
 La vista MathML conserva el literal original. Una potencia de base negativa exige un exponente exactamente entero verificable. Se comprueban los exponentes compuestos sin decidir su integridad por redondeo y se usa la paridad exacta. En un intervalo con posible base negativa se requiere un exponente entero constante demostrable. Si la integridad no se puede decidir dentro del presupuesto, el método explica la limitación.

@@ -42,8 +42,10 @@ iteración y **Enfocar intervalo** encuadra la iteración activa. La franja y lo
 de las iteraciones conservan la evidencia del cálculo anterior cuando editas la entrada.
 
 **Ajustes y funciones admitidas** permite reducir la precisión predeterminada
-`0.0001`, y cambiar el límite de 200 iteraciones (entre 1 y 1000). La precisión
-debe ser positiva y nunca mayor que `0.0001`, también en envíos HTTP manipulados.
+`0.0001`, y cambiar el límite de 200 iteraciones (entre 1 y 1000). Con la longitud
+del intervalo (criterio absoluto), la precisión debe ser positiva y nunca mayor que
+`0.0001`, también en envíos HTTP manipulados. La cota relativa admite otras
+proporciones ([umbrales de parada](fiabilidad-raices.md#umbrales-de-parada)).
 
 Se admiten `+`, `-`, `*`, `/`, `^` o `**`, paréntesis, la variable `x`, constantes
 `pi` y `e`, y funciones de un argumento: `sen` (alias `sin`), `cos`, `tan`, `exp`, `log`/`ln`

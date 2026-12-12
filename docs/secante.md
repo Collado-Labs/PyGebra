@@ -34,15 +34,19 @@ xₙ₊₁ = xₙ − f(xₙ) · (xₙ − xₙ₋₁) / [f(xₙ) − f(xₙ₋�
 `backend/secante.py` la implementa de forma explícita, sin bibliotecas que resuelvan
 el método:
 
-1. Validar que x₀ ≠ x₁, la tolerancia (positiva y no mayor que 0.0001) y el máximo
-   de iteraciones (1 a 1000, 200 por defecto).
+1. Validar que x₀ ≠ x₁, la tolerancia y el máximo de iteraciones (1 a 1000, 200 por
+   defecto). La tolerancia es positiva; el tope de 0.0001 solo rige el criterio
+   absoluto ([umbrales de parada](fiabilidad-raices.md#umbrales-de-parada)).
 2. Evaluar f(x₀) y f(x₁). Si una cae fuera del dominio, el método no es aplicable
    con esos puntos. Si alguna vale cero en aritmética de máquina, el motor verifica si es una raíz.
 3. Calcular numerador f(xₙ)·(xₙ − xₙ₋₁) y denominador f(xₙ) − f(xₙ₋₁) con racionales
    exactos sobre los valores de máquina, y la nueva aproximación xₙ₊₁.
 4. Evaluar f(xₙ₊₁) y registrar el cambio |xₙ₊₁ − xₙ| y el residuo |f(xₙ₊₁)|.
 5. Desplazar los puntos: xₙ₋₁ ← xₙ y xₙ ← xₙ₊₁ (diapositiva 21).
-6. Detenerse con f(x) = 0 o cuando **el cambio y el residuo** cumplan la tolerancia.
+6. Detenerse con un cero de máquina, distinguiendo si se verificó, o cuando se
+   cumplan **dos umbrales**: el cambio elegido (absoluto, o dividido por |xₙ₊₁| en
+   los modos relativo y porcentual) y el residuo, siempre absoluto: no mayor que la
+   tolerancia en modo absoluto y no mayor que 0.0001 en los otros dos.
    Un cambio pequeño con residuo grande no es convergencia: con
    f(x) = 10⁶(x³ − x − 2), la iteración 6 tiene cambio 3.4·10⁻⁶ y residuo 0.007, y
    el método sigue hasta la 7. Antes de aceptar la tolerancia, PyGebra comprueba
@@ -55,10 +59,11 @@ intervalo que encierre la raíz (diapositiva 24).
 
 | Estado | Cuándo | Clasificación |
 | --- | --- | --- |
-| `tolerancia` | Cambio y residuo cumplen la tolerancia y se verificó la continuidad del último tramo. | Raíz aproximada con evidencia de existencia, o aproximación sin certificar |
+| `tolerancia` | El cambio elegido y el residuo cumplen sus umbrales y se verificó la continuidad del último tramo. | Raíz aproximada con evidencia de existencia, o aproximación sin certificar |
+| `criterio_indefinido` | El cambio relativo no es evaluable, por ejemplo con una aproximación nula. | Sin convergencia |
 | `sin_raices` | Las reglas de signos excluyen el cero en el dominio real. | Ausencia de raíces demostrada |
 | `continuidad` | No se pudo certificar la continuidad en el último paso. | Sin convergencia |
-| `exacta` | f(x) = 0 se verificó (también x₀ o x₁). | Raíz aproximada con cero verificado |
+| `exacta` | f(x) = 0 se verificó (también x₀ o x₁) y el criterio es evaluable. | Raíz aproximada con cero verificado |
 | `cero_no_verificado` | Solo se obtuvo un cero de máquina. | Aproximación sin certificar |
 | `denominador` | f(xₙ) − f(xₙ₋₁) = 0: la secante es horizontal. | No aplicable en la primera iteración; sin convergencia después |
 | `denominador_pequeno` | El denominador es menor que 10⁻¹² · max(\|f(xₙ)\|, \|f(xₙ₋₁)\|): la pendiente queda dominada por el redondeo. | Igual que `denominador` |
@@ -112,7 +117,7 @@ y la fórmula como fracción apilada. Para cada iteración:
    x₂ = 2 − 4 · (2 − 1) / (4 − (−2));
 3. las operaciones: numerador y denominador ya calculados (4/6) y la nueva
    aproximación destacada;
-4. la comprobación del error absoluto y del residuo frente a la tolerancia, con
+4. la comprobación del cambio elegido y del residuo frente a sus umbrales, con
    «cumple» o «no cumple» escrito;
 5. la actualización de los puntos o el motivo de parada.
 
@@ -130,10 +135,12 @@ Secante (`pygebra-raices-historial-secante`).
 
 ## Contrato de datos
 
-`secante()` devuelve `x0`, `x1`, `x`, `fx`, `residuo`, `error_absoluto`, `tolerancia`,
-`max_iteraciones`, `estado`, `mensaje`, `convergio`, `clasificacion`, `iteraciones` e
-`intento_final`. Cada fila contiene `i`, `anterior`, `fanterior`, `actual`, `factual`,
-`numerador`, `denominador`, `siguiente`, `fsiguiente`, `residuo` y `error_absoluto`.
+`secante()` devuelve `criterio`, `valor_criterio`, `tolerancia`, `tolerancia_residuo`,
+`x0`, `x1`, `x`, `fx`, `residuo`, `error_absoluto`, los
+[campos de evidencia](fiabilidad-raices.md#datos-para-el-cuaderno-y-el-futuro-exportador)
+(`evidencia_raiz`, `intervalo_certificado`, `cota`), `max_iteraciones`, `estado`,
+`mensaje`, `convergio`, `clasificacion`, `iteraciones` e `intento_final`. Cada fila contiene `i`, `anterior`, `fanterior`, `actual`, `factual`,
+`numerador`, `denominador`, `siguiente`, `fsiguiente`, `residuo`, `error_absoluto` y `valor_criterio`.
 `numerador` y `denominador` son solo de lectura y valen `null` si no caben en un
 float. `intento_final` guarda el paso que no se completó (por ejemplo, con el
 denominador nulo).
