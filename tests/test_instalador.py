@@ -213,12 +213,21 @@ class PruebasIdentidadYEstilo(unittest.TestCase):
         self.assertEqual(setup["AppName"], "{#AppName}")
         self.assertIn('#define AppName "PyGebra"', SCRIPT_INNO.read_text(encoding="utf-8"))
         self.assertEqual(setup["AppPublisher"], "Proyecto PyGebra")
-        self.assertEqual(setup["AppPublisherURL"], "https://github.com/Collado-Labs/Algebra-Lineal")
+        self.assertEqual(setup["AppPublisherURL"], "https://github.com/Collado-Labs/PyGebra")
         self.assertEqual(setup["AppVersion"], "{#AppVersion}")
         self.assertEqual(setup["OutputBaseFilename"], "PyGebra-Setup-{#AppVersion}")
         self.assertEqual(setup["OutputDir"], r"{#ProjectRoot}\dist\installer")
         self.assertIn('"/DAppVersion=$appVersion"', build)
         self.assertIn('dist\\installer\\PyGebra-Setup-$appVersion.exe', build)
+
+    def test_el_github_simulado_distingue_las_dos_generaciones_del_actualizador(self):
+        prueba = SCRIPT_PRUEBA.read_text(encoding="utf-8-sig")
+        # El candidato pide el nombre canónico; las releases hasta 0.21.0, el anterior.
+        self.assertIn("$repository = 'Collado-Labs/PyGebra'", prueba)
+        self.assertIn("$previousRepository = 'Collado-Labs/Algebra-Lineal'", prueba)
+        self.assertIn("[version]$oldVersion -lt [version]'0.22.0'", prueba)
+        self.assertIn("301 = 'Moved Permanently'", prueba)
+        self.assertIn("'El candidato no usó solo las rutas canónicas.'", prueba)
 
     def test_migracion_solo_elimina_los_dos_accesos_historicos(self):
         setup = directivas_setup()

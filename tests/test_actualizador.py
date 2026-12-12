@@ -116,6 +116,15 @@ class PruebasReleases(unittest.TestCase):
         self.assertEqual(release.instalador.tamano, len(INSTALADOR))
         self.assertEqual(release.checksums.url, f"{BASE}/v1.2.3/SHA256SUMS.txt")
 
+    def test_consulta_y_artefactos_usan_el_repositorio_canonico(self):
+        # Literales a propósito: el código nuevo no puede depender de la redirección del
+        # nombre anterior.
+        canonico = "https://github.com/Collado-Labs/PyGebra/releases/download/v1.2.3"
+        release = releases.interpretar(json.loads(release_api("1.2.3")))
+        self.assertEqual(API, "https://api.github.com/repos/Collado-Labs/PyGebra/releases/latest")
+        self.assertEqual(release.instalador.url, f"{canonico}/PyGebra-Setup-1.2.3.exe")
+        self.assertEqual(release.checksums.url, f"{canonico}/SHA256SUMS.txt")
+
     def test_prereleases_drafts_y_tags_no_estables_se_ignoran(self):
         for datos in (release_api("2.0.0", prerelease=True), release_api("2.0.0", draft=True),
                       release_api("2.0.0-rc1"), json.dumps({"tag_name": "nightly"}).encode()):
