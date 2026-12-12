@@ -170,13 +170,18 @@ class FormulasLargasEnPapel(CuadernoTemporal, SimpleTestCase):
                         continue
                     with self.subTest(caso=nombre, diseno=diseno, papel=papel, nivel=nivel):
                         carpeta = self.carpeta / f"{nombre}-{diseno}-{papel}-{nivel}"
-                        _, pdf = componer(arbol, carpeta, diseno=diseno, papel=papel, nivel=nivel)
+                        preparado, pdf = componer(arbol, carpeta, diseno=diseno, papel=papel, nivel=nivel)
                         self.assertTrue(pdf.read_bytes().startswith(b"%PDF"))
                         self.assertEqual(motor.consultar(carpeta, "<desborde>"), [])
                         self.assertTrue(all(e >= 0.78 for e in motor.consultar(carpeta, "<escalado>")))
                         partidas = motor.consultar(carpeta, "<formula-partida>")
                         if nivel == "respuestas":
                             self.assertEqual(partidas, [])  # sin pasos: el resultado va en un párrafo que ya se parte
+                        elif (nombre, diseno, papel) == ("curva", "compacto", "carta"):
+                            # Con la prima unida, R′ cabe al 78,13 %. Se parten la primitiva y la longitud.
+                            self.assertIn(r"R' lr(\( t \)) = lr(\( 1 \, 8 t^(7)", preparado.fuente)
+                            self.assertIn(r"- 8000000000000000000000 \)) $", preparado.fuente)
+                            self.assertEqual(partidas, [11, 15])
                         else:
                             self.assertGreaterEqual(len(partidas), partidas_esperadas[nombre])
 
