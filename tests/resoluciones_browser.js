@@ -392,6 +392,21 @@
         igual(todos(w, `#ejercicio-${ejercicio} .hoja-entrada`).length, 0, "ya no está en el de origen:");
     }]);
 
+    casos.push(["Proyecto a 320 px sin JS: la ficha conserva todas las cifras", {ancho: 320, sinJS: true}, async (w, frame) => {
+        const id = await proyectoDePrueba(2);
+        const entero = "1234567890123456789012345678901234567890123456789";
+        await enviar("/calculo/derivadas/", {funcion: entero + "*x"});
+        w = await abrir(frame, "/resoluciones/");
+        const ids = q(w, '.hoja-entrada input[name="ids"]').value;
+        const ejercicio = (await (await fetch(`/resoluciones/proyectos/${id}/seleccion/?numeros=1`)).json()).ids[0];
+        await enviar("/resoluciones/", {accion: "anadir", ids, ejercicio});
+        w = await abrir(frame, `/resoluciones/proyectos/${id}/`);
+        igual(texto(w, ".ejercicio-respuesta"), "f′(x) = " + entero);
+        const linea = q(w, ".ejercicio-respuesta").parentElement;
+        cierto(linea.scrollWidth <= linea.clientWidth, "la cifra cabe en el renglón de respuesta");
+        cierto(w.document.documentElement.scrollWidth <= w.innerWidth, "el proyecto cabe en la pantalla");
+    }]);
+
     // Coherencia en los cinco estilos y los dos temas: la cabecera no se solapa y el cuaderno no se desborda.
     for (const estilo of ["estudio", "minimalista", "chocolab", "belugacalc", "heyalgb"]) {
         for (const tema of ["light", "dark"]) {
