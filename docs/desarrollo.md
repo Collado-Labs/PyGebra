@@ -21,6 +21,7 @@
 - **SymPy** representa y transforma las expresiones de [Cálculo](calculo.md).
 - **truststore** (solo Windows) valida los certificados del actualizador con el
   almacén del sistema.
+- **platformdirs** localiza la carpeta de datos del historial de la consola.
 - **PyInstaller** está en el grupo `dev` y empaqueta la aplicación Windows.
   **Inno Setup** se instala aparte para [construir el instalador](instalacion-windows.md#construir-el-instalador).
 - Fuera de uv: el compilador **Typst** fijado para el PDF

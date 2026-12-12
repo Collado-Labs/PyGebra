@@ -133,9 +133,11 @@ uv tree --locked --outdated --depth 1 # versiones nuevas de las directas
 uv audit --locked                     # avisos de seguridad conocidos (necesita red)
 ```
 
-`uv audit` informa avisos, no si el proyecto usa el componente afectado: léelos antes
-de actualizar. Actualiza en un PR propio con `uv lock --upgrade-package <paquete>` o
-`uv add`, y repite la suite. Fuera de uv se fijan Typst (versión en
+`uv audit` es experimental en uv 0.12 e informa avisos, no si el proyecto usa el
+componente afectado: léelos antes de actualizar. Actualiza en un PR propio con
+`uv lock --upgrade-package <paquete>` o `uv add`, y repite la suite. Una dependencia
+transitiva, como setuptools a través de PyInstaller, se sube solo en el lock, sin
+declararla en `pyproject.toml`. Fuera de uv se fijan Typst (versión en
 `exportacion/motor.py` y SHA-256 en `scripts/obtener_typst.py`), Inno Setup 6.7.3 y
 Node 22 en `.github/workflows/ci.yml`, y las acciones externas de GitHub por SHA.
 
