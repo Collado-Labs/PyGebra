@@ -45,6 +45,9 @@
         </div>
         {% include "calculadora/components/numeric_format.html" %}
     </header>
+    {% if redondeo_anterior %}
+        <p class="field-help">Las aproximaciones decimales se conservan de una revisión anterior del redondeo. Para usar el redondeo actual, vuelve a calcular con la misma entrada.</p>
+    {% endif %}
     {% if resultado.dominio %}
         <dl class="calculo-evidencia">
             <div><dt>Dominio de f</dt><dd>{{ resultado.dominio }}</dd></div>

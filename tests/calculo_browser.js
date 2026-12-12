@@ -13,6 +13,10 @@
     const esperar = (condicion, detalle) => { if (!condicion) throw new Error(detalle); };
     const base = "/calculo/";
     const derivadas = base + "derivadas/";
+    const enlaceDerivada = doc => {
+        const pdf = doc.querySelector("a[href*='/exportar/?resolucion=']");
+        return `${derivadas}?resolucion=${new URL(pdf.href).searchParams.get("resolucion")}`;
+    };
     const limites = base + "limites/";
     const definida = base + "integrales/definidas/";
     const guardar = async (ruta, entrada) => {
@@ -48,8 +52,7 @@
             doc.querySelector("[data-calculo-restablecer]").click();
             esperar(!capa.hasAttribute("transform") && numero(rotulo.textContent) === vistaInicial,
                 "No se restableció la vista");
-            const pdf = doc.querySelector("a[href*='/exportar/?resolucion=']");
-            historico = `${derivadas}?resolucion=${new URL(pdf.href).searchParams.get("resolucion")}`;
+            historico = enlaceDerivada(doc);
             const guardado = await abrir(historico);
             esperar(JSON.stringify(JSON.parse(guardado.querySelector("#calculo-muestras").textContent)) === JSON.stringify(serie),
                 "El histórico tiene otras muestras");
@@ -91,6 +94,27 @@
             f.value = "x";
             f.dispatchEvent(new Event("input", {bubbles: true}));
             esperar(doc.querySelector("#resultado").dataset.resultado === "desactualizado", "No avisa del cambio de entrada");
+        }],
+        ["DEC-01 · precisión elegida, reapertura y valor exacto", async () => {
+            let doc = await guardar(derivadas, {funcion: "0.025000000000000000000000000001*x"});
+            const elegir = (id, valor) => {
+                const control = doc.querySelector(id);
+                control.value = valor;
+                control.dispatchEvent(new Event("change", {bubbles: true}));
+            };
+            const lectura = () => doc.querySelector(".calculo-valor [data-numeric]").textContent;
+            elegir("#numeric-mode", "decimal");
+            for (const [p, valor] of [["8", "0.02500000"], ["6", "0.025000"], ["4", "0.0250"], ["2", "0.03"]]) {
+                elegir("#numeric-precision", p);
+                esperar(lectura() === "≈ " + valor, p + " decimales: " + lectura());
+            }
+            doc = await abrir(enlaceDerivada(doc));
+            esperar(doc.querySelector("#numeric-mode").value === "decimal"
+                && doc.querySelector("#numeric-precision").value === "2" && lectura() === "≈ 0.03",
+                "La resolución no recuperó la preferencia o el valor");
+            elegir("#numeric-mode", "exacto");
+            esperar(lectura() === "= 25000000000000000000000000001/1000000000000000000000000000000",
+                "Se perdió el racional exacto");
         }],
         ["G05 · integral y área geométrica", async () => {
             const doc = await guardar(definida, {funcion: "x", inferior: "-1", superior: "1"});
