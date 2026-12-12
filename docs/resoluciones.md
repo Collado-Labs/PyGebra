@@ -268,6 +268,27 @@ El esquema de SQLite continúa en 3 y el sobre JSON en 1. Una resolución
 cuyo guardado se omitió por la colisión original únicamente puede obtenerse
 realizando otro cálculo.
 
+### Fichas del cuaderno
+
+El adaptador obtiene la respuesta general sin recortes. Cuando hay varias
+respuestas, `destacar` elige la que contesta la pregunta. Derivadas prioriza
+la evaluación o su diagnóstico, las primitivas con constante muestran la
+familia y Gradiente y Campos priorizan los valores en el punto. Si una fórmula
+no cabe en 160 caracteres, la ficha remite al resultado completo. La búsqueda
+conserva también la respuesta general, incluso si la ficha muestra otro dato.
+
+En documentos nuevos, `resumen` guarda esa presentación breve. En los anteriores,
+el lector reconoce la presentación general por coincidencia con los datos del
+propio documento. Solo identifica como «Extracto histórico» el prefijo de 160
+caracteres de una respuesta **más larga** que puede reconstruir del archivo.
+Conserva los textos que no reconoce. La lectura de Regla falsa sin resumen
+sigue usando su aproximación o diagnóstico guardado.
+
+Esta proyección se puede aplicar en memoria al mismo ID. Se conservan los esquemas,
+los lectores anteriores y la huella porque la respuesta, el procedimiento y la
+gráfica siguen siendo los mismos. Repetir la entrada actualiza el último uso.
+El documento y sus referencias se mantienen intactos.
+
 ## Robustez y recuperación
 
 | Situación | Comportamiento |
@@ -362,7 +383,7 @@ ejercicios incluidos o solo los que tienen resoluciones incluidas). Lee cada res
 sin herramienta) y los mismos adaptadores con que se reabre en su herramienta; un documento
 cuya `herramienta.ruta` no coincide con la de su ficha se trata como dañado. Las referencias
 apuntan al ID de SQLite. La identidad del adaptador está en `herramienta.ruta` y su familia en
-`herramienta.id`. Con `entrada`, `resultado` y `resumen` tiene la matemática exacta, y las
+`herramienta.id`. La entrada y el resultado conservan el cálculo íntegro. Las
 gráficas salen de `contrato.grafica_archivada(doc)`: no necesita capturas, ni el DOM, ni
 recalcular. El almacén expone el resumen de lectura (`registro.resumen_lectura(doc)`) en sus
 metadatos. El [contrato de raíces](fiabilidad-raices.md#datos-para-el-cuaderno-y-el-futuro-exportador)
