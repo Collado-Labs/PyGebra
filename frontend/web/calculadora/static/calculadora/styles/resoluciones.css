@@ -911,7 +911,7 @@ a.mapa-celda[data-estado="resuelto"]:hover { color: var(--color-brand-text); fil
 .ejercicio-detalle[open] > summary { border-bottom: 1px dashed var(--color-border); }
 .ejercicio-detalle .hoja-enunciado { border-bottom: 1px dashed var(--color-border); }
 .ejercicio .hoja-cabecera { border-bottom: 0; }
-.ejercicio-respuesta { color: var(--color-text); }
+.ejercicio-respuesta { color: var(--color-text); overflow-wrap: anywhere; }
 .incluir[aria-pressed="true"] { color: var(--color-brand-strong); }
 [data-theme="dark"] .incluir[aria-pressed="true"] { color: var(--color-brand); }
 .hoja-orden { min-width: 2rem; justify-content: center; font: 700 0.9rem/1 var(--font-math); }

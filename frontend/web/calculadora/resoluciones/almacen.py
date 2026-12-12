@@ -149,8 +149,12 @@ _COLUMNAS = f"""
     id, ruta, herramienta, nombre, creado, usado, {_ESTADO} AS estado,
     CASE WHEN json_valid(documento) THEN json_extract(documento, '$.herramienta.esquema') END AS esquema,
     CASE WHEN json_valid(documento) THEN json_extract(documento, '$.resumen') END AS resumen,
-    CASE WHEN ruta = 'regla-falsa' AND ({_ESTADO}) = 'ok' THEN
-        CASE WHEN coalesce(trim(json_extract(documento, '$.resumen')), '') = ''
+    CASE WHEN ({_ESTADO}) = 'ok' THEN
+        CASE WHEN length(json_extract(documento, '$.resumen')) = {registro.LIMITE_RESUMEN}
+               OR json_extract(documento, '$.resumen') LIKE '%{registro.VER_COMPLETO}'
+               OR ruta IN ('derivadas-funciones', 'integrales-indefinidas',
+                           'gradiente-direccional', 'campos-vectoriales')
+               OR (ruta = 'regla-falsa' AND coalesce(trim(json_extract(documento, '$.resumen')), '') = '')
              THEN documento END
     END AS documento_resumen
 """
@@ -165,7 +169,8 @@ def _metadatos(fila):
         except (contrato.DocumentoInvalido, contrato.DocumentoFuturo):
             pass
         else:
-            datos["resumen"] = registro.resumen_lectura(doc)
+            if doc["herramienta"]["ruta"] == datos["ruta"]:
+                datos["resumen"], datos["respuesta_general"] = registro.textos_lectura(doc)
     return datos
 
 

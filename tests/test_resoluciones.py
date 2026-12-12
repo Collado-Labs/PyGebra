@@ -871,9 +871,10 @@ class CuadernoTests(CuadernoTemporal, SimpleTestCase):
     def test_los_resumenes_de_la_hoja_se_escriben_como_en_su_herramienta(self):
         """Cálculo, ED y AV archivan la notación del motor; el cuaderno la presenta como su hoja."""
         archivados = {f["ruta"]: f["resumen"] for f in modulo_almacen.almacen().listar()}
-        self.assertEqual(archivados["gradiente-direccional"], "Gradiente = (2 x, −2 y)")
+        self.assertEqual(archivados["gradiente-direccional"],
+                         "Gradiente en el punto = (0, 0) • Gradiente = (2 x, −2 y)")
         hoja = self.cliente.get("/resoluciones/").content.decode()
-        self.assertIn('<p class="hoja-respuesta">Gradiente = (2x, −2y)</p>', hoja)
+        self.assertIn('<p class="hoja-respuesta">Gradiente en el punto = (0, 0) • Gradiente = (2x, −2y)</p>', hoja)
         # El álgebra lineal y los demás conservan su texto tal cual.
         self.assertIn(f'<p class="hoja-respuesta">{archivados["conversion-bases"]}</p>', hoja)
 
