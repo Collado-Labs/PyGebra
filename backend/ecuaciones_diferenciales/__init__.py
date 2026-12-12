@@ -159,13 +159,11 @@ def _resolver_lineal(p, q, inicial):
     if q and constante is None:
         if inicial:
             x0, y0 = map(numero_texto, inicial)
-            texto = f"y(x) = [μ({x0}) ({y0}) + ∫[{x0}, x] μ(t) q(t) dt] / μ(x)"
-        else:
-            texto = "y(x) = [C + ∫[0, x] μ(t) q(t) dt] / μ(x)"
-        if inicial:
+            texto = f"y(x) = [μ({x0})·({y0}) + ∫[{x0}, x] μ(t)·q(t) dt] / μ(x)"
             integrada = f"μ(x) y(x) = μ(x₀)·y₀ + ∫[x₀, x] μ(t)·q(t) dt; x₀ = {x0}; y₀ = {y0}"
             constantes = "t es la variable de integración."
         else:
+            texto = "y(x) = [C + ∫[0, x] μ(t)·q(t) dt] / μ(x)"
             integrada = "μ(x) y(x) = C + ∫[0, x] μ(t)·q(t) dt"
             constantes = "t es la variable de integración y C una constante real arbitraria."
         pasos.append(_paso("Integra la derivada del producto", integrada,

@@ -10,7 +10,7 @@ from tests.test_resoluciones import CASOS, CuadernoTemporal
 from django.test import Client, SimpleTestCase
 from django.urls import reverse
 
-from frontend.web.calculadora.exportacion import matematica, modelo, servicio as exportacion
+from frontend.web.calculadora.exportacion import escritura, matematica, modelo, servicio as exportacion
 from frontend.web.calculadora.exportacion.presentadores.analisis import LECTURA_EDO_ANTERIOR
 from frontend.web.calculadora.resoluciones import contrato, registro
 from frontend.web.calculadora.resoluciones.almacen import almacen
@@ -164,7 +164,7 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
                 actual = json.loads(texto_nuevo)
                 self.assertEqual(actual["entrada"], doc["entrada"])
                 self.assertEqual(actual["herramienta"], doc["herramienta"] | {
-                    "esquema": {"ed_muestras": 4, "av": 3, "campo": 2, "trabajo": 2}[area]})
+                    "esquema": {"ed_muestras": 5, "av": 3, "campo": 2, "trabajo": 2}[area]})
                 self.assertNotIn("muestreo_anterior", texto_nuevo)
                 self.assertEqual(actual["resultado"]["resultado"], pagina.context_data["resultado"])
                 self.assertNotEqual(actual["resultado"]["resultado"]["tabla"], doc["resultado"]["resultado"]["tabla"])
@@ -205,9 +205,9 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
         ejercicio = cuaderno.crear_ejercicio("Procedimientos", proyecto=proyecto, numero="1")
         nuevas = {}
         for area, esquema, actual, antes, ahora in (
-            ("ed_coeficiente", 1, 4, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
-            ("ed_factor_v2", 2, 4, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
-            ("ed_factor", 3, 4, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
+            ("ed_coeficiente", 1, 5, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
+            ("ed_factor_v2", 2, 5, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
+            ("ed_factor", 3, 5, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
             ("geometria", 1, 3, "proyᵦ(A) = (1/2/1/4) B = (1, 0)", "((1/2)/(1/4)) B = 2 B = (1, 0)"),
         ):
             with self.subTest(area=area):
@@ -262,6 +262,8 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
             ("componente", "1/2/√(2)", "(1/2)/√(2)"),
             ("tangente", "(1/2/√(1/2), −1/2/√(1/2), 0)", "((1/2)/√(1/2), (−1/2)/√(1/2), 0)"),
             ("direccion", "−1/2/√(1/2)", "(−1/2)/√(1/2)"),
+            ("cuadratura", "μ(1) (3)", "μ(1)·(3)"),
+            ("cuadratura_general", "μ(t) q(t)", "μ(t)·q(t)"),
         ):
             with self.subTest(area=area):
                 texto = documento_historico(area)
@@ -283,18 +285,23 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
                 self.reiniciar()
                 for ident, original, formula in ((anterior, texto, antes), (nueva["id"], actual, ahora)):
                     guardado = json.loads(original)
-                    with patch("frontend.web.calculadora.views_analisis_vectorial.presentar_analisis",
-                               side_effect=AssertionError("recalculó")):
+                    edo = ruta == "ecuaciones-ordinarias"
+                    vista = "views_edo.presentar_edo" if edo else "views_analisis_vectorial.presentar_analisis"
+                    with patch(f"frontend.web.calculadora.{vista}", side_effect=AssertionError("recalculó")):
                         abierta = self.client.get(url_reabrir(ruta, ident))
                         arbol = exportacion.arbol("resolucion", ident)
                     self.assertContains(abierta, notacion(formula))
                     self.assertEqual(abierta.context_data["resultado"], guardado["resultado"]["resultado"])
                     self.assertEqual(registro.resumen_lectura(guardado), guardado["resumen"])
-                    if area == "direccion":
+                    if edo or area == "direccion":
                         self.assertIn(formula, guardado["resumen"])
+                        listado = f"/resoluciones/proyectos/{proyecto}/" if ident == anterior else "/resoluciones/"
+                        self.assertContains(self.client.get(listado), notacion(formula))
+                    if edo:
+                        self.assertEqual(guardado["resumen"], guardado["resultado"]["resultado"]["respuesta"])
                     for nivel in ("completo", "esencial", "respuestas"):
                         fuente = exportacion.preparar(arbol, modelo.Opciones(nivel=nivel)).fuente
-                        self.assertIn("sqrt(", fuente)
+                        self.assertIn(escritura.mat(matematica.lineal(formula)), fuente)
                     self.assertEqual(almacen().obtener(ident)[1], original)
                 self.assertEqual(almacen().referencias(proyecto=proyecto), refs)
 

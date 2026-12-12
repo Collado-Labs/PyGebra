@@ -344,8 +344,8 @@ ADAPTADORES = {
     "integrales-indefinidas": Adaptador(("resultado",), principal="resultado_archivable", resumen=_resumen_calculo,
                                         destacar=_destacar_calculo),
     "integrales-definidas": _CALCULO,
-    "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=4,
-                                      anteriores={1: _edo_v1, 2: _muestreo_anterior, 3: _factor_anterior},
+    "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=5,
+                                      anteriores={1: _edo_v1, 2: _muestreo_anterior, 3: _factor_anterior, 4: lambda r: r},
                                       resumen=lambda c: c["resultado"]["respuesta"]),
     # Una o varias expresiones; las filas con error se guardan con su mensaje, como se ven.
     "operaciones-matrices": Adaptador(

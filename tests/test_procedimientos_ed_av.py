@@ -131,6 +131,20 @@ class FactorIntegranteTests(SimpleTestCase):
                 for producto in re.findall(r"μ\([^)]+\)·[qy]", formula):
                     self.assertIn(producto, web)
 
+    def test_respuesta_en_cuadratura_mantiene_el_producto_y_los_limites(self):
+        for inicial, termino, inferior in (
+            ((), "C", "0"), ((1, 3), "μ(1)·(3)", "1"),
+            ((Fraction(-1, 3), Fraction(-7, 5)), "μ(−1/3)·(−7/5)", "−1/3"),
+        ):
+            with self.subTest(inicial=inicial):
+                r, _, _ = resolver("y′+2x*y=1", "auto", inicial)
+                respuesta = r["respuesta"]
+                self.assertEqual(respuesta, f"y(x) = [{termino} + ∫[{inferior}, x] μ(t)·q(t) dt] / μ(x)")
+                self.assertIn(termino, en_web(respuesta))
+                self.assertIn("μ(t)·q(t)", en_web(respuesta))
+                self.assertEqual(escritura.mat(matematica.lineal(respuesta)).count("dot.op"), 2 if inicial else 1)
+        self.assertEqual(en_web("2·(x + 1) + 3·x"), "2(x + 1) + 3x")
+
 
 class ProyeccionTests(SimpleTestCase):
     CASOS = (
