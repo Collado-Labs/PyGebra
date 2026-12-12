@@ -231,12 +231,29 @@ def _resumen_calculo(contexto):
     return f"{resultado['simbolo']} = {valor['exacto']}" if valor and resultado.get("simbolo") else resultado["titulo"]
 
 
-_CALCULO = Adaptador(("resultado",), principal="resultado_archivable", resumen=_resumen_calculo)
+def _redondeo_anterior(datos):
+    """Identifica las aproximaciones que la hoja puede mostrar, sin regenerarlas."""
+    try:
+        resultado = datos["resultado"]
+        evaluacion = resultado.get("evaluacion", {})
+        valores = [resultado.get("valor"), evaluacion.get("valor"), resultado.get("imagen"), resultado.get("area")]
+        for bloque in (resultado, evaluacion):
+            valores.extend(lado.get("valor") for lado in bloque.get("laterales", ()))
+        for valor in valores:
+            if valor and any(v.startswith("≈") for v in valor.get("formatos", {}).values()):
+                return datos | {"redondeo_anterior": True}
+    except (KeyError, AttributeError) as error:
+        raise ValueError("Resultado de Cálculo incompleto.") from error
+    return datos
+
+
+_CALCULO = Adaptador(("resultado",), principal="resultado_archivable", resumen=_resumen_calculo,
+                     esquema=2, anteriores={1: _redondeo_anterior})
 
 ADAPTADORES = {
     "derivadas-funciones": _CALCULO,
     "limites-funciones": _CALCULO,
-    "integrales-indefinidas": _CALCULO,
+    "integrales-indefinidas": Adaptador(("resultado",), principal="resultado_archivable", resumen=_resumen_calculo),
     "integrales-definidas": _CALCULO,
     "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=3, anteriores={1: _edo_v1, 2: _muestreo_anterior},
                                       resumen=lambda c: c["resultado"]["respuesta"]),
