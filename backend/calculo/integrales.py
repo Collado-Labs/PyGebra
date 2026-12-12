@@ -33,7 +33,8 @@ def _termino(expr, pasos):
         pasos.append(("Linealidad", "Integra cada sumando en la misma componente del dominio."))
         return sp.Add(*(_termino(t, pasos) for t in expr.args))
     constantes, dependientes = expr.as_independent(X, as_Add=False)
-    if constantes != 1 and dependientes != 1:
+    # SymPy separa el cero en (0, 0). Sin progreso, aplica la tabla de constantes.
+    if constantes != 1 and dependientes not in (1, expr):
         pasos.append(("Factor constante", f"Saca {texto(constantes)} de la integral."))
         return constantes * _termino(dependientes, pasos)
 
