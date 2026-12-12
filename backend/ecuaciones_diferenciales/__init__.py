@@ -4,6 +4,7 @@ from fractions import Fraction
 import math
 import re
 
+from backend.certificacion_real import EnvolventeReal, SignoIncierto
 from backend.polinomios import Polinomio, leer_polinomio
 
 VARIABLES = ("x", "y", "d1", "d2")
@@ -12,6 +13,7 @@ MARCAS = str.maketrans({"′": "'", "’": "'", "″": "''"})
 # d1 y d2 también son variables reconocidas directamente por leer_polinomio.
 INCOGNITA = re.compile(r"dy\s*/\s*dx|d[12]|y(?:\s*('{1,2}))?(\s*\(\s*x\s*\))?")
 DOMINIO_GLOBAL = "Válida para todo x real."
+PRECISION_MUESTRAS = 48  # Cifras decimales de trabajo, sin refinamientos por punto.
 
 
 class EvaluacionNoAdmitida(ValueError):
@@ -123,6 +125,24 @@ def _integracion(q, inicial):
     return _salida("Integración directa", pasos, f"y(x) = {formula}", restricciones=[DOMINIO_GLOBAL]), muestra
 
 
+def _ordenada(intervalo):
+    # Solo después de combinar los términos: ambos extremos deben redondear
+    # al mismo número de máquina, sin confundir subdesbordamiento con cero.
+    lo, hi = intervalo
+    if lo == hi == 0:
+        return 0
+    valor = float(lo)
+    if not valor or not math.isfinite(valor) or valor != float(hi):
+        raise SignoIncierto("La precisión de la muestra no basta para representar esta ordenada.")
+    return valor
+
+
+def _exponencial(e, coeficiente, exponente):
+    if not coeficiente or not exponente:
+        return e.racional(coeficiente)
+    return e.multiplicar(e.racional(coeficiente), e.monotona("exp", e.racional(exponente)))
+
+
 def _resolver_lineal(p, q, inicial):
     if not p:
         return _integracion(q, inicial)
@@ -155,7 +175,17 @@ def _resolver_lineal(p, q, inicial):
         exponente = (primitiva - Polinomio.constante(VARIABLES, primitiva.evaluar(x=x0))).escalar(-1)
         pasos.append(_paso("Ajusta la solución homogénea", f"y₀ − Y(x₀) = {numero_texto(amplitud)}",
                            "Se eligió el exponente cero en x₀ para que su exponencial valga uno allí."))
-        muestra = lambda x: particular.evaluar(x=x) + (float(amplitud) * math.exp(exponente.evaluar(x=x)) if amplitud else 0)
+        e = EnvolventeReal(PRECISION_MUESTRAS)
+
+        def muestra(x):
+            valor = particular.evaluar(x=x)
+            if not amplitud:
+                return valor
+            argumento = exponente.evaluar(x=x)
+            if not argumento:
+                return valor + amplitud
+            return _ordenada(e.sumar(e.racional(valor), _exponencial(e, amplitud, argumento)))
+
         cola = _producto(amplitud, f"exp({exponente})")
     else:
         exponente = primitiva.escalar(-1)
@@ -206,10 +236,16 @@ def _separable(f, inicial):
                 derecho = (a > 0) == mayor
                 intervalo = f"({numero_texto(polo)}, +∞)" if derecho else f"(−∞, {numero_texto(polo)})"
                 condiciones.append(f"Intervalo maximal de la rama inicial: {intervalo}.")
+            e = EnvolventeReal(PRECISION_MUESTRAS)
+
             def muestra(x):
                 u = h.evaluar(x=x)
                 if (u > 0 if mayor else u < 0):
-                    return math.copysign(abs(u) ** (-1 / k), y0)
+                    if k == 1:
+                        return 1 / u
+                    logaritmo = e.monotona("ln", e.racional(abs(u)))
+                    raiz = _ordenada(e.monotona("exp", e.dividir(logaritmo, e.racional(-k))))
+                    return raiz if y0 > 0 else -raiz
                 return None
         respuesta = f"{inversa} = {h}"
     return _salida("Separación de variables", pasos, respuesta, restricciones=condiciones,
@@ -272,6 +308,7 @@ def _caracteristica(coeficientes, q, inicial):
     pasos = [_paso("Forma el polinomio característico", f"{polinomio} = 0", "Al sustituir exp(rx), queda un factor común no nulo."),
              _paso("Calcula el discriminante", f"Δ = b² − 4ac = {numero_texto(discriminante)}")]
     caso = "caracteristica_distinta"
+    e = EnvolventeReal(PRECISION_MUESTRAS)
     if discriminante > 0 and beta is not None:
         r1, r2 = alfa - beta, alfa + beta
         pasos.append(_paso("Usa las dos raíces reales", f"r₁ = {numero_texto(r1)}; r₂ = {numero_texto(r2)}"))
@@ -282,9 +319,10 @@ def _caracteristica(coeficientes, q, inicial):
             pasos.append(_paso("Impón ambas condiciones", f"C₁ = {numero_texto(c1)}; C₂ = {numero_texto(c2)}",
                                "En x₀, C₁+C₂=y₀ y r₁C₁+r₂C₂=y′₀."))
             def muestra(x):
-                t = x - float(x0)
-                return sum(float(coef) * math.exp(float(raiz) * t)
-                           for raiz, coef in ((r1, c1), (r2, c2)) if coef)
+                t = x - x0
+                if not t:
+                    return y0
+                return _ordenada(e.sumar(_exponencial(e, c1, r1*t), _exponencial(e, c2, r2*t)))
         else:
             c1, c2 = "C₁", "C₂"
             muestra = None
@@ -297,38 +335,47 @@ def _caracteristica(coeficientes, q, inicial):
             pasos.append(_paso("Usa una raíz doble", f"r = {numero_texto(alfa)}",
                                "Se usan exp(rs) y s exp(rs), que son linealmente independientes."))
             base_a, base_b = "1", s
-            evaluacion = lambda t: (1, t)
         elif discriminante < 0:
             caso = "caracteristica_compleja"
             pasos.append(_paso("Convierte el par conjugado en una base real",
                                f"r = {numero_texto(alfa)} ± {rotulo_beta} i"))
             argumento = f"{rotulo_beta} {s}" if beta != 1 else s
             base_a, base_b = f"cos({argumento})", f"sen({argumento})"
-            frecuencia = math.sqrt(float(beta2))
-            evaluacion = lambda t: (math.cos(frecuencia * t), math.sin(frecuencia * t))
         else:
             pasos.append(_paso("Usa dos raíces reales irracionales", f"r = {numero_texto(alfa)} ± {rotulo_beta}",
                                "El coseno y el seno hiperbólicos combinan las dos exponenciales de la base."))
             argumento = f"{rotulo_beta} {s}"
             base_a, base_b = f"cosh({argumento})", f"senh({argumento})"
-            frecuencia = math.sqrt(float(beta2))
-            evaluacion = lambda t: (math.cosh(frecuencia * t), math.sinh(frecuencia * t))
         if inicial:
             _, y0, v0 = inicial
             ajuste = v0 - alfa * y0
             if not discriminante:
-                coef_b, b_exacto = ajuste, numero_texto(ajuste)
+                b_exacto = numero_texto(ajuste)
             else:
-                coef_b = float(ajuste) / frecuencia
                 b_exacto = numero_texto(ajuste / beta) if beta is not None else f"{numero_texto(ajuste)}/{rotulo_beta}"
             pasos.append(_paso("Impón ambas condiciones", f"A = {numero_texto(y0)}; B = {b_exacto}",
                                "La primera función de la base vale 1 en s=0 y la segunda vale 0. Se deriva la base para hallar B."))
             def muestra(x):
-                if not y0 and not ajuste:
-                    return 0
-                t = x - float(x0)
-                u, v = evaluacion(t)
-                return math.exp(float(alfa) * t) * (float(y0) * u + float(coef_b) * v)
+                t = x - x0
+                if not t or not (y0 or ajuste):
+                    return y0
+                if not discriminante:
+                    factor = y0 + ajuste*t
+                    if not alfa or not factor:
+                        return factor
+                    return _ordenada(_exponencial(e, factor, alfa*t))
+                frecuencia = e.racional(beta) if beta else e.monotona("sqrt", e.racional(beta2))
+                angulo = e.racional(beta*t) if beta else e.multiplicar(frecuencia, e.racional(t))
+                coef_b = e.racional(ajuste/beta) if beta else e.dividir(e.racional(ajuste), frecuencia)
+                if discriminante < 0:
+                    u, v = e.trigonometrica(angulo, False), e.trigonometrica(angulo, True)
+                else:
+                    mas, menos = e.monotona("exp", angulo), e.monotona("exp", e.negar(angulo))
+                    u = e.dividir(e.sumar(mas, menos), e.racional(2))
+                    v = e.dividir(e.sumar(mas, e.negar(menos)), e.racional(2))
+                factor = e.sumar(e.multiplicar(e.racional(y0), u), e.multiplicar(coef_b, v))
+                return _ordenada(e.multiplicar(e.monotona("exp", e.racional(alfa*t)), factor))
+
             if not ajuste:
                 termino_b = "0"
             elif beta is None:
@@ -378,7 +425,9 @@ def resolver(ecuacion, metodo, inicial=(), candidata=""):
     """Resuelve o clasifica EDO polinómicas de orden uno o dos. La condición usa Fraction.
 
     Las soluciones son exactas en los dominios indicados. El evaluador devuelto es solo para
-    mostrar una solución explícita con condición inicial. El campo usa M+Ny′=0 si procede.
+    mostrar una solución explícita con condición inicial. Recibe una abscisa racional y
+    devuelve un racional, una aproximación o None fuera de la rama. Una muestra incierta
+    puede lanzar ValueError o ArithmeticError. El campo usa M+Ny′=0 si procede.
     """
     inicial = tuple(map(Fraction, inicial))
     residual, orden = _leer_ecuacion(ecuacion)

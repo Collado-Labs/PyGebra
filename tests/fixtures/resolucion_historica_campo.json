@@ -1,0 +1,175 @@
+{
+  "contrato": "pygebra.resolucion",
+  "version": 1,
+  "app": "0.21.0",
+  "creado": "2026-12-12T10:57:12-06:00",
+  "herramienta": {
+    "id": "campos-vectoriales",
+    "nombre": "Campos vectoriales",
+    "ruta": "campos-vectoriales",
+    "esquema": 1
+  },
+  "entrada": {
+    "p": [
+      "(x-1000)^8"
+    ],
+    "q": [
+      "0"
+    ],
+    "punto": [
+      "1000;0"
+    ]
+  },
+  "resultado": {
+    "resultado": {
+      "titulo": "Divergencia y rotacional",
+      "respuestas": [
+        {
+          "rotulo": "Divergencia",
+          "valor": "8 x⁷ − 56000 x⁶ + 168000000 x⁵ − 280000000000 x⁴ + 280000000000000 x³ − 168000000000000000 x² + 56000000000000000000 x − 8000000000000000000000"
+        },
+        {
+          "rotulo": "Rotacional (componente z)",
+          "valor": "0"
+        },
+        {
+          "rotulo": "Potencial",
+          "valor": "1/9 x⁹ − 1000 x⁸ + 4000000 x⁷ − 28000000000/3 x⁶ + 14000000000000 x⁵ − 14000000000000000 x⁴ + 28000000000000000000/3 x³ − 4000000000000000000000 x² + 1000000000000000000000000 x + C"
+        },
+        {
+          "rotulo": "Campo en el punto",
+          "valor": "(0, 0)"
+        },
+        {
+          "rotulo": "Divergencia en el punto",
+          "valor": "0"
+        },
+        {
+          "rotulo": "Rotacional en el punto",
+          "valor": "0"
+        }
+      ],
+      "pasos": [
+        {
+          "titulo": "Deriva P",
+          "formula": "∂P/∂x = 8 x⁷ − 56000 x⁶ + 168000000 x⁵ − 280000000000 x⁴ + 280000000000000 x³ − 168000000000000000 x² + 56000000000000000000 x − 8000000000000000000000; ∂P/∂y = 0",
+          "detalle": ""
+        },
+        {
+          "titulo": "Deriva Q",
+          "formula": "∂Q/∂x = 0; ∂Q/∂y = 0",
+          "detalle": ""
+        },
+        {
+          "titulo": "Suma las parciales de la diagonal",
+          "formula": "∇ · F = (8 x⁷ − 56000 x⁶ + 168000000 x⁵ − 280000000000 x⁴ + 280000000000000 x³ − 168000000000000000 x² + 56000000000000000000 x − 8000000000000000000000) + (0) = 8 x⁷ − 56000 x⁶ + 168000000 x⁵ − 280000000000 x⁴ + 280000000000000 x³ − 168000000000000000 x² + 56000000000000000000 x − 8000000000000000000000",
+          "detalle": ""
+        },
+        {
+          "titulo": "Resta las parciales cruzadas",
+          "formula": "∇ × F = 0",
+          "detalle": "En el plano se usa ∂Q/∂x − ∂P/∂y."
+        },
+        {
+          "titulo": "Integra lo que falta respecto de x",
+          "formula": "∫ (x⁸ − 8000 x⁷ + 28000000 x⁶ − 56000000000 x⁵ + 70000000000000 x⁴ − 56000000000000000 x³ + 28000000000000000000 x² − 8000000000000000000000 x + 1000000000000000000000000) dx = 1/9 x⁹ − 1000 x⁸ + 4000000 x⁷ − 28000000000/3 x⁶ + 14000000000000 x⁵ − 14000000000000000 x⁴ + 28000000000000000000/3 x³ − 4000000000000000000000 x² + 1000000000000000000000000 x",
+          "detalle": ""
+        },
+        {
+          "titulo": "Comprueba el potencial",
+          "formula": "∇Φ − F = (0, 0)",
+          "detalle": ""
+        }
+      ],
+      "restricciones": [
+        "El campo es conservativo en ℝ²: es de clase C¹ y el dominio es simplemente conexo."
+      ],
+      "estado": "exacto",
+      "enunciado": "Primera componente P: (x-1000)^8 · Segunda componente Q: 0 · Punto de evaluación: 1000;0",
+      "respuesta": "Divergencia = 8 x⁷ − 56000 x⁶ + 168000000 x⁵ − 280000000000 x⁴ + 280000000000000 x³ − 168000000000000000 x² + 56000000000000000000 x − 8000000000000000000000",
+      "grafica": {
+        "titulo": "Plano del campo vectorial",
+        "descripcion": "La punta indica dirección y sentido. La longitud compara las magnitudes de las componentes representadas.",
+        "x": [
+          996.0,
+          1004.0
+        ],
+        "y": [
+          -4.0,
+          4.0
+        ],
+        "series": [
+          {
+            "tipo": "campo",
+            "nombre": "Vectores del campo",
+            "puntos": [
+              [
+                1000.0,
+                0.0
+              ],
+              [
+                999.6829411764705,
+                0.0
+              ],
+              [
+                999.7812294117647,
+                -0.057070588235294116
+              ],
+              [
+                999.6829411764705,
+                0.0
+              ],
+              [
+                999.7812294117647,
+                0.057070588235294116
+              ],
+              null
+            ]
+          }
+        ]
+      },
+      "tabla": {
+        "encabezado": [
+          "x (≈)",
+          "y (≈)",
+          "P (≈)",
+          "Q (≈)"
+        ],
+        "filas": [
+          [
+            "997.2",
+            "0",
+            "4.83184e+09",
+            "0"
+          ],
+          [
+            "998.6",
+            "0",
+            "3.7581e+09",
+            "0"
+          ],
+          [
+            "1000",
+            "0",
+            "-5.90558e+09",
+            "0"
+          ],
+          [
+            "1001.4",
+            "0",
+            "-2.68435e+09",
+            "0"
+          ],
+          [
+            "1002.8",
+            "0",
+            "-4.83184e+09",
+            "0"
+          ]
+        ]
+      }
+    }
+  },
+  "resumen": "Divergencia = 8 x⁷ − 56000 x⁶ + 168000000 x⁵ − 280000000000 x⁴ + 280000000000000 x³ − 168000000000000000 x² + 56000000000000000000 x − 8000000000000000000000",
+  "grafica": null
+}

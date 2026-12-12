@@ -1,20 +1,27 @@
 """Presentación y muestreo de campos y curvas de Análisis vectorial."""
 
+from fractions import Fraction
 import math
 
 from backend.polinomios import FueraDeDominio, PresupuestoPolinomio
 
+from .muestras_analisis import AVISO_MUESTRAS, coordenada, representable
 
-def _muestra(funciones, **valores):
+
+def _muestra(valores):
     try:
-        resultado = [float(f.evaluar(**valores)) for f in funciones]
-        return resultado if all(math.isfinite(n) and abs(n) < 1e10 for n in resultado) else None
+        resultado = [representable(n) for n in valores]
+        return resultado if all(abs(n) < 1e10 for n in resultado) else None
     except (ArithmeticError, ValueError):
         return None
 
 
-def _flecha(x, y, dx, dy):
+def _flecha(x, y, p, q, norma, longitud):
+    # Dividir primero evita que el factor de escala desborde con vectores diminutos.
+    dx, dy = longitud * (p / norma), longitud * (q / norma)
     punta = [x + dx, y + dy]
+    if (p and punta[0] == x) or (q and punta[1] == y):
+        return None
     izquierda = [punta[0] - .31 * dx - .18 * dy, punta[1] - .31 * dy + .18 * dx]
     derecha = [punta[0] - .31 * dx + .18 * dy, punta[1] - .31 * dy - .18 * dx]
     return [[x, y], punta, izquierda, punta, derecha, None]
@@ -22,30 +29,35 @@ def _flecha(x, y, dx, dy):
 
 def _campo(visual):
     funciones = visual["funciones"]
-    punto = list(map(float, visual["punto"]))
-    if any(abs(n) > 1e6 for n in punto):
-        return None, None
+    punto = visual["punto"]
+    if any(abs(n) > 10**6 for n in punto):
+        return None, None, True
     x0, y0 = punto[:2]
     tres = len(punto) == 3
-    z = punto[2] if tres else 0.
+    z = punto[2] if tres else 0
     rejilla = []
     for i in range(-5, 6):
-        x = x0 + .7 * i
+        x = x0 + Fraction(7*i, 10)
+        columna = [f.evaluador_en("y", x=x, z=z) for f in funciones]
         for j in range(-5, 6):
-            y = y0 + .7 * j
-            f = _muestra(funciones, x=x, y=y, z=z)
+            y = y0 + Fraction(7*j, 10)
+            f = _muestra(componente(y) for componente in columna)
             if f is not None:
-                rejilla.append((i, j, x, y, f, math.hypot(*f[:2])))
+                rejilla.append((i, j, float(x), float(y), f, math.hypot(*f[:2])))
+    omitidas = len(rejilla) != 121
     maximo = max((fila[-1] for fila in rejilla), default=0)
     flechas, ceros, tabla = [], [], []
     for i, j, x, y, f, norma in rejilla:
         if norma:
-            escala = .49 / maximo
-            flechas.extend(_flecha(x, y, escala * f[0], escala * f[1]))
+            if flecha := _flecha(x, y, f[0], f[1], maximo, .49):
+                flechas.extend(flecha)
+            else:
+                omitidas = True
         else:
             ceros.append([x, y])
         if j == 0 and i % 2 == 0:
-            tabla.append([f"{n:.6g}" for n in (*((x, y, z) if tres else (x, y)), *f)])
+            posicion = (x, y, float(z)) if tres else (x, y)
+            tabla.append([*map(coordenada, posicion), *(f"{n:.6g}" for n in f)])
     series = []
     if flechas:
         series.append({"tipo": "campo", "nombre": "Vectores proyectados" if tres else "Vectores del campo", "puntos": flechas})
@@ -53,11 +65,11 @@ def _campo(visual):
         series.append({"tipo": "puntos", "nombre": "Proyección nula" if tres else "Campo nulo", "puntos": ceros})
     desc = "La punta indica dirección y sentido. La longitud compara las magnitudes de las componentes representadas."
     if tres:
-        desc += f" Se proyectan (P, Q) sobre el plano a la altura z = {z:.6g}. La tabla incluye R."
+        desc += f" Se proyectan (P, Q) sobre el plano a la altura z = {coordenada(float(z))}. La tabla incluye R."
     encabezado = [f"{n} (≈)" for n in ("x", "y", "z", "P", "Q", "R") if tres or n not in {"z", "R"}]
     return ({"titulo": "Plano del campo vectorial", "descripcion": desc,
-             "x": [x0 - 4, x0 + 4], "y": [y0 - 4, y0 + 4], "series": series} if series else None,
-            {"encabezado": encabezado, "filas": tabla} if tabla else None)
+             "x": [float(x0 - 4), float(x0 + 4)], "y": [float(y0 - 4), float(y0 + 4)], "series": series} if series else None,
+            {"encabezado": encabezado, "filas": tabla} if tabla else None, omitidas)
 
 
 def _limites(rango):
@@ -68,20 +80,25 @@ def _limites(rango):
 
 def _curva(visual):
     funciones = visual["funciones"]
-    a, b = map(float, visual["intervalo"])
-    if not all(math.isfinite(x) for x in (a, b)) or max(abs(a), abs(b)) > 1e8:
-        return None, None
+    a, b = visual["intervalo"]
+    if max(abs(a), abs(b)) > 10**8:
+        return None, None, True
     puntos = []
     tabla = []
     for i in range(121):
-        t = a + (b - a) * i / 120
-        muestra = _muestra(funciones, t=t)
+        t = a + (b - a) * Fraction(i, 120)
+        muestra = _muestra(f.evaluar(t=t) for f in funciones)
         puntos.append(muestra[:2] if muestra is not None else None)
         if muestra is not None and i % 30 == 0:
-            tabla.append([f"{n:.6g}" for n in (t, *muestra)])
+            tabla.append([t, *map(coordenada, muestra)])
+    # Incluso dos parámetros distintos pueden redondear al mismo float.
+    etiquetas = {coordenada(float(fila[0])) for fila in tabla}
+    for fila in tabla:
+        fila[0] = str(fila[0]) if len(etiquetas) < len(tabla) else coordenada(float(fila[0]))
     visibles = [p for p in puntos if p is not None]
     if not visibles:
-        return None, None
+        return None, None, True
+    omitidas = len(visibles) != len(puntos)
     rx, ry = (_limites(rango) for rango in zip(*visibles))
     minimo = min(rx[1] - rx[0], ry[1] - ry[0])
     maximo = max(rx[1] - rx[0], ry[1] - ry[0])
@@ -94,14 +111,18 @@ def _curva(visual):
     if extremos:
         series.append({"tipo": "puntos", "nombre": "Extremos del recorrido", "puntos": extremos})
     if "posicion" in visual and min(a, b) <= visual["parametro"] <= max(a, b):
-        cantidades = (*visual["posicion"][:2], *visual["tangente"][:2])
-        if all(abs(n) < 1e10 for n in cantidades):
-            x, y, dx, dy = map(float, cantidades)
-            norma = math.hypot(dx, dy)
-            series.append({"tipo": "puntos", "nombre": "Posición evaluada", "puntos": [[x, y]]})
-            if norma:
-                escala = .13 * maximo / norma
-                series.append({"tipo": "campo", "nombre": "Sentido de la velocidad", "puntos": _flecha(x, y, dx * escala, dy * escala)})
+        posicion = _muestra(visual["posicion"][:2])
+        velocidad = _muestra(visual["tangente"][:2])
+        if posicion:
+            series.append({"tipo": "puntos", "nombre": "Posición evaluada", "puntos": [posicion]})
+        if not posicion or not velocidad:
+            omitidas = True
+        elif norma := math.hypot(*velocidad):
+            flecha = _flecha(*posicion, *velocidad, norma, .13 * maximo)
+            if flecha:
+                series.append({"tipo": "campo", "nombre": "Sentido de la velocidad", "puntos": flecha})
+            else:
+                omitidas = True
     tres = len(funciones) == 3
     encabezado = [f"{n} (≈)" for n in ("t", "x", "y", *(["z"] if tres else []))]
     descripcion = "Las filas se leen en el orden de recorrido del parámetro."
@@ -110,7 +131,7 @@ def _curva(visual):
     if "tangente" in visual:
         descripcion += " La flecha, cuando es visible, indica el sentido de la velocidad proyectada."
     return ({"titulo": "Plano de la trayectoria", "descripcion": descripcion, "x": rx, "y": ry, "series": series},
-            {"encabezado": encabezado, "filas": tabla})
+            {"encabezado": encabezado, "filas": tabla}, omitidas)
 
 
 def presentar_analisis(calcular, datos, enunciado):
@@ -126,7 +147,9 @@ def presentar_analisis(calcular, datos, enunciado):
     visual = resultado.pop("visual")
     plano, tabla = (None, None)
     if visual:
-        plano, tabla = (_campo if visual["tipo"] == "campo" else _curva)(visual)
+        plano, tabla, omitidas = (_campo if visual["tipo"] == "campo" else _curva)(visual)
+        if omitidas:
+            resultado["restricciones"].append(AVISO_MUESTRAS)
     respuestas = [{"rotulo": rotulo, "valor": valor} for rotulo, valor in resultado["respuestas"].items()]
     resultado["respuestas"] = respuestas
     resumen = respuestas[0]

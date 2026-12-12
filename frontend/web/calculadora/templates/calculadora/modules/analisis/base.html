@@ -38,6 +38,7 @@
         {% if lectura_edo_anterior %}
             <p class="field-help">Resolución histórica sin recalcular. Esta revisión podía interpretar evaluaciones de y o sus derivadas como productos. Revisa la ecuación antes de usar el resultado.</p>
         {% endif %}
+        {% if muestreo_anterior %}<p class="field-help">{{ muestreo_anterior }}</p>{% endif %}
         <header class="results-heading">
             <h2 id="titulo-resultado" class="section-title">{{ resultado.titulo }}</h2>
         </header>

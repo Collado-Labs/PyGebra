@@ -1,0 +1,155 @@
+{
+  "contrato": "pygebra.resolucion",
+  "version": 1,
+  "app": "0.21.0",
+  "creado": "2026-12-12T10:57:12-06:00",
+  "herramienta": {
+    "id": "ecuaciones-ordinarias",
+    "nombre": "Ecuaciones ordinarias",
+    "ruta": "ecuaciones-ordinarias",
+    "esquema": 2
+  },
+  "entrada": {
+    "expresion": [
+      "y′=8*(x-1000)^7"
+    ],
+    "inicial": [
+      "1000;0"
+    ],
+    "metodo": [
+      "auto"
+    ]
+  },
+  "resultado": {
+    "resultado": {
+      "titulo": "Integración directa",
+      "pasos": [
+        {
+          "titulo": "Lleva todos los términos al primer miembro",
+          "formula": "−8 x⁷ + 56000 x⁶ − 168000000 x⁵ + 280000000000 x⁴ − 280000000000000 x³ + 168000000000000000 x² − 56000000000000000000 x + y′ + 8000000000000000000000 = 0",
+          "detalle": "EDO lineal de orden 1."
+        },
+        {
+          "titulo": "Integra los dos miembros",
+          "formula": "∫ (8 x⁷ − 56000 x⁶ + 168000000 x⁵ − 280000000000 x⁴ + 280000000000000 x³ − 168000000000000000 x² + 56000000000000000000 x − 8000000000000000000000) dx = x⁸ − 8000 x⁷ + 28000000 x⁶ − 56000000000 x⁵ + 70000000000000 x⁴ − 56000000000000000 x³ + 28000000000000000000 x² − 8000000000000000000000 x + C",
+          "detalle": "C es una constante real."
+        },
+        {
+          "titulo": "Aplica la condición inicial",
+          "formula": "C = 0 − (−1000000000000000000000000) = 1000000000000000000000000",
+          "detalle": ""
+        }
+      ],
+      "respuesta": "y(x) = x⁸ − 8000 x⁷ + 28000000 x⁶ − 56000000000 x⁵ + 70000000000000 x⁴ − 56000000000000000 x³ + 28000000000000000000 x² − 8000000000000000000000 x + 1000000000000000000000000",
+      "estado": "exacto",
+      "restricciones": [
+        "Válida para todo x real."
+      ],
+      "grafica": {
+        "x": [
+          996.0,
+          1004.0
+        ],
+        "y": [
+          -4.0,
+          4.0
+        ],
+        "series": [
+          {
+            "tipo": "campo",
+            "nombre": "Pendientes locales",
+            "puntos": [
+              [
+                999.83,
+                0.0
+              ],
+              [
+                1000.17,
+                0.0
+              ],
+              null
+            ]
+          },
+          {
+            "tipo": "curva",
+            "nombre": "Solución particular",
+            "puntos": [
+              null,
+              null,
+              null,
+              null,
+              [
+                1000.0,
+                0.0
+              ],
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "tipo": "puntos",
+            "nombre": "Condición ingresada",
+            "puntos": [
+              [
+                1000.0,
+                0.0
+              ]
+            ]
+          }
+        ],
+        "titulo": "Campo de pendientes",
+        "descripcion": "Cada segmento muestra la inclinación de una solución en ese punto. Los puntos donde la pendiente no está definida se omiten. Condición ingresada (1000, 0). La tabla y la curva muestran muestras aproximadas de la solución particular."
+      },
+      "tabla": {
+        "encabezado": [
+          "x (≈)",
+          "y (≈)"
+        ],
+        "filas": [
+          [
+            "996",
+            "-2.68435e+09"
+          ],
+          [
+            "997",
+            "-2.68435e+09"
+          ],
+          [
+            "998",
+            "-5.90558e+09"
+          ],
+          [
+            "999",
+            "1.55693e+10"
+          ],
+          [
+            "1000",
+            "0"
+          ],
+          [
+            "1001",
+            "-5.90558e+09"
+          ],
+          [
+            "1002",
+            "2.68435e+09"
+          ],
+          [
+            "1003",
+            "-1.61061e+09"
+          ],
+          [
+            "1004",
+            "-5.36871e+08"
+          ]
+        ]
+      },
+      "enunciado": "y′=8*(x-1000)^7 · Condición inicial: 1000; 0",
+      "formula_resultado": true
+    }
+  },
+  "resumen": "y(x) = x⁸ − 8000 x⁷ + 28000000 x⁶ − 56000000000 x⁵ + 70000000000000 x⁴ − 56000000000000000 x³ + 28000000000000000000 x² − 8000000000000000000000 x + 10000000000",
+  "grafica": null
+}

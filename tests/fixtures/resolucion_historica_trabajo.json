@@ -1,0 +1,145 @@
+{
+  "contrato": "pygebra.resolucion",
+  "version": 1,
+  "app": "0.21.0",
+  "creado": "2026-12-12T10:57:12-06:00",
+  "herramienta": {
+    "id": "integral-linea",
+    "nombre": "Integral de línea",
+    "ruta": "integral-linea",
+    "esquema": 1
+  },
+  "entrada": {
+    "p": [
+      "1"
+    ],
+    "q": [
+      "0"
+    ],
+    "u": [
+      "t-1000"
+    ],
+    "v": [
+      "(t-1000)^8"
+    ],
+    "intervalo": [
+      "1002;998"
+    ]
+  },
+  "resultado": {
+    "resultado": {
+      "titulo": "Integral de línea de un campo",
+      "respuestas": [
+        {
+          "rotulo": "Trabajo o circulación",
+          "valor": "−4"
+        }
+      ],
+      "pasos": [
+        {
+          "titulo": "Evalúa el campo a lo largo de la trayectoria",
+          "formula": "F(R(t)) = (1, 0)",
+          "detalle": ""
+        },
+        {
+          "titulo": "Deriva la trayectoria y calcula el producto punto",
+          "formula": "R′(t) = (1, 8 t⁷ − 56000 t⁶ + 168000000 t⁵ − 280000000000 t⁴ + 280000000000000 t³ − 168000000000000000 t² + 56000000000000000000 t − 8000000000000000000000); F(R(t)) · R′(t) = 1",
+          "detalle": ""
+        },
+        {
+          "titulo": "Integra en el orden dado",
+          "formula": "[t][1002, 998] = −4",
+          "detalle": ""
+        }
+      ],
+      "restricciones": [
+        "El campo y la trayectoria son polinómicos. Intercambiar las cotas invierte la orientación y el signo."
+      ],
+      "estado": "exacto",
+      "enunciado": "Primera componente P del campo: 1 · Segunda componente Q del campo: 0 · Componente x(t) de la trayectoria: t-1000 · Componente y(t) de la trayectoria: (t-1000)^8 · Cotas orientadas de t: 1002;998",
+      "respuesta": "Trabajo o circulación = −4",
+      "grafica": {
+        "titulo": "Plano de la trayectoria",
+        "descripcion": "Las filas se leen en el orden de recorrido del parámetro.",
+        "x": [
+          -2829309706.24,
+          2829309706.24
+        ],
+        "y": [
+          -11317238824.96,
+          11317238824.96
+        ],
+        "series": [
+          {
+            "tipo": "curva",
+            "nombre": "Trayectoria",
+            "puntos": [
+              [
+                2.0,
+                2684354560.0
+              ],
+              [
+                1.0,
+                -5905580032.0
+              ],
+              [
+                0.0,
+                -5905580032.0
+              ],
+              null,
+              [
+                -2.0,
+                -5905580032.0
+              ]
+            ]
+          },
+          {
+            "tipo": "puntos",
+            "nombre": "Extremos del recorrido",
+            "puntos": [
+              [
+                2.0,
+                2684354560.0
+              ],
+              [
+                -2.0,
+                -5905580032.0
+              ]
+            ]
+          }
+        ]
+      },
+      "tabla": {
+        "encabezado": [
+          "t (≈)",
+          "x (≈)",
+          "y (≈)"
+        ],
+        "filas": [
+          [
+            "1002",
+            "2",
+            "2.68435e+09"
+          ],
+          [
+            "1001",
+            "1",
+            "-5.90558e+09"
+          ],
+          [
+            "1000",
+            "0",
+            "-5.90558e+09"
+          ],
+          [
+            "998",
+            "-2",
+            "-5.90558e+09"
+          ]
+        ]
+      }
+    }
+  },
+  "resumen": "Trabajo o circulación = −4",
+  "grafica": null
+}
