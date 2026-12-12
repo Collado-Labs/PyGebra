@@ -143,7 +143,13 @@ def lineal(texto):
         elif tipo == "cierra" and pila:
             dentro = ("row", nodos)
             nodos, abre = pila.pop()
-            nodos.append(("paren", dentro, abre, valor))
+            # Componente normalizada: la raíz completa es el denominador, incluso en «(1/2)/√(5/4)».
+            if (abre == "(" and valor == ")" and len(nodos) >= 3 and nodos[-3][0] in ("num", "frac", "paren")
+                    and (len(nodos) == 3 or nodos[-4] in (("op", ","), ("op", "="), MENOS))
+                    and nodos[-2:] == [("op", "/"), ("txt", "√")]):
+                nodos[-3:] = [("frac", nodos[-3], ("sqrt", dentro))]
+            else:
+                nodos.append(("paren", dentro, abre, valor))
         else:
             nodos.append(("txt", valor))
         i += 1
