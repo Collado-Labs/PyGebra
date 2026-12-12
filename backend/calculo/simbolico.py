@@ -11,6 +11,7 @@ import sympy as sp
 from sympy.solvers.inequalities import solve_poly_inequality
 
 from ..funciones_reales import FuncionReal
+from ..redondeo import redondear_cociente
 from .entrada import leer
 
 X = sp.Symbol("x", real=True)
@@ -257,16 +258,46 @@ def texto(expr):
             .replace("log(", "ln(").replace("sign(", "signo("))
 
 
+def _mantisa(n, d):
+    # La diferencia de longitudes da el exponente o una unidad de más.
+    exponente = len(str(n)) - len(str(d))
+    if exponente >= 0:
+        d *= 10**exponente
+    else:
+        n *= 10**(-exponente)
+    if n < d:
+        n *= 10
+        exponente -= 1
+    return n, d, exponente
+
+
+def _formato_racional(expr, p):
+    n, d = abs(int(expr.p)), int(expr.q)
+    escala = 10**p
+    # SymPy entrega la fracción reducida. Si d divide la escala, gana el
+    # decimal exacto, incluso por encima del umbral de notación científica.
+    cientifica = escala % d != 0 and (n * escala < d or n > 10**12 * d)
+    if cientifica:
+        n, d, exponente = _mantisa(n, d)
+    unidades, aproximado = redondear_cociente(n * escala, d)
+    if cientifica and unidades == 10 * escala:
+        unidades = escala
+        exponente += 1
+    entero, resto = divmod(unidades, escala)
+    signo = "-" if expr.p < 0 and unidades else ""
+    decimal = f"{signo}{entero}.{resto:0{p}d}"
+    if cientifica:
+        return f"≈ {decimal}E{exponente:+d}"
+    return "≈ " + decimal if aproximado else decimal.rstrip("0").rstrip(".")
+
+
 def numero(expr):
     exacto = texto(expr)
     formatos = {}
     if not expr.free_symbols and expr.is_real and expr.is_finite:
         for p in (2, 4, 6, 8):
-            escalado = expr * 10**p if expr.is_Rational else None
-            if escalado is not None and escalado.is_Integer:
-                entero, resto = divmod(abs(int(escalado)), 10**p)
-                signo = "-" if escalado < 0 else ""
-                salida = f"{signo}{entero}.{resto:0{p}d}".rstrip("0").rstrip(".")
+            if expr.is_Rational:
+                salida = _formato_racional(expr, p)
             elif abs(expr) < sp.Rational(1, 10**p) and expr != 0 or abs(expr) > 10**12:
                 salida = f"≈ {expr.evalf(16):.{p}E}"
             else:
