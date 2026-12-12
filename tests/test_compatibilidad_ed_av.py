@@ -10,7 +10,8 @@ from tests.test_resoluciones import CASOS, CuadernoTemporal
 from django.test import Client, SimpleTestCase
 from django.urls import reverse
 
-from frontend.web.calculadora.exportacion import modelo, servicio as exportacion
+from frontend.web.calculadora.exportacion import matematica, modelo, servicio as exportacion
+from frontend.web.calculadora.exportacion.presentadores.analisis import LECTURA_EDO_ANTERIOR
 from frontend.web.calculadora.resoluciones import contrato, registro
 from frontend.web.calculadora.resoluciones.almacen import almacen
 from frontend.web.calculadora.resoluciones.servicio import url_reabrir
@@ -78,6 +79,8 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
                 contexto = abierta.context_data
                 if area == "ed":
                     self.assertContains(abierta, "Resolución histórica sin recalcular")
+                self.assertContains(abierta, "revisión anterior del muestreo")
+                self.assertIn(contexto["muestreo_anterior"], preparado.fuente)
                 aviso = contexto["resolucion_cuaderno"]
                 self.assertEqual((aviso["estado"], aviso["id"]), ("abierta", identificador))
                 self.assertEqual(aviso["resumen"], doc["resumen"])
@@ -135,6 +138,72 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
         self.assertEqual(almacen().obtener(nueva["id"])[1], texto_nuevo)
         self.assertEqual(almacen().referencias(proyecto=proyecto), referencias)
         self.assertEqual({fila["id"] for fila in almacen().listar()}, {antiguo, nueva["id"]})
+
+    def test_muestras_del_mismo_post_conviven_en_web_cuaderno_y_exportacion(self):
+        # AV de #182 y POST de 728b239 (ED 2, campo y trabajo). Solo se acortaron las series densas.
+        cuaderno = almacen()
+        proyecto = cuaderno.crear_proyecto("Muestreo")
+        ejercicio = cuaderno.crear_ejercicio("Traslaciones", proyecto=proyecto, numero="1")
+        for area in ("ed_muestras", "av", "campo", "trabajo"):
+            with self.subTest(area=area):
+                texto = documento_historico(area)
+                doc = json.loads(texto)
+                ruta = doc["herramienta"]["ruta"]
+                anterior = guardar_fixture(texto, doc)
+                cuaderno.anadir([anterior], ejercicio)
+                referencias = cuaderno.referencias(proyecto=proyecto)
+                url = reverse("calculadora:" + ruta)
+                pagina = self.client.post(url, doc["entrada"])
+                nueva = pagina.context_data["resolucion_cuaderno"]
+                repetida = self.client.post(url, doc["entrada"]).context_data["resolucion_cuaderno"]
+                self.assertEqual(nueva["estado"], "guardada")
+                self.assertNotEqual(nueva["id"], anterior)
+                self.assertEqual((repetida["estado"], repetida["id"]), ("existente", nueva["id"]))
+                texto_nuevo = cuaderno.obtener(nueva["id"])[1]
+                actual = json.loads(texto_nuevo)
+                self.assertEqual(actual["entrada"], doc["entrada"])
+                self.assertEqual(actual["herramienta"], doc["herramienta"] | {
+                    "esquema": doc["herramienta"]["esquema"] + 1})
+                self.assertNotIn("muestreo_anterior", texto_nuevo)
+                self.assertEqual(actual["resultado"]["resultado"], pagina.context_data["resultado"])
+                self.assertNotEqual(actual["resultado"]["resultado"]["tabla"], doc["resultado"]["resultado"]["tabla"])
+                self.reiniciar()
+                vista = "views_edo.presentar_edo" if area == "ed_muestras" else "views_analisis_vectorial.presentar_analisis"
+                recursos = []
+                for ident, original, historica in ((anterior, texto, True), (nueva["id"], texto_nuevo, False)):
+                    with patch(f"frontend.web.calculadora.{vista}", side_effect=AssertionError("recalculó")):
+                        abierta = self.client.get(url_reabrir(ruta, ident))
+                        arbol = exportacion.arbol("resolucion", ident)
+                    esperado = json.loads(original)["resultado"]["resultado"]
+                    self.assertEqual(abierta.context_data["resultado"], esperado)
+                    self.assertEqual("muestreo_anterior" in abierta.context_data, historica)
+                    self.assertNotIn("lectura_edo_anterior", abierta.context_data)
+                    self.assertContains(abierta, "revisión anterior del muestreo", count=int(historica))
+                    referencia, = arbol["grupos"][0]["ejercicios"][0]["resoluciones"]
+                    self.assertEqual(referencia["datos"]["resultado"], esperado)
+                    for nivel in ("completo", "esencial", "respuestas"):
+                        opciones = modelo.Opciones(nivel=nivel)
+                        preparado = exportacion.preparar(arbol, opciones)
+                        self.assertEqual("revisión anterior del muestreo" in preparado.fuente, historica)
+                        self.assertNotIn(LECTURA_EDO_ANTERIOR, preparado.fuente)
+                        if nivel == "completo":
+                            bloques = modelo.documento(arbol, opciones)["bloques"]
+                            tabla, = [b for b in bloques if b["tipo"] == "tabla"]
+                            self.assertEqual(tabla["filas"], [[matematica.numero(n) for n in fila]
+                                                             for fila in esperado["tabla"]["filas"]])
+                            self.assertEqual(len(preparado.recursos), 1)
+                            recursos.append(preparado.recursos)
+                    self.assertEqual(almacen().obtener(ident)[1].encode(), original.encode())
+                self.assertNotEqual(*recursos)
+                self.assertEqual(almacen().referencias(proyecto=proyecto), referencias)
+
+    def test_sin_plano_no_se_atribuye_un_problema_de_muestreo(self):
+        datos = {"resultado": {"grafica": None, "tabla": None}}
+        adaptador = registro.ADAPTADORES["ecuaciones-ordinarias"]
+        self.assertEqual(adaptador.actualizar(datos, 1), datos | {"lectura_edo_anterior": True})
+        self.assertEqual(adaptador.actualizar(datos, 2), datos)
+        for ruta in ("geometria-vectorial", "gradiente-direccional", "integrales-cartesianas", "teoremas-vectoriales"):
+            self.assertEqual(registro.ADAPTADORES[ruta].esquema, 1)
 
     def test_misma_entrada_y_ruta_conviven_con_una_revision_simulada_de_esquema(self):
         ruta = "geometria-vectorial"

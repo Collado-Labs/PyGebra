@@ -103,7 +103,7 @@ class Polinomio:
         return {n: Polinomio(self.variables, terminos) for n, terminos in grupos.items()}
 
     def evaluar(self, **valores):
-        """Con Fraction como entrada la evaluación es exacta. Con floats sirve para muestrear."""
+        """Usa coordenadas racionales para conservar la exactitud incluso al muestrear."""
         total = 0
         for m, c in self.terminos.items():
             termino = c
@@ -112,6 +112,17 @@ class Polinomio:
                     termino *= valores[nombre] ** n
             total += termino
         return total
+
+    def evaluador_en(self, variable, **fijas):
+        """Evalúa una columna de la malla. Usa racionales para las coordenadas fijas y la libre."""
+        # Al recorrer y, los coeficientes que dependen de x y z se calculan una sola vez.
+        coeficientes = {n: p.evaluar(**fijas) for n, p in self.agrupar(variable).items()}
+        constante = coeficientes.pop(0, 0)
+
+        def evaluar(valor):
+            return sum((c * valor**n for n, c in coeficientes.items()), constante)
+
+        return evaluar
 
     def sustituir(self, **valores):
         """Sustituye variables simultáneamente por polinomios del mismo espacio."""

@@ -107,6 +107,35 @@ de otra ecuación. El control `y′=y*(x+1)` con `0;1` sí tiene la solución
 Compara anclas, signos, tabla, malla y datos archivados. Incluye traslaciones negativas,
 cortes en polos y una medición de la malla completa.
 
+#### Identidad y precisión después de C
+
+| Ruta | Esquema de escritura | Lectores en orden |
+| --- | --- | --- |
+| `ecuaciones-ordinarias` | 3 | 1 conserva la lectura anterior de la ecuación. 2 identifica el muestreo anterior. Al abrir 1 se aplican ambos. |
+| `curvas-vectoriales`, `campos-vectoriales`, `integral-linea` | 2 | 1 identifica el muestreo anterior. Integral de línea comparte la trayectoria, incluso en sentido inverso. |
+| Geometría, Gradiente, Integrales cartesianas y Teoremas | 1 | Sin cambio por C. |
+
+El aviso de muestreo acompaña en web y PDF a los documentos antiguos con datos
+del plano. La tabla y la gráfica siguen dentro de `resultado`. Los lectores añaden
+los avisos en memoria y conservan el resumen, los pasos y los valores originales.
+H y G deben partir del esquema integrado de cada ruta si cambian lo archivado.
+
+El plano parte de los racionales de entrada y de índices enteros. Al fijar una
+columna se agrupan las potencias de y y se evalúan sus coeficientes una sola vez.
+Las fracciones conservan la cancelación exacta incluso en polinomios expandidos.
+El evaluador de funciones reales para raíces parte de un árbol y coordenadas de
+máquina. Aquí se reutilizan directamente las cotas de `EnvolventeReal` para
+combinar los términos trascendentes de ED con 48 cifras decimales de trabajo.
+Solo se publica una ordenada si ambos extremos redondean al mismo valor finito y
+un cero es exacto. La precisión es fija y la malla no se refina.
+
+Las muestras fuera de la rama inicial o del rango representable dejan huecos.
+Si se pierde precisión al convertir o una flecha pierde una componente al sumar
+su desplazamiento, se omite el dibujo afectado y se avisa. La escala común puede
+hacer que vectores muy pequeños ocupen menos de un píxel. Las muestras describen
+los nodos de la malla, sin certificar el comportamiento entre ellos.
+Las regresiones están en `tests.test_precision_muestras` y `tests.test_compatibilidad_ed_av`.
+
 ### D · PDF-01
 
 Compón la curva de C, `gradiente-direccional` con `expresion=(x+y+1)^8` y

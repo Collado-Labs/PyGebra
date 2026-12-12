@@ -206,6 +206,25 @@ def _edo_v1(datos):
     return datos | {"lectura_edo_anterior": True}
 
 
+def _muestreo_anterior(datos):
+    """ED 2 y AV 1. El aviso vive solo en la lectura de documentos con muestras."""
+    resultado = datos.get("resultado")
+    if not isinstance(resultado, dict):
+        raise ValueError("Falta el resultado de análisis.")
+    if resultado.get("grafica") or resultado.get("tabla"):
+        return datos | {"muestreo_anterior": (
+            "Estos datos del plano provienen de una revisión anterior del muestreo. "
+            "Algunas muestras podían perder precisión. Se conservan sin recalcular.")}
+    return datos
+
+
+def _vectorial(ruta):
+    if ruta in {"campos-vectoriales", "curvas-vectoriales", "integral-linea"}:
+        return Adaptador(("resultado",), esquema=2, anteriores={1: _muestreo_anterior},
+                         resumen=lambda c: c["resultado"]["respuesta"])
+    return Adaptador(("resultado",), resumen=lambda c: c["resultado"]["respuesta"])
+
+
 def _resumen_calculo(contexto):
     resultado = contexto["resultado"]
     valor = resultado.get("valor")
@@ -219,7 +238,7 @@ ADAPTADORES = {
     "limites-funciones": _CALCULO,
     "integrales-indefinidas": _CALCULO,
     "integrales-definidas": _CALCULO,
-    "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=2, anteriores={1: _edo_v1},
+    "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=3, anteriores={1: _edo_v1, 2: _muestreo_anterior},
                                       resumen=lambda c: c["resultado"]["respuesta"]),
     # Una o varias expresiones; las filas con error se guardan con su mensaje, como se ven.
     "operaciones-matrices": Adaptador(
@@ -257,8 +276,7 @@ ADAPTADORES = {
         resumen=lambda c: f"{c['resultado']['expresion']} → {c['resultado']['respuesta']}"),
     "cardinalidades-conjuntos": Adaptador(
         ("resultado",), resumen=lambda c: f"|{c['resultado']['expresion']}| = {c['resultado']['resultado']}"),
-    **{h.id: Adaptador(("resultado",), resumen=lambda c: c["resultado"]["respuesta"])
-       for h in HERRAMIENTAS_VECTORIALES},
+    **{h.id: _vectorial(h.id) for h in HERRAMIENTAS_VECTORIALES},
     "conversion-bases": Adaptador(
         ("resultado", "perfil_entrada", "base_entrada_activa"), resumen=_resumen_bases),
     "conversion-romanos": Adaptador(

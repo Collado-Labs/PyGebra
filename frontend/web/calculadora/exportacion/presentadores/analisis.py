@@ -78,6 +78,7 @@ def presentar(datos, documento, ctx):
     if datos.get("lectura_edo_anterior"):
         historica = nota("historico", LECTURA_EDO_ANTERIOR)
         ctx.avisar("una resolución de ecuaciones diferenciales es de una revisión anterior y se conserva sin recalcular")
-    bloques.append(resultado(*respuesta, *(p(aviso) for aviso in r["restricciones"]), historica, estado=r["estado"],
-                             rotulo=r["titulo"]))
+    muestreo = nota("historico", datos["muestreo_anterior"]) if datos.get("muestreo_anterior") else None
+    bloques.append(resultado(*respuesta, *(p(aviso) for aviso in r["restricciones"]), historica, muestreo,
+                             estado=r["estado"], rotulo=r["titulo"]))
     return bloques
