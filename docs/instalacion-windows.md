@@ -262,6 +262,24 @@ entrada de PyGebra en Aplicaciones y un único acceso en Inicio y en el escritor
 por la prueba en el grupo antiguo debe sobrevivir a actualización y
 desinstalación; el script retira únicamente ese archivo de prueba al terminar.
 
+### Nombre del repositorio y generaciones del actualizador
+
+El actualizador instalado no cambia al cambiar el código: cada versión sigue
+pidiendo la ruta con la que se compiló.
+
+| Versión instalada | Pide a GitHub | Respuesta de GitHub |
+|---|---|---|
+| Hasta 0.21.0 | `Collado-Labs/Algebra-Lineal` | API: `301` a `api.github.com/repositories/1339068165/…`. Descargas: `301` a `Collado-Labs/PyGebra/…` |
+| Desde 0.22.0 | `Collado-Labs/PyGebra` | Directa, sin depender del nombre anterior |
+
+Las descargas terminan en ambos casos en `release-assets.githubusercontent.com`
+(comprobado con la release v0.21.0 el 2026-12-12). **Obligación de
+mantenimiento:** en la organización no debe crearse ningún repositorio ni fork
+llamado `Algebra-Lineal`; GitHub
+[elimina la redirección](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository)
+al reutilizar el nombre, y las instalaciones hasta 0.21.0 dejarían de
+actualizarse solas.
+
 ### Autoactualización desde la app instalada
 
 `-AutoUpdate` recorre lo que hace un usuario en **Actualizaciones**: la versión
@@ -277,7 +295,8 @@ candidato como base (sin acceso de escritorio).
 | Botón de la página | Sustituido: el script pide los mismos `POST /actualizaciones/<paso>/` que envía `actualizaciones.js` y sigue `/actualizaciones/estado/` |
 | Instalador candidato: espera al mutex, `[InstallDelete]`, accesos, registro y reapertura | Real |
 | Preferencias en `%LOCALAPPDATA%\PyGebra` guardadas desde la base | Real (se comprueban en las dos aperturas y tras desinstalar) |
-| GitHub (`api.github.com` y `github.com/.../releases/download/`) | **Simulado**: un proxy HTTPS local (`HTTPS_PROXY`) sirve el candidato y un `SHA256SUMS.txt` con su SHA-256. Las descargas no pasan por la redirección de GitHub a su CDN |
+| GitHub (`api.github.com` y `github.com/.../releases/download/`) | **Simulado**: un proxy HTTPS local (`HTTPS_PROXY`) sirve el candidato y un `SHA256SUMS.txt` con su SHA-256. Responde `301` al nombre anterior como GitHub; las descargas no pasan por su CDN |
+| Actualizador del candidato, ya instalado | Real hasta verificar la descarga: busca, descarga y comprueba una versión ficticia posterior, que no instala. Solo puede pedir las rutas canónicas |
 | Certificado de GitHub | **Simulado**: una CA temporal se añade a `LocalMachine\Root` solo durante la prueba y se retira al terminar |
 
 También ensaya dos fallos con la app abierta: GitHub no disponible

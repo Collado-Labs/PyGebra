@@ -17,6 +17,10 @@
      instala en LocalMachine\Root solo durante la prueba. Por eso -AutoUpdate se niega a
      correr fuera de GitHub Actions o Windows Sandbox. También ensaya dos fallos: GitHub
      caído (error_conexion) y un SHA256SUMS.txt que no coincide (checksum_invalido).
+     Una base anterior a 0.22.0 pide el nombre antiguo del repositorio: el proxy responde
+     con un 301 hacia el canónico, como GitHub. Después de actualizar, el actualizador del
+     candidato busca y descarga una versión ficticia posterior (sin instalarla) y solo
+     puede pedir las rutas canónicas.
    La revisión visual de pywebview se realiza además de esta prueba automatizada. #>
 [CmdletBinding()]
 param(
@@ -50,6 +54,7 @@ if ($AutoUpdate) {
     $candidateVersion = $Matches[1]
 }
 $fakeGitHub = $null
+$candidateDownload = $null
 $registryPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{D0455B79-7F5E-4C78-9F3B-F47187E9A83A}_is1'
 $startShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'PyGebra\PyGebra.lnk'
 $desktopShortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'PyGebra.lnk'
@@ -140,30 +145,42 @@ function Get-CellTexts {
 
 # GitHub simulado para -AutoUpdate: proxy HTTPS (CONNECT) que termina TLS con un certificado
 # de api.github.com/github.com firmado por una CA temporal y sirve la release del candidato.
-# Responde a las mismas rutas que construye actualizador/releases.py; cualquier otra es 404.
-function Start-FakeGitHub {
-    param([string]$Version, [string]$InstallerFile, [string]$Sha256)
+# Responde a las rutas que construye actualizador/releases.py, con el nombre canónico y con el
+# anterior (301, como el repositorio renombrado); cualquier otra es 404.
+function Set-FakeRelease {
+    param([hashtable]$State, [string]$Version, [string]$InstallerFile, [string]$Sha256)
+    $repository = 'Collado-Labs/PyGebra'
+    $previousRepository = 'Collado-Labs/Algebra-Lineal'
     $name = "PyGebra-Setup-$Version.exe"
     $sums = "$($Sha256.ToLowerInvariant())  $name`n"
-    $repository = 'Collado-Labs/Algebra-Lineal'
-    $state = [hashtable]::Synchronized(@{
-        ApiRoute = "api.github.com/repos/$repository/releases/latest"
-        SumsRoute = "github.com/$repository/releases/download/v$Version/SHA256SUMS.txt"
-        InstallerRoute = "github.com/$repository/releases/download/v$Version/$name"
-        ApiDown = $false
-        BadSums = $false
-        Sums = $sums
-        # Misma longitud que la buena, para que el fallo sea del SHA-256 y no del tamaño.
-        WrongSums = ('0' * 64) + "  $name`n"
-        InstallerFile = $InstallerFile
-        Log = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
-        Errors = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
-    })
-    $state.ApiJson = ConvertTo-Json -Compress -Depth 4 @{
+    $State.ApiRoute = "api.github.com/repos/$repository/releases/latest"
+    $State.SumsRoute = "github.com/$repository/releases/download/v$Version/SHA256SUMS.txt"
+    $State.InstallerRoute = "github.com/$repository/releases/download/v$Version/$name"
+    $State.PreviousApiRoute = "api.github.com/repos/$previousRepository/releases/latest"
+    $State.PreviousSumsRoute = "github.com/$previousRepository/releases/download/v$Version/SHA256SUMS.txt"
+    $State.PreviousInstallerRoute = "github.com/$previousRepository/releases/download/v$Version/$name"
+    # GitHub redirige la API de un repositorio renombrado a su identificador, no al nombre nuevo.
+    $State.ApiByIdRoute = 'api.github.com/repositories/1339068165/releases/latest'
+    $State.Sums = $sums
+    # Misma longitud que la buena, para que el fallo sea del SHA-256 y no del tamaño.
+    $State.WrongSums = ('0' * 64) + "  $name`n"
+    $State.InstallerFile = $InstallerFile
+    $State.ApiJson = ConvertTo-Json -Compress -Depth 4 @{
         tag_name = "v$Version"; draft = $false; prerelease = $false
         assets = @(@{ name = $name; size = (Get-Item -LiteralPath $InstallerFile).Length },
                    @{ name = 'SHA256SUMS.txt'; size = [Text.Encoding]::UTF8.GetByteCount($sums) })
     }
+}
+
+function Start-FakeGitHub {
+    param([string]$Version, [string]$InstallerFile, [string]$Sha256)
+    $state = [hashtable]::Synchronized(@{
+        ApiDown = $false
+        BadSums = $false
+        Log = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
+        Errors = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
+    })
+    Set-FakeRelease -State $state -Version $Version -InstallerFile $InstallerFile -Sha256 $Sha256
     $server = @{ State = $state; Ca = $null; Leaf = $null; Listener = $null; Shell = $null; Handle = $null }
     $lifetime = (Get-Date).AddHours(2)
     $server.Ca = New-SelfSignedCertificate -Subject 'CN=PyGebra CA temporal de pruebas' -CertStoreLocation 'Cert:\CurrentUser\My' -KeyUsage CertSign, CRLSign, DigitalSignature -TextExtension @('2.5.29.19={critical}{text}ca=1&pathlength=0') -NotAfter $lifetime
@@ -204,7 +221,13 @@ function Start-FakeGitHub {
                 $route = $hostName + ($request -split ' ')[1]
                 [void]$State.Log.Add($route)
                 $status, $text, $file = 404, 'No existe', $null
-                if ($route -eq $State.ApiRoute) {
+                $target = if ($route -eq $State.PreviousApiRoute) { $State.ApiByIdRoute }
+                    elseif ($route -eq $State.PreviousSumsRoute) { $State.SumsRoute }
+                    elseif ($route -eq $State.PreviousInstallerRoute) { $State.InstallerRoute }
+                $location = ''
+                if ($target) {
+                    $status, $text, $location = 301, '', "Location: https://$target`r`n"
+                } elseif ($route -eq $State.ApiRoute -or $route -eq $State.ApiByIdRoute) {
                     if ($State.ApiDown) { $status, $text = 503, 'GitHub simulado no disponible' } else { $status, $text = 200, $State.ApiJson }
                 } elseif ($route -eq $State.SumsRoute) {
                     $status = 200
@@ -214,8 +237,8 @@ function Start-FakeGitHub {
                 }
                 $body = if ($file) { $null } else { [Text.Encoding]::UTF8.GetBytes($text) }
                 $length = if ($file) { (Get-Item -LiteralPath $file).Length } else { $body.Length }
-                $reason = @{ 200 = 'OK'; 404 = 'Not Found'; 503 = 'Service Unavailable' }[$status]
-                $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status $reason`r`nContent-Type: application/octet-stream`r`nContent-Length: $length`r`nConnection: close`r`n`r`n")
+                $reason = @{ 200 = 'OK'; 301 = 'Moved Permanently'; 404 = 'Not Found'; 503 = 'Service Unavailable' }[$status]
+                $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status $reason`r`n${location}Content-Type: application/octet-stream`r`nContent-Length: $length`r`nConnection: close`r`n`r`n")
                 $tls.Write($head, 0, $head.Length)
                 if ($file) {
                     $source = [IO.File]::OpenRead($file)
@@ -400,15 +423,21 @@ try {
         if (-not $process.WaitForExit(30000)) { throw 'La versión anterior no se cerró sola tras lanzar el instalador.' }
         if ($process.ExitCode -ne 0) { throw "La versión anterior terminó con código $($process.ExitCode)." }
         if (-not $setup.WaitForExit(180000)) { throw 'El instalador no terminó dentro de 180 segundos.' }
-        $expectedRoutes = @($fakeGitHub.State.ApiRoute) * 3 + @($fakeGitHub.State.SumsRoute, $fakeGitHub.State.InstallerRoute) * 2
+        # Hasta 0.21.0 las releases publicadas piden el nombre antiguo y siguen el 301.
+        $api = @($fakeGitHub.State.ApiRoute)
+        $sumsRoutes = @($fakeGitHub.State.SumsRoute)
+        $installerRoutes = @($fakeGitHub.State.InstallerRoute)
+        if ([version]$oldVersion -lt [version]'0.22.0') {
+            $api = @($fakeGitHub.State.PreviousApiRoute, $fakeGitHub.State.ApiByIdRoute)
+            $sumsRoutes = @($fakeGitHub.State.PreviousSumsRoute) + $sumsRoutes
+            $installerRoutes = @($fakeGitHub.State.PreviousInstallerRoute) + $installerRoutes
+        }
+        $expectedRoutes = $api * 3 + ($sumsRoutes + $installerRoutes) * 2
+        Write-Host "Rutas pedidas por la base ${oldVersion}:`n  $($fakeGitHub.State.Log -join "`n  ")"
         if ((@($fakeGitHub.State.Log | Sort-Object) -join "`n") -ne (@($expectedRoutes | Sort-Object) -join "`n")) {
             throw "La base no habló solo con el GitHub simulado: $($fakeGitHub.State.Log -join ', ')"
         }
         if ($fakeGitHub.State.Errors.Count) { throw "Errores del GitHub simulado: $($fakeGitHub.State.Errors -join ' | ')" }
-        # La CA de prueba deja de ser de confianza en cuanto termina la parte simulada.
-        Stop-FakeGitHub $fakeGitHub
-        $fakeGitHub = $null
-        Remove-Item Env:\HTTPS_PROXY
     } else {
         $setup = Start-Process -FilePath $installer -ArgumentList $arguments -WindowStyle Hidden -PassThru -Wait
     }
@@ -508,6 +537,32 @@ try {
                     throw "La app reabierta informa $($state.version_instalada) ($($state.estado)) en lugar de $candidateVersion."
                 }
                 Write-Host "Autoactualización $oldVersion → $($details.ProductVersion): cierre, reapertura, preferencias y accesos verificados."
+
+                # La app reabierta hereda HTTPS_PROXY: ahora se ensaya el actualizador del candidato.
+                $fakeGitHub.State.Log.Clear()
+                $candidatePage = Invoke-WebRequest -UseBasicParsing -Uri ($url + 'actualizaciones/') -SessionVariable candidateSession
+                $candidateToken = [regex]::Match($candidatePage.Content, 'name="csrf-token" content="([^"]+)"').Groups[1].Value
+                $state = Invoke-UpdateAction $url $candidateSession $candidateToken 'buscar'
+                if ($state.estado -ne 'actualizado') { throw "Con la misma versión publicada el candidato informó $($state.estado)." }
+                $parts = [version]$candidateVersion
+                $nextVersion = "$($parts.Major).$($parts.Minor).$($parts.Build + 1)"
+                Set-FakeRelease -State $fakeGitHub.State -Version $nextVersion -InstallerFile $installer -Sha256 $InstallerSha256
+                $foldersBefore = Get-UpdateFolders
+                $state = Invoke-UpdateAction $url $candidateSession $candidateToken 'buscar'
+                if ($state.estado -ne 'disponible' -or $state.version_disponible -ne $nextVersion) { throw "El candidato no ofreció $nextVersion ($($state.estado))." }
+                $null = Invoke-UpdateAction $url $candidateSession $candidateToken 'descargar'
+                $state = Wait-UpdateState $url $candidateSession
+                if ($state.estado -ne 'listo') { throw "La descarga del candidato terminó en $($state.estado)." }
+                $candidateDownload = @(Get-UpdateFolders | Where-Object { $_ -notin $foldersBefore })
+                if ($candidateDownload.Count -ne 1) { throw "Se esperaba una carpeta de descarga del candidato; hay $($candidateDownload.Count)." }
+                Write-Host "Rutas pedidas por el candidato ${candidateVersion}:`n  $($fakeGitHub.State.Log -join "`n  ")"
+                $expectedRoutes = @($fakeGitHub.State.ApiRoute) * 2 + @($fakeGitHub.State.SumsRoute, $fakeGitHub.State.InstallerRoute)
+                if (($fakeGitHub.State.Log -join "`n") -cne ($expectedRoutes -join "`n")) { throw 'El candidato no usó solo las rutas canónicas.' }
+                if ($fakeGitHub.State.Errors.Count) { throw "Errores del GitHub simulado: $($fakeGitHub.State.Errors -join ' | ')" }
+                # La CA de prueba deja de ser de confianza en cuanto termina la parte simulada.
+                Stop-FakeGitHub $fakeGitHub
+                $fakeGitHub = $null
+                Remove-Item Env:\HTTPS_PROXY
             }
         }
         if (-not $homeResponse.Content.Contains('href="/matrices/reduccion/"')) { throw 'Inicio no enlaza a Reducción por filas.' }
@@ -669,6 +724,13 @@ try {
         $listener = @(Get-NetTCPConnection -State Listen -OwningProcess $process.Id -ErrorAction SilentlyContinue)
         if ($listener.Count) { throw 'El servidor sigue escuchando después del cierre.' }
         $process = $null
+        if ($candidateDownload) {
+            # El candidato no instaló la versión ficticia: al cerrar descarta su descarga.
+            $deadline = [DateTime]::UtcNow.AddSeconds(30)
+            while ((Test-Path -LiteralPath $candidateDownload[0]) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 250 }
+            if (Test-Path -LiteralPath $candidateDownload[0]) { throw "La descarga del candidato sigue en %TEMP%: $($candidateDownload[0])" }
+            $candidateDownload = $null
+        }
         Write-Host "Apertura ${attempt}: acceso directo, Django/Waitress, ambos métodos, exportación a PDF, P13A, P13B, P14, recursos y cierre OK."
     }
 } finally {
