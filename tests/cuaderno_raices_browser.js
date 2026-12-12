@@ -35,6 +35,44 @@
         return g;
     }
     const pruebas = [
+        ...[
+            ["biseccion", { a: "1.00", b: "2", funcion: " x² - 2 " }],
+            ["regla-falsa", { a: "1e0", b: "2.00", precision: "0,01%" }],
+            ["newton-raphson", { x0: "1", precision: "", max_iteraciones: "" }],
+            ["secante", { x0: "1.00", x1: "2.0", max_iteraciones: "0200" }],
+            ["secante", { x0: "1", x1: "2" }, true],
+        ].map(([nombre, campos, anterior]) => [`Ver conserva la entrada y la ficha · ${nombre}${anterior ? " (sesión anterior)" : ""}`, async frame => {
+            const claveHistorial = `pygebra-raices-historial-${nombre.replace("-", "_")}`;
+            sessionStorage.removeItem(claveHistorial);
+            let w = await navegar(frame, () => { frame.src = casos[nombre].post; });
+            const formulario = () => q(w, "#raices-form");
+            const id = () => q(w, "#resolucion-aviso [name=ids]").value;
+            const resolver = () => navegar(frame, () => q(w, "[data-calculo]").click());
+            for (const [clave, valor] of Object.entries({ funcion: "x^2 = 2", ...campos })) {
+                formulario().elements[clave].value = valor;
+            }
+            const entrada = () => [...new w.FormData(formulario())].filter(([k]) => k !== "csrfmiddlewaretoken");
+            const original = entrada();
+            w = await resolver();
+            const primera = id();
+            if (anterior) {
+                const registros = JSON.parse(sessionStorage.getItem(claveHistorial));
+                delete registros[0].literales;
+                sessionStorage.setItem(claveHistorial, JSON.stringify(registros));
+            }
+            (formulario().elements.a || formulario().elements.x0).value = "1.25";
+            w = await resolver();
+            ok(id() !== primera, "Cambiar el punto debe crear otra ficha");
+            const ver = q(w, "#raices-historial button");
+            ok(ver.getAttribute("aria-label").startsWith("Ver la ejecución con "), "Falta identificar la ejecución");
+            let reenviada;
+            formulario().addEventListener("submit", () => { reenviada = entrada(); });
+            w = await navegar(frame, () => ver.click());
+            ok(igual(reenviada, original), "Ver alteró los campos del POST");
+            ok(id() === primera && q(w, "#resolucion-aviso").dataset.estado === "existente", "Ver duplicó la ficha");
+            const filas = w.document.querySelectorAll("#raices-historial [data-raices-grupo]");
+            ok(filas.length === 2 && filas[0].ariaCurrent === "true" && !filas[1].ariaCurrent, "Fila actual incorrecta");
+        }]),
         ["Regla Falsa recién calculada usa el encuadre archivado", async frame => {
             const caso = casos["regla-falsa"];
             let w = await navegar(frame, () => { frame.src = caso.post; });

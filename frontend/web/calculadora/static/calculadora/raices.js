@@ -542,8 +542,12 @@
             : Object.fromEntries(extremos.map(nombre => [nombre, resultado[nombre]]));
         const ajustes = { precision: resultado.precision ?? resultado.tolerancia, max_iteraciones: resultado.max_iteraciones };
         if (resultado.criterio && resultado.criterio !== "absoluto") ajustes.criterio = resultado.criterio;
+        // La sesión compara valores efectivos, pero la huella del cuaderno distingue «1.00», «1» y campos vacíos.
+        const literales = Object.fromEntries([...entradasGrafica, campo("max_iteraciones")]
+            .map(input => [input.name, input.defaultValue]));
+        literales.criterio = campo("criterio").querySelector("option[selected]")?.value;
         const actualRegistro = { id: JSON.stringify([datos.clave, parametros, ajustes]), clave: datos.clave,
-            funcion: datos.funcion, parametros, ajustes, clasificacion: resultado.clasificacion,
+            funcion: datos.funcion, parametros, ajustes, literales, clasificacion: resultado.clasificacion,
             estado: resultado.estado, convergio: resultado.convergio, x: resumen?.x ?? null,
             iteraciones: pasos.length, residuo: resultado.residuo,
             toleranciaOriginal: datos.tolerancia_original,
@@ -626,7 +630,11 @@
                     const precision = r.toleranciaOriginal ?? r.ajustes.precision;
                     for (const [nombre, dato] of Object.entries({ funcion: r.funcion, ...p, ...r.ajustes,
                         criterio: seleccionado || "absoluto", precision })) {
-                        if (campo(nombre)) campo(nombre).value = typeof dato === "number" ? plano(dato) : dato;
+                        const input = campo(nombre);
+                        if (!input) continue;
+                        const literal = r.literales?.[nombre];
+                        if (typeof literal === "string") input.value = literal;
+                        else input.value = typeof dato === "number" ? plano(dato) : dato;
                     }
                     form.requestSubmit();
                 });
