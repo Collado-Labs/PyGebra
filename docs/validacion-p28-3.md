@@ -51,7 +51,7 @@ Sin cambios de backend, CSS, dependencias, versión ni plantillas de herramienta
 
 Suite Python completa: **1640/1640**, en 215,113 s.
 Django check, compileall, `uv lock --check`, sintaxis de los tres JS y del runner,
-y `git diff --check` correctos. Comandos: [pruebas P28.3](pruebas.md#p283--pegado-sobre-selecciones).
+y `git diff --check` correctos. Comandos: [pruebas P28.3](registro-pruebas.md#p283--pegado-sobre-selecciones).
 
 Trece runners DOM en Browser: **551/551**.
 

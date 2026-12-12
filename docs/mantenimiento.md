@@ -25,8 +25,8 @@ uv run --locked python manage.py shell -c "from frontend.web.calculadora.catalog
 
 ## Recorrido de incorporación
 
-Lee primero la fila de tu tarea. Las validaciones P27/P28, las secciones fechadas de
-[Pruebas](pruebas.md) y las notas de versiones de [Releases](releases.md) son historia:
+Lee primero la fila de tu tarea. Las validaciones P27/P28, el
+[registro de pruebas por hito](registro-pruebas.md) y las notas de versiones de [Releases](releases.md) son historia:
 consúltalas solo cuando toques esa área. La skill
 [pygebra-design](../.agents/skills/pygebra-design/SKILL.md) sirve para decisiones
 visuales, no para motores, datos o arranque.

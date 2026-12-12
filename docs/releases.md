@@ -487,7 +487,7 @@ Cambios internos: los resultados y las pantallas son los mismos.
   [#161](https://github.com/Collado-Labs/Algebra-Lineal/pull/161)
 
 Las comprobaciones con lector de pantalla, pantalla táctil y portapapeles nativo
-siguen siendo [manuales](pruebas.md#pendiente-de-validación-manual).
+siguen siendo [manuales](registro-pruebas.md#pendiente-de-validación-manual).
 
 ## Preparación de v0.21.0
 
@@ -609,7 +609,7 @@ leyendo con su significado original.
   aclara. Las abscisas exactas aparecen en el planteamiento.
 
 Las comprobaciones con lector de pantalla, pantalla táctil y portapapeles nativo
-siguen siendo [manuales](pruebas.md#pendiente-de-validación-manual).
+siguen siendo [manuales](registro-pruebas.md#pendiente-de-validación-manual).
 
 ## Flujo de integración y entrega
 

@@ -64,7 +64,7 @@ por este incremento; dejó de estar presente durante la sesión y queda fuera de
 ## Pruebas
 
 Suite completa: **1640/1640**. Django check, compileall, lockfile, sintaxis JS y
-`git diff --check` correctos. Comandos reproducibles: [pruebas](pruebas.md#p282--copiado-matricial).
+`git diff --check` correctos. Comandos reproducibles: [pruebas](registro-pruebas.md#p282--copiado-matricial).
 
 Trece runners DOM en Browser: **487/487**.
 

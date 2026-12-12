@@ -57,7 +57,7 @@
 - [Versiones publicadas](https://github.com/Collado-Labs/PyGebra/releases)
   y [notas de preparación de versiones](releases.md).
 - [Decisiones de arquitectura](arquitectura.md), [decisiones de interfaz](interfaz.md)
-  y [registro de pruebas por hito](pruebas.md).
+  y [registro de pruebas por hito](registro-pruebas.md).
 - Validaciones P27: [P27.2](validacion-p27-2.md), [P27.4](validacion-p27-4.md),
   [P27.5](validacion-p27-5.md), [P27.7](validacion-p27-7.md),
   [P27.8](validacion-p27-8.md), [P27.9](validacion-p27-9.md),
