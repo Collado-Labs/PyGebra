@@ -17,6 +17,10 @@ Para cambios en Markdown, `uv run --locked python -m unittest tests.test_documen
 comprueba rutas relativas, imágenes, anclas y cierre de los bloques de código.
 Revisa en GitHub los recursos y fragmentos que cambiaste.
 
+Las secciones con fecha o hito, desde [Exportación a PDF con el #172 integrado](#exportación-a-pdf-con-el-172-integrado-2026-11-29),
+son el registro histórico de cada validación. No hace falta leerlas para verificar un
+cambio; consúltalas cuando toques esa área.
+
 ## Navegador en CI
 
 Cada runner DOM (`tests/<nombre>_browser.py` + `.js`) sirve la app real con una
@@ -48,6 +52,8 @@ El job `navegador` (Ubuntu, Chrome) ejecuta un runner por área prioritaria:
 | Edición matricial y teclado | `entradas`, `operandos`, `teclado` |
 | Formato numérico | `claridad` |
 | Gráficas de raíces | `biseccion`, `secante` |
+| Raíces reabiertas desde el cuaderno | `cuaderno_raices` (muestras guardadas y zoom histórico) |
+| Cálculo | `calculo` (límites, derivadas, integrales y recuperación de la gráfica) |
 | Métodos iterativos | `iterativos` |
 | Conjuntos | `conjuntos` |
 | Independencia lineal | `independencia` |
