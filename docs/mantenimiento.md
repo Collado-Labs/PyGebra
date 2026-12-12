@@ -94,8 +94,9 @@ instalación de WebView2 puede descargarlo si falta.
 No hay cuentas, permisos ni separación de propietarios: quien abre la app ve todo el
 cuaderno de ese archivo. En desarrollo `DEBUG` está activo por defecto
 (`DJANGO_DEBUG=0` lo desactiva; el escritorio siempre lo desactiva) y la clave tiene un
-valor de reserva conocido si falta `DJANGO_SECRET_KEY`. Esa clave solo firma la
-confirmación de operaciones pesadas; no identifica a nadie. **No publiques la app como
+valor de reserva conocido si falta `DJANGO_SECRET_KEY`. Esa clave solo firma datos
+del propio formulario (la confirmación de operaciones pesadas y la elección de método
+de Determinantes); no identifica a nadie. **No publiques la app como
 servicio compartido** con esta configuración: haría falta identidad, autorización,
 claves propias y revisar la
 [lista de despliegue de Django](https://docs.djangoproject.com/en/stable/howto/deployment/checklist/).
