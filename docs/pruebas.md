@@ -54,7 +54,7 @@ El job `navegador` (Ubuntu, Chrome) ejecuta un runner por área prioritaria:
 | Gráficas de raíces | `biseccion`, `secante` |
 | Raíces reabiertas desde el cuaderno | `cuaderno_raices` (muestras guardadas y zoom histórico) |
 | Cálculo | `calculo` (límites, derivadas, integrales y recuperación de la gráfica) |
-| Resultados de ED y Análisis vectorial | `medidas` (fracciones y radicales enormes a 320, 390, 820 y 1280 px en los cinco estilos, claro y oscuro: sin desborde ni recorte, √ junto a su radicando y desplazamiento local con teclado) |
+| Resultados de ED y Análisis vectorial | `medidas` (fracciones y radicales enormes a 320, 390, 820 y 1280 px en los cinco estilos, claro y oscuro: sin desborde ni recorte, √ junto a su radicando, ∫ junto a sus límites y desplazamiento local con teclado) |
 | Métodos iterativos | `iterativos` |
 | Conjuntos | `conjuntos` |
 | Independencia lineal | `independencia` |
