@@ -49,7 +49,7 @@ def _raiz(radicando):
 def _normalizado(valores, radicando):
     raiz = _raiz(radicando)
     return tuple(n / raiz for n in valores) if raiz is not None else tuple(
-        f"{_numero(n)}/√({radicando})" if n else 0 for n in valores)
+        f"{_agrupado(n)}/√({radicando})" if n else 0 for n in valores)
 
 
 def _radical(radicando):

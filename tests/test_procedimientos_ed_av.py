@@ -13,7 +13,7 @@ from django.test import SimpleTestCase
 
 django.setup()
 
-from backend.analisis_vectorial import geometria
+from backend.analisis_vectorial import curvas, diferencial, geometria
 from backend.ecuaciones_diferenciales import resolver
 from frontend.web.calculadora.exportacion import escritura, matematica
 from frontend.web.calculadora.templatetags.componentes import notacion
@@ -131,12 +131,55 @@ class FactorIntegranteTests(SimpleTestCase):
                 for producto in re.findall(r"μ\([^)]+\)·[qy]", formula):
                     self.assertIn(producto, web)
 
+    def test_respuesta_en_cuadratura_mantiene_el_producto_y_los_limites(self):
+        for inicial, termino, inferior in (
+            ((), "C", "0"), ((1, 3), "μ(1)·(3)", "1"),
+            ((Fraction(-1, 3), Fraction(-7, 5)), "μ(−1/3)·(−7/5)", "−1/3"),
+        ):
+            with self.subTest(inicial=inicial):
+                r, _, _ = resolver("y′+2x*y=1", "auto", inicial)
+                respuesta = r["respuesta"]
+                self.assertEqual(respuesta, f"y(x) = [{termino} + ∫[{inferior}, x] μ(t)·q(t) dt] / μ(x)")
+                self.assertIn(termino, en_web(respuesta))
+                self.assertIn("μ(t)·q(t)", en_web(respuesta))
+                self.assertEqual(escritura.mat(matematica.lineal(respuesta)).count("dot.op"), 2 if inicial else 1)
+        self.assertEqual(en_web("2·(x + 1) + 3·x"), "2(x + 1) + 3x")
+
 
 class ProyeccionTests(SimpleTestCase):
     CASOS = (
         ("1;0", "1/2;0"), ("1/2;-3/4", "-2/3;1/5"), ("-1/2;0", "-1/3;0"), ("3;4", "-2;0"), ("0;1", "1;0"),
         ("1;2;3", "1/7;-2;5/3"), ("1;0;0", "0;0;1/2"), ("999999999/7;1", "1/999999999;-5"), ("-2;-2", "1;1"),
     )
+
+    def test_componente_escalar_agrupa_el_producto_y_la_norma(self):
+        for u, v in (("1/2;0", "1;1"), ("-2;0", "1;1"), ("0;1", "1;0"),
+                     ("1;1", "1;-1"), ("1;2", "3;4"), ("1;0", "1/2;1"),
+                     ("123456789/7;-2/9;5", "-1/987654321;3/11;0")):
+            with self.subTest(u=u, v=v):
+                a, b = [list(map(Fraction, s.split(";"))) for s in (u, v)]
+                ab = sum(x*y for x, y in zip(a, b))
+                bb = sum(y*y for y in b)
+                texto = geometria({"u": u.split(";"), "v": v.split(";")})["respuestas"]["Componente escalar sobre B"]
+                if not ab or bb == 25:
+                    self.assertEqual(texto, "0" if not ab else "11/5")
+                    continue
+                numerador, raiz = texto.split("/√")
+                if ab < 0 or ab.denominator != 1:
+                    self.assertRegex(numerador, r"^\(.+\)$")
+                self.assertEqual((racional(numerador), racional(raiz)), (ab, bb))
+                cociente, = matematica.lineal(texto)[1]
+                self.assertEqual((cociente[0], cociente[2][0]), ("frac", "sqrt"))
+                self.assertEqual((valor(cociente[1]), valor(cociente[2][1])), (ab, bb))
+        self.assertEqual(matematica.lineal("f(x)/√(2)")[1][2], ("op", "/"))
+
+    def test_tangente_y_derivada_en_direccion_fraccionaria(self):
+        curva = curvas(dict(p="t/2", q="-t/2", r="0", parametro="1", intervalo=["0", "2"]))
+        self.assertEqual(curva["respuestas"]["Tangente unitaria"], "((1/2)/√(1/2), (−1/2)/√(1/2), 0)")
+        # ∇f(1,0) = (2,1), u = (−1,1)/√2, luego Dᵤf = −1/√2.
+        grad = diferencial(dict(expresion="x^2+y", punto=["1", "0"], direccion=["-1/2", "1/2"]))
+        self.assertEqual(grad["respuestas"]["Derivada direccional"], "(−1/2)/√(1/2)")
+        self.assertIn("u = ((−1/2)/√(1/2), (1/2)/√(1/2)); Dᵤf = (−1/2)/√(1/2)", str(grad["pasos"]))
 
     def test_cociente_multiplicacion_y_vector_contra_producto_punto_exacto(self):
         for u, v in self.CASOS:
