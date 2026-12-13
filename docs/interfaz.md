@@ -762,6 +762,17 @@ solo a salidas con `scrollWidth > clientWidth + 1`, con nombre accesible y anill
 normal de foco; lo retira al dejar de desbordar. Las entradas se recorren por sus
 inputs, nunca por sus contenedores. Sin JS el HTML no añade paradas Tab mudas.
 
+Las medidas de ED y Análisis vectorial (`.analisis-medidas`) siguen la misma
+regla: cada columna crece con su valor hasta el ancho de la tarjeta, el valor se
+parte solo en sus espacios (nunca dentro de un número) y lo que aun así no cabe,
+como una fracción de cuarenta cifras, se desplaza dentro de su `dd`. Ese `dd`
+recibe foco mientras desborda, sin etiqueta propia (lo nombra su `dt`), y lleva
+la señal inferior de `.matrix-scroll`. El radicando de `√` va en línea, con
+`text-box` ceñido a las mayúsculas: nunca queda separado de `√` y, si se parte,
+cada renglón conserva su barra. Ningún estilo debe esconder un desborde con
+`overflow: clip`: el de BelugaCalc y HeyAlgb es para su decoración y antes
+recortaba estos valores.
+
 `/matrices/expresiones/` es solo compatibilidad: GET 301 y POST 308 hacia
 `/matrices/operaciones/`, sin plantilla ni tarjeta propias.
 
