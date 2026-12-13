@@ -127,6 +127,18 @@
             esperar(g.regiones.map(r => r.signo).join(",") === "-1,1", "Faltan contribuciones firmadas");
             esperar(doc.querySelector(".calculo-evidencia").textContent.includes("Área geométrica"), "Falta el área");
         }],
+        ["Muestras anchas a 320 px · la tabla desplaza en su marco", async () => {
+            localStorage.setItem("pygebra-estilo", "estudio");
+            localStorage.setItem("pygebra-tema", "light");
+            frame.style.width = "320px";
+            const doc = await guardar(derivadas, {funcion: "(123456789/7x^5-45/11x^3+987654321/13x)/(x^2+1)", punto: "1/3"});
+            doc.querySelectorAll("#calculo-tabla-muestras, #calculo-tabla-muestras details").forEach(d => { d.open = true; });
+            const raiz = doc.documentElement;
+            esperar(raiz.scrollWidth <= raiz.clientWidth, `La página desborda ${raiz.scrollWidth - raiz.clientWidth} px`);
+            const marcos = [...doc.querySelectorAll("#calculo-tabla-muestras .procedure-table")].map(t => t.parentElement);
+            esperar(marcos.length && marcos.every(m => m.matches(".table-wrap")), "Las muestras no están en su marco desplazable");
+            esperar(marcos.some(m => m.scrollWidth > m.clientWidth), "El caso ya no es más ancho que el marco");
+        }],
         ...["estudio", "minimalista", "chocolab", "belugacalc", "heyalgb"].flatMap(estilo =>
             ["light", "dark"].map(tema => [`${estilo} · ${tema} · histórico navegable`, async () => {
                 localStorage.setItem("pygebra-estilo", estilo);

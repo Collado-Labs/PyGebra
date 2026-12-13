@@ -1351,6 +1351,9 @@ textarea:focus {
     margin: 0.35rem 0;
 }
 
+/* Cuando la tabla no cabe, Chromium hace del marco una parada de Tab: lleva el foco del proyecto. */
+.table-wrap:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
 .procedure-table {
     width: 100%;
     border-collapse: collapse;
