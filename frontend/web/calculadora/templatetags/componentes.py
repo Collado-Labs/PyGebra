@@ -48,8 +48,10 @@ def notacion(texto):
         if marca[1] is not None:
             partes.append(f'√<span class="radicando">{escape(marca[1])}</span>')
         else:
-            partes.append(f'∫<span class="limites"><span class="sr-only">de </span><sub>{escape(marca[2])}</sub>'
-                          f'<span class="sr-only"> a </span><sup>{escape(marca[3])}</sup></span>')
+            # Los límites apilados son una caja: sin el envoltorio, ∫ podría quedar solo al final del renglón.
+            partes.append(f'<span class="integral">∫<span class="limites"><span class="sr-only">de </span>'
+                          f'<sub>{escape(marca[2])}</sub><span class="sr-only"> a </span>'
+                          f'<sup>{escape(marca[3])}</sup></span></span>')
         inicio = marca.end()
     partes.append(escape(texto[inicio:]))
     return mark_safe("".join(partes))

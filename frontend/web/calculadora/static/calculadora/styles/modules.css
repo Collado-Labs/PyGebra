@@ -1956,6 +1956,8 @@ textarea:focus {
 }
 
 .limites :is(sub, sup) { font-size: inherit; line-height: inherit; vertical-align: baseline; }
+/* ∫ no se separa de sus límites: forman una sola pieza del renglón. */
+.integral { white-space: nowrap; }
 
 /* √5 con su vínculo: la barra cubre el radicando, como en el cuaderno. En línea y no como
    caja: así √ nunca queda solo al final de un renglón. Si el radicando no cabe, se parte donde

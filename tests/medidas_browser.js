@@ -19,10 +19,12 @@
         const valores = [...doc.querySelectorAll(".analisis-medidas dd")].map(dd => dd.textContent);
         return { url: `${ruta}?resolucion=${new URL(pdf.href).searchParams.get("resolucion")}`, valores };
     };
-    // El caso de #189 (fracciones y radicales enormes) y una longitud de arco con radicando polinómico.
+    // El caso de #189 (fracciones y radicales enormes), una longitud de arco con radicando polinómico y una cuadratura.
     const entradas = {
         "Geometría #189": ["/analisis-vectorial/geometria/", { u: "123456789/7;-2/9;5", v: "-1/987654321;3/11;0" }],
         "Curva larga": ["/analisis-vectorial/curvas/", { p: "123/7t^3-45/11t^2+t", q: "t^4/13-9/17t", intervalo: "-3/7; 11/5", parametro: "5/9" }],
+        // Cuadratura de ED (#194): la respuesta va en un párrafo, con ∫ y sus límites apilados.
+        "Cuadratura larga": ["/ecuaciones-diferenciales/ordinarias/", { expresion: "y′+123/7x*y=987654321/13", inicial: "-1/3; -7/5", metodo: "lineal" }],
     };
     const guardadas = {};
     let pasaron = 0;
@@ -77,6 +79,12 @@
                         const mismoRenglon = inicio.top < signoCaja.bottom && inicio.bottom > signoCaja.top;
                         esperar(mismoRenglon && Math.abs(inicio.left - signoCaja.right) < 4, `${donde}: √ separado de su radicando`);
                         esperar(inicio.top >= radicando.closest("dd").getBoundingClientRect().top - 0.5, `${donde}: la barra del radical queda recortada`);
+                    }
+                    for (const integral of doc.querySelectorAll("#resultado .panel-final .integral")) {
+                        // ∫ y sus límites, una sola pieza dentro de la tarjeta.
+                        const piezas = integral.getClientRects(), caja = integral.getBoundingClientRect();
+                        esperar(piezas.length === 1, `${donde}: ∫ separado de sus límites`);
+                        esperar(integral.closest("dd") || caja.right <= tarjeta.right + 0.5, `${donde}: ∫ fuera de su tarjeta`);
                     }
                     if (ancho === 1280) esperar(dds.every(dd => !dd.hasAttribute("data-overflow")), "1280 px: ningún valor debe desplazarse");
                 }
