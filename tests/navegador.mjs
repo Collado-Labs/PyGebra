@@ -24,6 +24,7 @@ const SELECCION = [
     "biseccion",    // gráfica de raíces frente al JSON
     "secante",
     "calculo",     // derivadas, límites, integrales y recuperación de la gráfica
+    "medidas",     // resultados de ED y AV: sin desborde ni recorte en cinco estilos y cuatro anchos
     "cuaderno_raices", // muestras de SQLite hasta Plotly y zoom histórico sin nuevas peticiones
     "iterativos",   // Jacobi y Gauss-Seidel
     "conjuntos",

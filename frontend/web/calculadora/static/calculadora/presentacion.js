@@ -26,13 +26,14 @@
             par.toggleAttribute("data-wrapped", envuelto);
             observar(par);
         });
-        document.querySelectorAll(".matrix-scroll, .matrix-expression").forEach(scroll => {
+        document.querySelectorAll(".matrix-scroll, .matrix-expression, .analisis-medidas dd").forEach(scroll => {
             const overflow = scroll.clientWidth > 0 && scroll.scrollWidth > scroll.clientWidth + 1;
             scroll.toggleAttribute("data-overflow", overflow);
             // Las entradas ya tienen sus inputs en Tab; también se excluye x simbólico.
             if (overflow && !scroll.closest("form")) {
                 scroll.tabIndex = 0;
-                if (!scroll.hasAttribute("aria-label")) {
+                // Un valor de las medidas ya lo nombra su dt; una etiqueta taparía el valor.
+                if (!scroll.hasAttribute("aria-label") && scroll.tagName !== "DD") {
                     scroll.setAttribute("aria-label", "Expresión, desplazamiento horizontal");
                 }
             } else scroll.removeAttribute("tabindex");
