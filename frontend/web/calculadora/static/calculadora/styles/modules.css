@@ -1990,7 +1990,7 @@ textarea:focus {
     margin-block-end: -0.15em;
 }
 
-.analisis-medidas dd:focus-visible { outline-offset: 0; }
+.analisis-medidas dd:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 0; }
 
 /* La misma señal que una matriz que no cabe: el valor sigue más allá del borde. */
 .analisis-medidas dd[data-overflow] { border-bottom: 2px solid var(--color-border-strong); }
