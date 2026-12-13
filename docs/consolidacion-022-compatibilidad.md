@@ -165,6 +165,26 @@ Los documentos nuevos cumplen este contrato:
 
 Las pruebas están en `tests.test_procedimientos_ed_av` y `tests.test_compatibilidad_ed_av`.
 
+#### Identidad de las respuestas después de N
+
+| Ruta | Esquema | Texto archivado que puede cambiar |
+| --- | --- | --- |
+| `geometria-vectorial` | 2 → 3 | Componente escalar sobre B |
+| `curvas-vectoriales` | 2 → 3 | Componentes de la tangente unitaria |
+| `gradiente-direccional` | 1 → 2 | Dirección normalizada en el paso, derivada direccional y ficha puntual |
+| `ecuaciones-ordinarias` | 4 → 5 | Respuesta y resumen de la cuadratura con o sin condición inicial |
+
+La misma entrada se guarda una vez por revisión de ruta. Los lectores añadidos
+devuelven los datos tal como se archivaron. La división anterior se lee de izquierda
+a derecha y el producto implícito de la cuadratura conserva su valor. Se mantienen
+los lectores y avisos de B, C y H. Las cinco muestras de N proceden de POST sobre
+`a0e4681`, con las series gráficas reducidas para las pruebas de convivencia.
+
+El PDF compone la fracción sobre el radical, las primas y los subíndices al leer
+cualquier revisión. En `proyᵦ(A)` el índice identifica al vector B del procedimiento.
+Esta presentación no interviene en la huella. Las regresiones anteriores se
+complementan con `tests.test_exportacion_formulas`.
+
 ### D · PDF-01
 
 Compón la curva de C, `gradiente-direccional` con `expresion=(x+y+1)^8` y

@@ -281,15 +281,19 @@ def _puntual_vectorial(resultado, general):
 
 
 def _vectorial(ruta):
-    if ruta in {"campos-vectoriales", "curvas-vectoriales", "integral-linea"}:
-        return Adaptador(("resultado",), esquema=2, anteriores={1: _muestreo_anterior},
-                         destacar=_puntual_vectorial if ruta == "campos-vectoriales" else None,
-                         resumen=lambda c: c["resultado"]["respuesta"])
+    anteriores = {}
+    # La agrupación de los cocientes cambia la escritura, sin invalidar la lectura previa.
     if ruta == "geometria-vectorial":
-        return Adaptador(("resultado",), esquema=2, anteriores={1: _proyeccion_anterior},
-                         resumen=lambda c: c["resultado"]["respuesta"])
-    return Adaptador(("resultado",), resumen=lambda c: c["resultado"]["respuesta"],
-                     destacar=_puntual_vectorial if ruta == "gradiente-direccional" else None)
+        anteriores = {1: _proyeccion_anterior, 2: lambda r: r}
+    elif ruta == "curvas-vectoriales":
+        anteriores = {1: _muestreo_anterior, 2: lambda r: r}
+    elif ruta == "gradiente-direccional":
+        anteriores = {1: lambda r: r}
+    elif ruta in {"campos-vectoriales", "integral-linea"}:
+        anteriores = {1: _muestreo_anterior}
+    puntual = ruta in {"campos-vectoriales", "gradiente-direccional"}
+    return Adaptador(("resultado",), esquema=len(anteriores) + 1, anteriores=anteriores,
+                     resumen=lambda c: c["resultado"]["respuesta"], destacar=_puntual_vectorial if puntual else None)
 
 
 def _resumen_calculo(contexto):
@@ -340,8 +344,8 @@ ADAPTADORES = {
     "integrales-indefinidas": Adaptador(("resultado",), principal="resultado_archivable", resumen=_resumen_calculo,
                                         destacar=_destacar_calculo),
     "integrales-definidas": _CALCULO,
-    "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=4,
-                                      anteriores={1: _edo_v1, 2: _muestreo_anterior, 3: _factor_anterior},
+    "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=5,
+                                      anteriores={1: _edo_v1, 2: _muestreo_anterior, 3: _factor_anterior, 4: lambda r: r},
                                       resumen=lambda c: c["resultado"]["respuesta"]),
     # Una o varias expresiones; las filas con error se guardan con su mensaje, como se ven.
     "operaciones-matrices": Adaptador(

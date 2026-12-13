@@ -60,11 +60,26 @@ class CortesSeguros(SimpleTestCase):
     def assertMismaFormula(self, nodo, cortes):
         self.assertEqual(reconstruir(*cortes), SIN_ESPACIOS.sub("", escritura.mat(nodo)))
 
+    def test_primas_y_proyeccion_forman_un_solo_nodo_con_su_base(self):
+        for simbolo, typst in (("y′", "y'"), ("R″", "R''"), ("P′", "P'"), ("y′₀", "y'_(0)"),
+                               ("(μ(x) y(x))′", r"lr(\( μ lr(\( x \)) y lr(\( x \)) \))'")):
+            with self.subTest(simbolo=simbolo):
+                nodo, = m.lineal(simbolo)[1]
+                self.assertEqual(escritura.mat(nodo), typst)
+        proyeccion, argumento = m.lineal("proyᵦ(A)")[1]
+        self.assertEqual(proyeccion, ("sub", ("fnombre", "proy"), ("var", "B", None)))
+        self.assertEqual(escritura.mat(proyeccion), 'op("proy")_(B)')
+        self.assertEqual(argumento, ("paren", m.lineal("A"), "(", ")"))
+        self.assertEqual(m.lineal("′")[1], [("txt", "′")])
+        self.assertEqual(m.lineal("β")[1], [("var", "β", None)])
+        for texto, indice in (("Dᵤ", "u"), ("Aₓ", "x"), ("Bᵧ", "y"), ("fₓᵧ", "xy")):
+            self.assertEqual(m.lineal(texto)[1], [("sub", ("var", texto[0], None), ("num", indice))])
+
     def test_vector_ancho_se_abre_y_cada_componente_empieza_linea(self):
         nodo = lineal("R′(t) = (1, 8t^7 − 56000t^6 + 168000000t^5 − 280000000000t^4 + 280000000000000t^3 "
                       "− 168000000000000000t^2 + 56000000000000000000t − 8000000000000000000000)")
         cabeza, segmentos = escritura._segmentos(nodo)
-        self.assertEqual(SIN_ESPACIOS.sub("", cabeza), 'R"′"lr(\\(t\\))')
+        self.assertEqual(SIN_ESPACIOS.sub("", cabeza), "R'lr(\\(t\\))")
         self.assertMismaFormula(nodo, (cabeza, segmentos))
         # La relación abre, la coma separa componentes (corte forzado) y cada signo binario es un corte.
         self.assertEqual(segmentos[0][2][:2], ["=", ("a", "\\(")])  # tras la cabeza: «= (1,»
@@ -155,13 +170,18 @@ class FormulasLargasEnPapel(CuadernoTemporal, SimpleTestCase):
                         continue
                     with self.subTest(caso=nombre, diseno=diseno, papel=papel, nivel=nivel):
                         carpeta = self.carpeta / f"{nombre}-{diseno}-{papel}-{nivel}"
-                        _, pdf = componer(arbol, carpeta, diseno=diseno, papel=papel, nivel=nivel)
+                        preparado, pdf = componer(arbol, carpeta, diseno=diseno, papel=papel, nivel=nivel)
                         self.assertTrue(pdf.read_bytes().startswith(b"%PDF"))
                         self.assertEqual(motor.consultar(carpeta, "<desborde>"), [])
                         self.assertTrue(all(e >= 0.78 for e in motor.consultar(carpeta, "<escalado>")))
                         partidas = motor.consultar(carpeta, "<formula-partida>")
                         if nivel == "respuestas":
                             self.assertEqual(partidas, [])  # sin pasos: el resultado va en un párrafo que ya se parte
+                        elif (nombre, diseno, papel) == ("curva", "compacto", "carta"):
+                            # Con la prima unida, R′ cabe al 78,13 %. Se parten la primitiva y la longitud.
+                            self.assertIn(r"R' lr(\( t \)) = lr(\( 1 \, 8 t^(7)", preparado.fuente)
+                            self.assertIn(r"- 8000000000000000000000 \)) $", preparado.fuente)
+                            self.assertEqual(partidas, [11, 15])
                         else:
                             self.assertGreaterEqual(len(partidas), partidas_esperadas[nombre])
 

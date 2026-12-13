@@ -21,7 +21,7 @@ from fractions import Fraction
 
 MENOS = ("op", "−")
 FUNCIONES = frozenset({"sen", "sin", "cos", "tan", "ln", "log", "log10", "exp", "det", "sqrt", "abs", "potencia"})
-_SUBINDICES = str.maketrans("₀₁₂₃₄₅₆₇₈₉ᵢⱼₖₙ", "0123456789ijkn")
+_SUBINDICES = str.maketrans("₀₁₂₃₄₅₆₇₈₉ᵢⱼₖₙᵤₓᵧ", "0123456789ijknuxy")
 _SUPERINDICES = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 _SUP_ESPECIAL = {"⁻¹": ("num", "−1"), "ᵀ": ("txt", "T"), "ᶜ": ("var", "c", None)}
 _NOMBRES = {"sin": "sen", "log": "ln"}
@@ -80,7 +80,7 @@ _TOKEN = re.compile(r"""
   | (?P<num>\d+(?:\.\d+)?)
   | (?P<palabra>[A-Za-zÁÉÍÓÚáéíóúñÑ]{3,}|(?<![A-Za-z])(?:es|en|de|la|el)(?![A-Za-z]))
   | (?P<letra>[A-Za-zα-ωΑ-Ω𝛂𝟎εδ∅])
-  | (?P<subi>[₀-₉ᵢⱼₖₙ]+)
+  | (?P<subi>[₀-₉ᵢⱼₖₙᵤₓᵧ]+)
   | (?P<sup>⁻¹|ᵀ|ᶜ|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)
   | (?P<op><->|[-−+=·×,;|<>≤≥≈→←↔/∪∩∖△∈∉⊆⊂⊄⊈≠∁…:])
   | (?P<abre>[(\[{])
@@ -115,7 +115,11 @@ def lineal(texto):
                 continue
             nodos.append(("num", valor))
         elif tipo == "palabra":
-            if valor.lower() in FUNCIONES:
+            if valor == "proy" and siguiente[1] == "ᵦ":
+                # En Geometría «proyᵦ(A)» proyecta sobre el vector B.
+                nodos.append(("sub", ("fnombre", "proy"), ("var", "B", None)))
+                i += 1
+            elif valor.lower() in FUNCIONES:
                 nodos.append(("fnombre", _NOMBRES.get(valor, valor)))
             elif nodos and nodos[-1][0] == "txt" and nodos[-1][1].endswith(" "):
                 nodos[-1] = ("txt", nodos[-1][1] + valor + " ")
@@ -128,6 +132,8 @@ def lineal(texto):
                 i += 2
                 continue
             nodos.append(("var", valor, None))
+        elif valor in ("′", "″") and nodos and nodos[-1][0] in ("var", "paren", "sub"):
+            nodos.append(("sup", nodos.pop(), ("txt", valor)))
         elif tipo == "subi":
             base = nodos.pop() if nodos else ("txt", "")
             nodos.append(("sub", base, ("num", valor.translate(_SUBINDICES))))
@@ -143,7 +149,13 @@ def lineal(texto):
         elif tipo == "cierra" and pila:
             dentro = ("row", nodos)
             nodos, abre = pila.pop()
-            nodos.append(("paren", dentro, abre, valor))
+            # Componente normalizada: la raíz completa es el denominador, incluso en «(1/2)/√(5/4)».
+            if (abre == "(" and valor == ")" and len(nodos) >= 3 and nodos[-3][0] in ("num", "frac", "paren")
+                    and (len(nodos) == 3 or nodos[-4] in (("op", ","), ("op", "="), MENOS))
+                    and nodos[-2:] == [("op", "/"), ("txt", "√")]):
+                nodos[-3:] = [("frac", nodos[-3], ("sqrt", dentro))]
+            else:
+                nodos.append(("paren", dentro, abre, valor))
         else:
             nodos.append(("txt", valor))
         i += 1

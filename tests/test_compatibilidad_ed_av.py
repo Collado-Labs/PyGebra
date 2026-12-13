@@ -10,11 +10,12 @@ from tests.test_resoluciones import CASOS, CuadernoTemporal
 from django.test import Client, SimpleTestCase
 from django.urls import reverse
 
-from frontend.web.calculadora.exportacion import matematica, modelo, servicio as exportacion
+from frontend.web.calculadora.exportacion import escritura, matematica, modelo, servicio as exportacion
 from frontend.web.calculadora.exportacion.presentadores.analisis import LECTURA_EDO_ANTERIOR
 from frontend.web.calculadora.resoluciones import contrato, registro
 from frontend.web.calculadora.resoluciones.almacen import almacen
 from frontend.web.calculadora.resoluciones.servicio import url_reabrir
+from frontend.web.calculadora.templatetags.componentes import notacion
 
 
 FIXTURES = Path(__file__).with_name("fixtures")
@@ -162,9 +163,8 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
                 texto_nuevo = cuaderno.obtener(nueva["id"])[1]
                 actual = json.loads(texto_nuevo)
                 self.assertEqual(actual["entrada"], doc["entrada"])
-                # La ED parte del esquema 2 y ya pasó también por la revisión de notación (4).
                 self.assertEqual(actual["herramienta"], doc["herramienta"] | {
-                    "esquema": 4 if area == "ed_muestras" else doc["herramienta"]["esquema"] + 1})
+                    "esquema": {"ed_muestras": 5, "av": 3, "campo": 2, "trabajo": 2}[area]})
                 self.assertNotIn("muestreo_anterior", texto_nuevo)
                 self.assertEqual(actual["resultado"]["resultado"], pagina.context_data["resultado"])
                 self.assertNotEqual(actual["resultado"]["resultado"]["tabla"], doc["resultado"]["resultado"]["tabla"])
@@ -205,10 +205,10 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
         ejercicio = cuaderno.crear_ejercicio("Procedimientos", proyecto=proyecto, numero="1")
         nuevas = {}
         for area, esquema, actual, antes, ahora in (
-            ("ed_coeficiente", 1, 4, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
-            ("ed_factor_v2", 2, 4, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
-            ("ed_factor", 3, 4, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
-            ("geometria", 1, 2, "proyᵦ(A) = (1/2/1/4) B = (1, 0)", "((1/2)/(1/4)) B = 2 B = (1, 0)"),
+            ("ed_coeficiente", 1, 5, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
+            ("ed_factor_v2", 2, 5, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
+            ("ed_factor", 3, 5, "(μy)′ = μ (0)", "(μ(x) y(x))′ = μ(x)·q(x) = μ(x)·0 = 0"),
+            ("geometria", 1, 3, "proyᵦ(A) = (1/2/1/4) B = (1, 0)", "((1/2)/(1/4)) B = 2 B = (1, 0)"),
         ):
             with self.subTest(area=area):
                 texto = documento_historico(area)
@@ -254,13 +254,64 @@ class CompatibilidadEdAvTests(CuadernoTemporal, SimpleTestCase):
                     self.assertEqual(almacen().obtener(ident)[1].encode(), original.encode())
                 self.assertEqual(almacen().referencias(proyecto=proyecto), referencias)
 
+    def test_respuestas_agrupadas_conviven_con_las_anteriores(self):
+        # POST de a0e4681, con las series del plano reducidas a tres muestras.
+        proyecto = almacen().crear_proyecto("Respuestas")
+        ejercicio = almacen().crear_ejercicio("Notación", proyecto=proyecto, numero="1")
+        for area, antes, ahora in (
+            ("componente", "1/2/√(2)", "(1/2)/√(2)"),
+            ("tangente", "(1/2/√(1/2), −1/2/√(1/2), 0)", "((1/2)/√(1/2), (−1/2)/√(1/2), 0)"),
+            ("direccion", "−1/2/√(1/2)", "(−1/2)/√(1/2)"),
+            ("cuadratura", "μ(1) (3)", "μ(1)·(3)"),
+            ("cuadratura_general", "μ(t) q(t)", "μ(t)·q(t)"),
+        ):
+            with self.subTest(area=area):
+                texto = documento_historico(area)
+                doc = json.loads(texto)
+                ruta = doc["herramienta"]["ruta"]
+                anterior = guardar_fixture(texto, doc)
+                almacen().anadir([anterior], ejercicio)
+                refs = almacen().referencias(proyecto=proyecto)
+                url = reverse("calculadora:" + ruta)
+                pagina = self.client.post(url, doc["entrada"])
+                nueva = pagina.context_data["resolucion_cuaderno"]
+                self.assertEqual(nueva["estado"], "guardada")
+                self.assertNotEqual(nueva["id"], anterior)
+                self.assertContains(pagina, notacion(ahora))
+                repetida = self.client.post(url, doc["entrada"]).context_data["resolucion_cuaderno"]
+                self.assertEqual((repetida["estado"], repetida["id"]), ("existente", nueva["id"]))
+                actual = almacen().obtener(nueva["id"])[1]
+                self.assertEqual(json.loads(actual)["herramienta"]["esquema"], doc["herramienta"]["esquema"] + 1)
+                self.reiniciar()
+                for ident, original, formula in ((anterior, texto, antes), (nueva["id"], actual, ahora)):
+                    guardado = json.loads(original)
+                    edo = ruta == "ecuaciones-ordinarias"
+                    vista = "views_edo.presentar_edo" if edo else "views_analisis_vectorial.presentar_analisis"
+                    with patch(f"frontend.web.calculadora.{vista}", side_effect=AssertionError("recalculó")):
+                        abierta = self.client.get(url_reabrir(ruta, ident))
+                        arbol = exportacion.arbol("resolucion", ident)
+                    self.assertContains(abierta, notacion(formula))
+                    self.assertEqual(abierta.context_data["resultado"], guardado["resultado"]["resultado"])
+                    self.assertEqual(registro.resumen_lectura(guardado), guardado["resumen"])
+                    if edo or area == "direccion":
+                        self.assertIn(formula, guardado["resumen"])
+                        listado = f"/resoluciones/proyectos/{proyecto}/" if ident == anterior else "/resoluciones/"
+                        self.assertContains(self.client.get(listado), notacion(formula))
+                    if edo:
+                        self.assertEqual(guardado["resumen"], guardado["resultado"]["resultado"]["respuesta"])
+                    for nivel in ("completo", "esencial", "respuestas"):
+                        fuente = exportacion.preparar(arbol, modelo.Opciones(nivel=nivel)).fuente
+                        self.assertIn(escritura.mat(matematica.lineal(formula)), fuente)
+                    self.assertEqual(almacen().obtener(ident)[1], original)
+                self.assertEqual(almacen().referencias(proyecto=proyecto), refs)
+
     def test_sin_plano_no_se_atribuye_un_problema_de_muestreo(self):
         datos = {"resultado": {"grafica": None, "tabla": None}}
         adaptador = registro.ADAPTADORES["ecuaciones-ordinarias"]
         self.assertEqual(adaptador.actualizar(datos, 1), datos | {"lectura_edo_anterior": True})
         self.assertEqual(adaptador.actualizar(datos, 2), datos)
         self.assertEqual(adaptador.actualizar(datos, 3), datos)  # sin traza, no hay aviso de notación
-        for ruta in ("gradiente-direccional", "integrales-cartesianas", "teoremas-vectoriales"):
+        for ruta in ("integrales-cartesianas", "teoremas-vectoriales"):
             self.assertEqual(registro.ADAPTADORES[ruta].esquema, 1)
 
     def test_misma_entrada_y_ruta_conviven_con_una_revision_simulada_de_esquema(self):

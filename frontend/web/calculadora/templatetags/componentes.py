@@ -12,8 +12,8 @@ register = template.Library()
 _ELEVADOS = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻")
 _POTENCIA = re.compile(r"\^(-?\d+)")
 # 3·x, 2·(x + 1), «2 x» y «2 xy» del motor se escriben juntos, como en el cuaderno; x·sen(x) conserva su punto.
-# μ(x)·q(x) conserva su punto: junto se leería como μ evaluada en otro argumento.
-_PRODUCTO = re.compile(r"(?<=[\d)])(?<!μ\([xt]\))(?<!μ\(x₀\))\s?·\s?(?=[a-zA-Z(√])|(?<=\d) (?=[xyzt]+(?![a-zA-Z]))")
+# El primer grupo conserva el producto del factor integrante, incluso con el dato sustituido.
+_PRODUCTO = re.compile(r"(μ\((?:x₀|[xt]|−?\d+(?:/\d+)?)\)\s?·)|(?<=[\d)])\s?·\s?(?=[a-zA-Z(√])|(?<=\d) (?=[xyzt]+(?![a-zA-Z]))")
 # √(5) → √5 con vínculo; ∫[a, b] → límites apilados, que el lector de pantalla oye «de a a b».
 _MARCAS = re.compile(r"√\(([^()]*)\)|∫\[([^,\[\]]+), ([^\[\]]+)\]")
 
@@ -36,7 +36,7 @@ def disclosure(content, titulo, id=None, clase="", nivel=3, abierto=False, detal
 
 def notacion_texto(texto):
     """x^2 → x², 3·x → 3x y 2 x → 2x. Solo presentación: lo archivado y el PDF conservan su texto."""
-    return _PRODUCTO.sub("", _POTENCIA.sub(lambda m: m[1].translate(_ELEVADOS), str(texto)))
+    return _PRODUCTO.sub(r"\1", _POTENCIA.sub(lambda m: m[1].translate(_ELEVADOS), str(texto)))
 
 
 @register.filter

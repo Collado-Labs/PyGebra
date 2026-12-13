@@ -65,6 +65,8 @@ def mat(nodo):
     if tipo == "frac":
         return f"frac({mat(nodo[1])}, {mat(nodo[2])})"
     if tipo in ("sup", "sub"):
+        if tipo == "sup" and nodo[2] in (("txt", "′"), ("txt", "″")):
+            return mat(nodo[1]) + ("'" if nodo[2][1] == "′" else "''")
         base, otro = _sin_fila(nodo[1]), mat(nodo[2])
         clave = "t" if tipo == "sup" else "b"
         if tipo == "sup" and base[0] in ("row", "frac", "sup", "sci", "fn"):
