@@ -18,7 +18,14 @@
     // Solo las transiciones que están corriendo o esperando su retraso.
     const transiciones = (w, selector) => todos(w, selector).flatMap(e => e.getAnimations())
         .filter(a => "transitionProperty" in a && a.playState !== "finished");
-    const duraciones = lista => [...new Set(lista.map(a => a.effect.getTiming().duration))].sort((a, b) => a - b);
+    // Espera a que terminen las transiciones de la pieza: un plazo fijo no basta, porque el gesto de
+    // llegada dura 0,35 s de retraso + 1,6 s y, según cuándo se resolvió el primer estilo, corre o no.
+    async function asentar(w, selector, limite = 4000) {
+        const fin = Promise.all(transiciones(w, selector).map(a => a.finished));
+        if (await Promise.race([fin, espera(limite).then(() => "plazo")]) === "plazo")
+            throw new Error(`${selector}: transiciones sin terminar tras ${limite} ms`);
+    }
+    const duraciones = lista =>[...new Set(lista.map(a => a.effect.getTiming().duration))].sort((a, b) => a - b);
     // Ángulo en grados de una transformación calculada («none» es 0).
     const giro = valor => { const m = new DOMMatrix(valor === "none" ? undefined : valor); return Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI); };
     // Cada rincón con gesto: área, pieza que se mueve, propiedad calculada y su valor tras el gesto.
@@ -83,7 +90,7 @@
                 const selectorPieza = `.destacado-escena ${pieza}`;
                 igual(q(w, ".destacado-escena").classList.contains("gesto"), true, "sin gesto de llegada");
                 if (reducido) igual(transiciones(w, selectorPieza).map(a => a.transitionProperty), [], "transiciones con movimiento reducido");
-                else await espera(1500);
+                else await asentar(w, selectorPieza);
                 comprobar(w.getComputedStyle(q(w, selectorPieza))[propiedad]);
             }]),
     ];
