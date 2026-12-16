@@ -18,8 +18,10 @@ de Ingeniería en Sistemas.
 
 ## Qué puedes resolver
 
-De una matriz factorizada a una intersección de conjuntos, cada herramienta
-muestra el cálculo en la forma que mejor ayuda a seguirlo.
+El [candidato v0.22.0](docs/releases.md#preparación-de-v0220) reúne **25 herramientas
+en siete áreas** en el escritorio y la web local. La [descarga pública](https://github.com/Collado-Labs/PyGebra/releases/latest)
+corresponde a la última versión publicada. En v0.21.0 están disponibles las cuatro
+primeras áreas de esta lista.
 
 <picture>
   <source media="(max-width: 700px)" srcset="docs/capturas/portada/modulos-movil.webp">
@@ -30,6 +32,9 @@ muestra el cálculo en la forma que mejor ayuda a seguirlo.
 - **[Sistemas numéricos](docs/funcionalidades.md#sistemas-numéricos).** Convierte entre binario, octal, decimal y hexadecimal, y entre números arábigos y romanos.
 - **[Métodos numéricos](docs/sistemas-iterativos.md).** Explora métodos de raíces con gráficas y compara Jacobi y Gauss-Seidel con tablas e iteraciones.
 - **[Conjuntos](docs/conjuntos.md).** Explora operaciones, intervalos y cardinalidad con diagramas de Venn editables.
+- **[Cálculo](docs/calculo.md).** Compara límites laterales, deriva funciones y calcula primitivas e integrales propias.
+- **[Ecuaciones diferenciales](docs/ecuaciones-diferenciales.md).** Clasifica ecuaciones ordinarias, comprueba soluciones y aplica condiciones iniciales.
+- **[Análisis vectorial](docs/analisis-vectorial.md).** Explora productos, curvas, gradientes, campos e integrales de línea.
 
 ## Cinco estilos de interfaz
 
@@ -54,7 +59,8 @@ el propio equipo y sin Internet. Véase [Cuaderno de resoluciones](docs/resoluci
 
 ## Consola interactiva
 
-La consola interactiva se incorporó a PyGebra en v0.20.0. Abre el
+La consola interactiva se incorporó en v0.20.0 y conserva sus 15 comandos
+de resolución en cuatro áreas. Abre el
 catálogo con `/`, valida vectores y matrices mientras escribes, muestra
 tablas y gráficas navegables y guarda los ejercicios en un historial local.
 [Ejecuta la consola desde el código fuente](docs/ejecucion.md#aplicación-de-terminal).
