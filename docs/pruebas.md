@@ -60,7 +60,7 @@ El job `navegador` (Ubuntu, Chrome) ejecuta un runner por área prioritaria:
 | Independencia lineal | `independencia` |
 | Cuaderno de resoluciones | `resoluciones` (organizar por rangos, arrastre y teclado, contexto conservado, cinco estilos, claro y oscuro, móvil y sin JavaScript) |
 | Exportar PDF | `exportacion` (PDF real en la vista previa, recomposición, cambios rápidos, cancelación; necesita el compilador de `scripts/obtener_typst.py`) |
-| Movimiento | `movimiento` (con `prefers-reduced-motion: reduce` emulado por CDP: la puerta de «Otros» y los rincones de Cálculo, ED y AV cambian de estado sin transiciones) y `movimiento_normal` (el mismo runner sin esa preferencia: la puerta conserva su rebote) |
+| Movimiento | `movimiento` (con `prefers-reduced-motion: reduce` emulado por CDP: la puerta de «Otros» y los rincones de Cálculo, ED y AV cambian de estado sin transiciones) y `movimiento_normal` (el mismo runner sin esa preferencia: la puerta conserva su rebote y el gesto del panel destacado corre al llegar al área) |
 
 Quedan fuera por coste o solapamiento, y se ejecutan a mano cuando su área
 cambia: `resultado` (184 s, el más lento; cubre Exacto/Decimal como `claridad`),

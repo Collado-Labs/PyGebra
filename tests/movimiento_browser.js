@@ -1,6 +1,7 @@
 /* La puerta de «Otros» y los rincones de Cálculo, ED y AV: qué transiciones corren de verdad.
    Con movimiento reducido cada estado llega en el mismo fotograma, sin transición ni retraso;
-   con movimiento normal la puerta conserva su rebote (0,6 s al abrir, 0,32 s al cerrar). */
+   con movimiento normal la puerta conserva su rebote (0,6 s al abrir, 0,32 s al cerrar) y el
+   gesto del panel destacado corre al llegar al área. */
 (async () => {
     "use strict";
     const q = (w, s) => w.document.querySelector(s);
@@ -19,13 +20,26 @@
     const transiciones = (w, selector) => todos(w, selector).flatMap(e => e.getAnimations())
         .filter(a => "transitionProperty" in a && a.playState !== "finished");
     // Espera a que terminen las transiciones de la pieza: un plazo fijo no basta, porque el gesto de
-    // llegada dura 0,35 s de retraso + 1,6 s y, según cuándo se resolvió el primer estilo, corre o no.
+    // llegada del péndulo dura 0,35 s de retraso + 1,6 s y no se sabe cuánto tardó la carga.
     async function asentar(w, selector, limite = 4000) {
         const fin = Promise.all(transiciones(w, selector).map(a => a.finished));
         if (await Promise.race([fin, espera(limite).then(() => "plazo")]) === "plazo")
             throw new Error(`${selector}: transiciones sin terminar tras ${limite} ms`);
     }
     const duraciones = lista =>[...new Set(lista.map(a => a.effect.getTiming().duration))].sort((a, b) => a - b);
+    // Lleva el marco a un área y devuelve su ventana en cuanto explorador.js pone el gesto, sin
+    // esperar a la carga completa: un gesto de llegada breve ya podría haber terminado.
+    const llegar = (w, ruta, limite = 8000) => new Promise((resolve, reject) => {
+        const frame = w.frameElement, fin = Date.now() + limite;
+        frame.src = ruta;
+        const mirar = () => {
+            const nueva = frame.contentWindow;
+            if (nueva.location.pathname === ruta && nueva.document.querySelector(".destacado-escena.gesto")) resolve(nueva);
+            else if (Date.now() > fin) reject(new Error(`sin gesto de llegada tras ${limite} ms`));
+            else setTimeout(mirar, 5);
+        };
+        mirar();
+    });
     // Ángulo en grados de una transformación calculada («none» es 0).
     const giro = valor => { const m = new DOMMatrix(valor === "none" ? undefined : valor); return Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI); };
     // Cada rincón con gesto: área, pieza que se mueve, propiedad calculada y su valor tras el gesto.
@@ -86,11 +100,17 @@
             selector.close();
         }],
         ...RINCONES.map(([area, pieza, propiedad, comprobar]) =>
-            [`Destacado de ${area}: el gesto de llegada`, `/areas/${area}/`, async w => {
+            [`Destacado de ${area}: el gesto de llegada`, "about:blank", async w => {
+                w = await llegar(w, `/areas/${area}/`);
                 const selectorPieza = `.destacado-escena ${pieza}`;
-                igual(q(w, ".destacado-escena").classList.contains("gesto"), true, "sin gesto de llegada");
-                if (reducido) igual(transiciones(w, selectorPieza).map(a => a.transitionProperty), [], "transiciones con movimiento reducido");
-                else await asentar(w, selectorPieza);
+                const llegada = transiciones(w, selectorPieza);
+                if (reducido) igual(llegada.map(a => a.transitionProperty), [], "transiciones con movimiento reducido");
+                else {
+                    // El gesto corre siempre, tras el retraso que deja asentarse la llegada.
+                    if (!llegada.length) throw new Error("el gesto de llegada no corre");
+                    igual([...new Set(llegada.map(a => a.effect.getTiming().delay))], [350], "retraso de la llegada");
+                    await asentar(w, selectorPieza);
+                }
                 comprobar(w.getComputedStyle(q(w, selectorPieza))[propiedad]);
             }]),
     ];

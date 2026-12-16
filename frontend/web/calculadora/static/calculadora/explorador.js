@@ -87,6 +87,8 @@
         cuerpos.forEach((c) => { c.hidden = c !== cuerpo; });
         const cambiaTema = escena.dataset.tema !== cuerpo.dataset.tema;
         escena.dataset.tema = cuerpo.dataset.tema;
+        // Antes del gesto: reinsertar el panel bajo otra opción descartaría sus transiciones.
+        colocar();
         if (!inicial) {
             // El gesto del diorama se repite al cambiar de tema; el texto entra desde el lado
             // hacia el que se movió la selección.
@@ -95,8 +97,10 @@
             cuerpo.classList.remove("cambia"); void cuerpo.offsetWidth; cuerpo.classList.add("cambia");
             sonar("seleccion", items.indexOf(item));
         }
+        // Una transición solo corre desde un estilo ya resuelto: al llegar, el reposo se resuelve
+        // antes de poner .gesto para que el gesto se vea.
+        if (inicial) void escena.offsetWidth;
         escena.classList.add("gesto");
-        colocar();
         guardar(AREA, { ...leer(AREA), ultima: area, [area]: item.dataset.id });
     }
 
