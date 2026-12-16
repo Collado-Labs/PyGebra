@@ -21,6 +21,21 @@ Del [PR #124](https://github.com/Collado-Labs/Algebra-Lineal/pull/124), de Ervin
 
 SymPy aporta representación algebraica exacta, transformaciones acotadas y verificaciones. Las reglas del dominio producen las conclusiones y su evidencia. La web usa hasta dos procesos independientes y reutiliza cada uno hasta veinticuatro cálculos. Acota el arranque a sesenta segundos y cada cálculo a seis segundos tras importar el motor. Si se agota el plazo, el proceso termina y el cuaderno no recibe resultados parciales.
 
+### Estados de ejecución y presupuestos
+
+Para la web y la integración de consola, `backend.calculo.ejecucion.calcular(modo, datos)` devuelve el par `(estado, detalle)`. El detalle de `presupuesto` identifica la causa solo durante la petición. El cuaderno conserva su esquema y solo recibe resoluciones del motor.
+
+| Estado | Detalle | Interpretación y acción |
+| --- | --- | --- |
+| `resultado` | Resolución | Presentar la conclusión y aplicar las reglas de archivado habituales. |
+| `entrada` | Mensaje de validación | Corregir la entrada. |
+| `presupuesto` | `ocupado` | No había proceso libre. Reintentar en unos instantes. |
+| `presupuesto` | `arranque` | El proceso no estuvo listo a tiempo. Reintentar sin cambiar la expresión. |
+| `presupuesto` | `ejecucion` | El cálculo alcanzó su límite de tiempo. Simplificar la expresión o reintentar. |
+| `error` | `None` | Interrupción inesperada sin conclusión matemática. |
+
+Los límites estructurales de [Ecuaciones diferenciales](ecuaciones-diferenciales.md) y [Análisis vectorial](analisis-vectorial.md) acotan la complejidad algebraica de las operaciones. Conservan sus diagnósticos propios y son independientes de la disponibilidad y los plazos de estos procesos.
+
 ## Identidad visual y verificación
 
 Las [capturas de las diez combinaciones de estilo y tema](capturas/calculo/apariencias.webp) registran la misma exploración bajo cada apariencia. También se puede ver el [rincón](capturas/calculo/rincon.webp), la [integral con regiones firmadas](capturas/calculo/integral.webp) y la [vista de 320 px con colores forzados](capturas/calculo/320-colores-forzados.webp). El límite en infinito se ve [en su encuadre inicial](capturas/calculo/infinito.webp) y [con el enfoque activo](capturas/calculo/enfoque.webp). Los recorridos grabados muestran las [secantes](capturas/calculo/secantes.webp) y el [acercamiento lateral](capturas/calculo/laterales.webp).
@@ -30,6 +45,6 @@ En Estudio, el rincón es una montaña rusa: al recibir foco o puntero, el vagó
 La [matriz de 58 casos](calculo-matriz.md) enlaza el banco congelado y las pruebas. El runner de navegador aplica los cinco estilos y los dos temas. Las pruebas de integración componen PDF con Typst y comprueban que la operación se termina al agotar su presupuesto.
 
 ```powershell
-uv run --locked python -m unittest tests.test_calculo
+uv run --locked python -m unittest tests.test_calculo tests.test_ejecucion_calculo
 uv run --locked node tests/navegador.mjs calculo buscador
 ```

@@ -72,11 +72,11 @@ class _Proceso:
             if self.proceso is None:
                 estado = self._iniciar(arranque)
                 if estado != "listo":
-                    return estado, None
+                    return estado, "arranque" if estado == "presupuesto" else None
             self.canal.send((modo, datos))
             if not self.canal.poll(segundos):
                 self.cerrar()
-                return "presupuesto", None
+                return "presupuesto", "ejecucion"
             respuesta = self.canal.recv()
             self.usos += 1
             if self.usos >= _REUSOS or respuesta[0] == "error":
@@ -98,7 +98,7 @@ def calcular(modo, datos):
     try:
         proceso = _DISPONIBLES.get_nowait()
     except Empty:
-        return "presupuesto", None
+        return "presupuesto", "ocupado"
     try:
         return proceso.calcular(modo, datos)
     finally:
