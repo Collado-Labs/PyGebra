@@ -1974,6 +1974,15 @@ textarea:focus {
     box-decoration-break: clone;
 }
 
+/* Sin text-box (Chromium anterior a 133, por ejemplo) la barra queda en lo alto de la fuente, lejos
+   de las cifras, y un valor desplazable la recorta: √1/2 se leería (√1)/2. Ahí el radicando
+   lleva paréntesis, como en el texto del motor. */
+@supports not (text-box: trim-both cap alphabetic) {
+    .radicando { border-top: 0; padding: 0; }
+    .radicando::before { content: "("; }
+    .radicando::after { content: ")"; }
+}
+
 /* Medidas de Análisis vectorial: columnas que crecen con el valor, sin partir una integral en
    tres líneas ni un número entre dos renglones. Ninguna columna pasa del ancho de la tarjeta. */
 .analisis-medidas {

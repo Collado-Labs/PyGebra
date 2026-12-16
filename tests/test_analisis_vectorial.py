@@ -96,3 +96,11 @@ class NotacionDeLaHojaTests(SimpleTestCase):
         self.assertEqual(notacion("[C + ∫[0, x] μ(t) q(t) dt]").count('class="limites"'), 1)
         # El coeficiente se une a una serie de variables, pero no a una función.
         self.assertEqual(notacion("2 xy + y′ = 0 · 2 tan(x)"), "2xy + y′ = 0 · 2 tan(x)")
+
+    def test_sin_text_box_el_radicando_conserva_su_agrupacion(self):
+        # Sin text-box la barra no queda sobre las cifras: los paréntesis del motor la sustituyen.
+        css = (Path(__file__).resolve().parents[1] / "frontend/web/calculadora/static/calculadora/styles/modules.css").read_text(encoding="utf-8")
+        respaldo = css.split("@supports not (text-box: trim-both cap alphabetic) {", 1)[1].split("\n}", 1)[0]
+        self.assertIn(".radicando { border-top: 0; padding: 0; }", respaldo)
+        self.assertIn('.radicando::before { content: "("; }', respaldo)
+        self.assertIn('.radicando::after { content: ")"; }', respaldo)

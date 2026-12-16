@@ -336,7 +336,8 @@ interfaz: Minimalista usa exactamente la misma estructura sin ilustraciones.
   propio recibe uno «por estrenar» con su notación escrita en las cajas.
   En el panel destacado el rincón se
   reencuadra hacia el objeto de cada tema (ábaco, pergamino; la pizarra pasa de
-  vector a matriz).
+  vector a matriz). Su gesto corre al llegar al área, tras 0,35 s, y se repite
+  al cambiar de tema.
 - **Mesa de trabajo**: la herramienta es una hoja cuadriculada; la nota «Para
   curiosos» es un papelito adhesivo, con cinta y la esquina doblada, sobre la hoja.
 - **Transiciones.** View Transitions entre documentos (`@view-transition`): la
@@ -769,7 +770,9 @@ como una fracción de cuarenta cifras, se desplaza dentro de su `dd`. Ese `dd`
 recibe foco mientras desborda, sin etiqueta propia (lo nombra su `dt`), y lleva
 la señal inferior de `.matrix-scroll`. El radicando de `√` va en línea, con
 `text-box` ceñido a las mayúsculas: nunca queda separado de `√` y, si se parte,
-cada renglón conserva su barra. Ningún estilo debe esconder un desborde con
+cada renglón conserva su barra. Sin `text-box` (Chromium anterior a 133) el
+radicando lleva paréntesis en lugar de la barra, como en el texto del motor.
+Ningún estilo debe esconder un desborde con
 `overflow: clip`: el de BelugaCalc y HeyAlgb es para su decoración y antes
 recortaba estos valores.
 
