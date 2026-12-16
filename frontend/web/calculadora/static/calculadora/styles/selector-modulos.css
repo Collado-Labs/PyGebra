@@ -1,0 +1,193 @@
+/* Portada de tres canales y selector de «Otros». Los rincones, la puerta y la cámara de Estudio
+   viven en estudio.css; cada homenaje viste el selector en su propia hoja. */
+.canal-otros .canal-enlace {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+}
+
+@media (min-width: 960px) {
+    :root:not([data-estilo]) .canales,
+    [data-estilo="minimalista"] .canales,
+    [data-estilo="chocolab"] .canales {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* El panel entra desde el lado de la tarjeta y vuelve por el mismo recorrido. */
+.selector-modulos {
+    --selector-origen: translate(clamp(-8rem, var(--selector-x, 0px), 8rem), clamp(-6rem, var(--selector-y, 1rem), 6rem)) scale(0.85);
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: min(calc(100% - 2rem), 47rem);
+    /* El diálogo nativo añade su propio límite de ancho. */
+    max-width: none;
+    max-height: calc(100% - 2rem);
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: clamp(0.8rem, 2.8vw, 1.4rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    transform: var(--selector-origen);
+    transition:
+        opacity var(--motion),
+        transform var(--motion),
+        display var(--motion) allow-discrete,
+        overlay var(--motion) allow-discrete;
+}
+
+.selector-modulos:modal {
+    opacity: 1;
+    transform: none;
+}
+
+.selector-modulos::backdrop {
+    background: var(--color-backdrop);
+    opacity: 0;
+    transition: opacity var(--motion), display var(--motion) allow-discrete, overlay var(--motion) allow-discrete;
+}
+
+.selector-modulos:modal::backdrop { opacity: 1; }
+
+.selector-modulos-cabecera {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding-block: 0.25rem 0.65rem;
+    background: var(--color-surface-raised);
+}
+
+.selector-modulos-cabecera h2 {
+    margin: 0;
+    font: 700 clamp(1.2rem, 4.5vw, 1.8rem) / 1.15 var(--font-display);
+}
+
+.selector-modulos-cerrar { flex: none; }
+
+.modulos-lista {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+    gap: 0.55rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.modulo-fila {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto 1fr auto;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    opacity: 0;
+    transform: translateY(0.55rem);
+    transition: opacity var(--motion-fast), transform var(--motion-fast), background-color var(--motion-fast);
+}
+
+.selector-modulos:modal .modulo-fila {
+    opacity: 1;
+    transform: none;
+    --demora: min(0.14s, calc(0.028s * var(--entrada, 0)));
+    transition-delay: var(--demora), var(--demora), 0s;
+}
+
+@starting-style {
+    .selector-modulos:modal {
+        opacity: 0;
+        transform: var(--selector-origen);
+    }
+    .selector-modulos:modal::backdrop { opacity: 0; }
+    .selector-modulos:modal .modulo-fila { opacity: 0; transform: translateY(0.55rem); }
+}
+
+.modulo-fila:not(.es-pronto) {
+    border-color: color-mix(in srgb, var(--color-brand) 38%, var(--color-border));
+    background: var(--color-brand-soft);
+}
+
+.modulo-fila:not(.es-pronto):hover {
+    border-color: var(--color-brand);
+    background: var(--color-surface-muted);
+}
+
+/* El rincón de cada área solo se ve en Estudio (estudio.css). */
+.modulo-escena { display: none; }
+
+.modulo-notacion {
+    display: grid;
+    place-items: center;
+    justify-self: start;
+    min-width: 2.6rem;
+    min-height: 2rem;
+    padding-inline: 0.45rem;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-raised);
+    color: var(--color-brand);
+    font: 650 1rem / 1 var(--font-chip, var(--font-math));
+}
+
+.es-pronto .modulo-notacion { color: var(--color-muted); }
+.modulo-texto { grid-column: 1 / -1; }
+
+.modulo-texto h3 {
+    margin: 0;
+    font: 700 1rem / 1.25 var(--font-display);
+}
+
+.modulo-texto p {
+    margin: 0.2rem 0 0;
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+    line-height: 1.42;
+}
+
+.modulo-enlace::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.modulo-fila:has(.modulo-enlace:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+}
+
+.modulo-flecha { grid-area: 1 / 2; color: var(--color-brand); }
+.modulo-estado { justify-self: start; }
+
+[data-estilo="chocolab"] .selector-modulos { border-top: 5px solid var(--choco-cobre); }
+[data-estilo="belugacalc"] .selector-modulos { border: 2px solid var(--beluga-corchete); border-radius: 24px; }
+
+@media (max-width: 480px) {
+    .modulo-fila { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto; }
+    .modulo-notacion { grid-area: 1 / 1; align-self: start; }
+    .modulo-texto { grid-area: 1 / 2; }
+    .modulo-flecha { grid-area: 1 / 3; }
+    .modulo-estado { grid-column: 2 / -1; }
+}
+
+@media (forced-colors: active) {
+    .selector-modulos, .modulo-fila { border-color: CanvasText; }
+    .modulo-fila:has(.modulo-enlace:focus-visible) { outline-color: Highlight; }
+}

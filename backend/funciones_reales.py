@@ -53,11 +53,11 @@ def depende_de_x(nodo):
     return any(isinstance(n, ast.Name) and n.id == "x" for n in ast.walk(nodo))
 
 
-def explicitar_productos(texto):
+def explicitar_productos(texto, variables=("x",)):
     """Insertar * entre factores reconocidos sin separar nombres ni números."""
     salida = []
     anterior = None
-    valores = {"x", *CONSTANTES}
+    valores = {*variables, *CONSTANTES}
     for actual in tokenize.generate_tokens(StringIO(texto).readline):
         tipo, token = actual.type, actual.string
         if tipo == tokenize.NAME and token == "sen":

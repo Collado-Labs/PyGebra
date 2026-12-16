@@ -1,0 +1,5 @@
+<div class="table-wrap"><table class="procedure-table">
+    <caption>{{ lado|capfirst }} · valores aproximados</caption>
+    <thead><tr><th scope="col">x</th><th scope="col">f(x)</th></tr></thead>
+    <tbody>{% for x, y in muestras %}<tr><td>{{ x|floatformat:"8g" }}</td><td>{{ y|floatformat:"8g" }}</td></tr>{% endfor %}</tbody>
+</table></div>

@@ -169,7 +169,8 @@
             detalle.innerHTML = "<summary>Detalle técnico</summary><pre></pre>";
             detalle.querySelector("pre").textContent = trabajo.error || "";
             avisar("exportar-problema", "No se pudo componer el documento",
-                ["Nada se guardó y el cuaderno sigue intacto.", detalle], [boton("Reintentar", componer)]);
+                trabajo.motivo ? [trabajo.motivo] : ["Nada se guardó y el cuaderno sigue intacto.", detalle],
+                trabajo.motivo ? [] : [boton("Reintentar", componer)]);
         }
     }
 

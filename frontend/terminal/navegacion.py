@@ -4,6 +4,18 @@ from dataclasses import dataclass
 
 from frontend.web.calculadora.catalogo import AREAS, herramientas_disponibles, normalizar
 
+from .algebra import DIALOGOS_ALGEBRA
+from .conjuntos import cardinalidad, relaciones
+from .dialogos import DIALOGOS
+from .raices import DIALOGOS_RAICES
+
+
+DIALOGOS_CONSOLA = {
+    **DIALOGOS, **DIALOGOS_ALGEBRA, **DIALOGOS_RAICES,
+    "relaciones-conjuntos": relaciones,
+    "cardinalidad-conjuntos": cardinalidad,
+}
+
 
 @dataclass(frozen=True)
 class Comando:
@@ -29,11 +41,18 @@ def _herramientas(area):
                 yield Comando("operaciones-vectores", "Operaciones con vectores")
 
 
+def areas_resolucion():
+    """Publica solo comandos que también tienen un diálogo en la consola."""
+    areas = []
+    for area in AREAS:
+        comandos = tuple(comando for comando in _herramientas(area) if comando.id in DIALOGOS_CONSOLA)
+        if comandos:
+            areas.append(Comando(area.id, area.nombre, comandos))
+    return tuple(areas)
+
+
 RAIZ = Comando("", "PyGebra", (
-    Comando("resolver", "Resolver un ejercicio", tuple(
-        Comando(area.id, area.nombre, tuple(_herramientas(area)))
-        for area in AREAS if area.disponible
-    )),
+    Comando("resolver", "Resolver un ejercicio", areas_resolucion()),
     Comando("historial", "Ir a los ejercicios"),
     Comando("ajustes", "Preferencias", (
         Comando("tema", "Alternar entre tema oscuro y claro"),

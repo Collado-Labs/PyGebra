@@ -84,7 +84,10 @@ class SistemasIterativosWebTest(SimpleTestCase):
         self.assertNotContains(respuesta, 'id="resultado"')
 
     def test_ejemplos_en_el_menu_de_edicion_y_sin_javascript(self):
-        for consulta in ("Jacobi", "Gauss-Seidel", "Gauss Seidel"):
+        campo = catalogo.herramienta_por_id("campos-vectoriales")
+        self.assertEqual(catalogo.buscar_herramientas("Jacobi"), (catalogo.METODOS_ITERATIVOS, campo))
+        self.assertEqual(catalogo.buscar_herramientas("Jacobiano"), (campo,))
+        for consulta in ("Gauss-Seidel", "Gauss Seidel"):
             self.assertEqual(catalogo.buscar_herramientas(consulta), (catalogo.METODOS_ITERATIVOS,))
         pagina = self.client.get(RUTA)
         menu = pagina.content.decode().split('id="menu-edicion-template"')[1]

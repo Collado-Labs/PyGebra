@@ -180,11 +180,11 @@ ya existían, cada una con un papel:
 
 | Pieza | Para qué | Dónde |
 |---|---|---|
-| **Áreas** (`components/nav_areas.html`) | Ir a Inicio o a cualquier área; marca el área actual (`aria-current="page"` en su página, `"true"` en sus herramientas). | Cabecera, cuando cabe junto a la marca y los botones (≥ 1240 px en Estudio y Minimalista). Cada tema homenaje le da su forma. |
+| **Áreas** (`components/nav_areas.html`) | Ir a Inicio, Álgebra lineal, Métodos numéricos u «Otros». Marca el destino activo. En un módulo secundario, «Otros» marca la sección y las migas identifican el área exacta. | Cabecera, cuando cabe junto a la marca y los botones (≥ 1240 px en Estudio y Minimalista). Cada tema homenaje le da su forma. |
 | **Buscar** (`.header-buscar`) | Llevar al buscador de Inicio (`/#buscador-inicio`), que llega enfocado. | Cabecera, en todas las páginas salvo Inicio. |
 | **Migas** | Subir a Inicio, al área y al tema de la herramienta. | Encima del contenido; en pantallas estrechas, «‹ nivel anterior». |
 | **Hermanas** (`.rail`) | Cambiar de herramienta dentro del área sin volver a Inicio; marca la actual. | Columna izquierda en escritorio; fila desplazable en móvil. |
-| **Catálogo de Inicio y página de área** | La lista completa: buscador, canales y explorador de cada área. | Inicio y `/areas/<área>/`. |
+| **Catálogo de Inicio y página de área** | El buscador, tres tarjetas, el selector «Otros» y los exploradores. | Inicio y `/areas/<área>/`. |
 
 - El catálogo es la única lista completa de herramientas (un solo índice de
   búsqueda, en Inicio). Las demás páginas no repiten el índice: llevan a él.
@@ -207,7 +207,7 @@ ya existían, cada una con un papel:
   `buscador.js` consulta el índice completo publicado por `catalogo.py`, incluidas
   las próximas, con la misma semántica y orden del servidor. Inicio conserva
   una fila por herramienta: al filtrar traslada esas filas a una lista ordenada;
-  al limpiar restaura los temas y su apertura.
+  al limpiar restaura el catálogo.
   Se ignoran `de`, `a`, `al`, `el`, `la`, `los`, `las`, `un`, `una`, `calcular`,
   `hallar`, `método` y `pasar`. Una consulta formada solo por esos términos
   no encuentra herramientas. Las acciones útiles se declaran como palabras
@@ -240,13 +240,19 @@ Django y el historial del navegador.
 
 - **Inicio** (`pages/inicio.html`): bienvenida con PyGebra, «Aprende resolviendo»,
   «¿Qué quieres resolver?» con su buscador, «Retomar» la última herramienta de la
-  visita (`historial.js`, `sessionStorage`) y «¿Qué quieres explorar hoy?» con un
-  **canal** por área: notación (`Area.chip`), nombre, descripción y temas
-  disponibles. Todo el canal enlaza a su área; Cálculo se anuncia
-  como «Próximamente» sin enlace. Cada canal es un grupo del buscador y guarda,
-  ocultas, las filas de sus herramientas: al escribir viajan a los resultados en
-  el orden del servidor y al limpiar vuelven a su canal. Con `?q=` se muestran
-  solo las coincidencias, con todas las filas en el DOM.
+  visita (§historial.js§, §sessionStorage§). Álgebra lineal, Métodos numéricos y
+  «Otros» se presentan como tres tarjetas en ese orden. «Otros» abre un selector con los
+  módulos secundarios, sus enlaces y el estado «Próximamente». El acceso de
+  cabecera también abre el selector y recupera la portada si había resultados en
+  vivo. §/#otros§ abre el diálogo directamente y los fragmentos históricos de
+  sus áreas enfocan la opción correspondiente. Atrás y Adelante recuperan
+  el estado del diálogo. Mientras está abierto, Tab y Mayús+Tab recorren sus
+  controles. Escape, Cerrar o un clic fuera lo cierran. La tarjeta de Inicio
+  usa la apertura declarativa de HTML incluso sin JavaScript. Con movimiento
+  reducido, el panel, las opciones y el fondo cambian sin transición.
+  Al buscar, cada herramienta sale de su área y pasa a los resultados; al
+  limpiar regresa a su ubicación. Con §?q=§ se muestran solo las coincidencias,
+  con todas las filas en el DOM.
 - **Área** (`/areas/<área>/`, `views.area`, `pages/area.html`): a la izquierda un
   índice por temas (cada tema con su `id`, destino de las migas
   `/areas/<área>/#<tema>`); a la derecha un **panel destacado** con el rincón del
@@ -309,14 +315,29 @@ interfaz: Minimalista usa exactamente la misma estructura sin ilustraciones.
   (`aria-hidden`) de todas las páginas. De día entra el sol; de noche se encienden
   la lámpara, la pantalla y las luces de cordel. La cámara se acerca a un rincón
   distinto según la página (`body[data-vista]`, `data-area`) y se desenfoca más en
-  la mesa de trabajo, donde un velo casi opaco deja la hoja tranquila. En el
-  inicio la cámara se acerca al bajar hacia los canales.
+  la mesa de trabajo, donde un velo casi opaco deja la hoja tranquila. En
+  Inicio la cámara se acerca al bajar hacia los canales. Una captura de página
+  completa de Chromium pinta el SVG fijo dentro del viewport original. Para
+  revisar el encuadre durante el recorrido, conviene capturar cada viewport
+  después de desplazar la página.
 - **Dioramas** (`components/diorama.html`): un rincón por área con un objeto que
   alude al tema y un gesto al enfocarlo: el vector se duplica, una cuenta del
   ábaco se lleva, el extremo b de la bisección salta al punto medio y el intervalo
-  queda a la mitad, un peón entra en A ∩ B. En el panel destacado el rincón se
+  queda a la mitad, un peón entra en A ∩ B. En Cálculo, el vagón de una montaña
+  rusa rueda hasta la cima, donde la pendiente se anula; en Ecuaciones
+  diferenciales, el péndulo de un reloj de pie oscila amortiguado (la curva de su
+  movimiento es la solución de su ecuación) mientras avanza el minutero; en
+  Análisis vectorial, un molinete gira con el rotacional. El de «Otros» es una
+  puerta entornada a otra habitación, con cajas de mudanza delante: al acercarse
+  se abre un poco y, mientras el selector está abierto, del todo. Al otro lado
+  asoman el ábaco de Sistemas numéricos y el molinete de Análisis vectorial, salas
+  que el selector guarda; la corriente de la puerta hace girar el molinete. Las
+  cajas rotulan las áreas que aún no han llegado. Un área sin rincón
+  propio recibe uno «por estrenar» con su notación escrita en las cajas.
+  En el panel destacado el rincón se
   reencuadra hacia el objeto de cada tema (ábaco, pergamino; la pizarra pasa de
-  vector a matriz).
+  vector a matriz). Su gesto corre al llegar al área, tras 0,35 s, y se repite
+  al cambiar de tema.
 - **Mesa de trabajo**: la herramienta es una hoja cuadriculada; la nota «Para
   curiosos» es un papelito adhesivo, con cinta y la esquina doblada, sobre la hoja.
 - **Transiciones.** View Transitions entre documentos (`@view-transition`): la
@@ -330,6 +351,14 @@ interfaz: Minimalista usa exactamente la misma estructura sin ilustraciones.
   reducido. Las luces titilan solo en el inicio: en el explorador y en la mesa de
   trabajo la habitación se queda quieta. Con colores forzados se ocultan escena y
   dioramas.
+- **Otros en Estudio.** Bajo «¿Qué quieres explorar hoy?», las tres tarjetas
+  ocupan el ancho de la columna, como en v0.21.0, con el rincón arriba; solo en
+  Estudio la entradilla añade «Cada rincón guarda un área». Al abrir «Otros», el
+  panel crece desde la tarjeta, la luz de la puerta se derrama sobre el fondo y la
+  cámara se adentra en la habitación con más desenfoque. Cada módulo aparece con
+  su rincón; los próximos, algo apagados. En el teléfono los rincones se ponen de
+  lado. Los homenajes visten el mismo selector con su lenguaje (placas sesgadas en
+  HeyAlgb, corchetes en BelugaCalc) y Minimalista lo deja sobrio.
 - **Sonido** (`sonido.js`): notas breves de «madera tibia» sintetizadas con Web
   Audio en la pentatónica de Re, con pequeñas variaciones de afinación e
   intensidad. Efectos: recorrer opciones (altura según la posición), entrar (sube),
@@ -733,6 +762,19 @@ abrir disclosures o cambiar la presentación numérica. Añade `tabindex="0"`
 solo a salidas con `scrollWidth > clientWidth + 1`, con nombre accesible y anillo
 normal de foco; lo retira al dejar de desbordar. Las entradas se recorren por sus
 inputs, nunca por sus contenedores. Sin JS el HTML no añade paradas Tab mudas.
+
+Las medidas de ED y Análisis vectorial (`.analisis-medidas`) siguen la misma
+regla: cada columna crece con su valor hasta el ancho de la tarjeta, el valor se
+parte solo en sus espacios (nunca dentro de un número) y lo que aun así no cabe,
+como una fracción de cuarenta cifras, se desplaza dentro de su `dd`. Ese `dd`
+recibe foco mientras desborda, sin etiqueta propia (lo nombra su `dt`), y lleva
+la señal inferior de `.matrix-scroll`. El radicando de `√` va en línea, con
+`text-box` ceñido a las mayúsculas: nunca queda separado de `√` y, si se parte,
+cada renglón conserva su barra. Sin `text-box` (Chromium anterior a 133) el
+radicando lleva paréntesis en lugar de la barra, como en el texto del motor.
+Ningún estilo debe esconder un desborde con
+`overflow: clip`: el de BelugaCalc y HeyAlgb es para su decoración y antes
+recortaba estos valores.
 
 `/matrices/expresiones/` es solo compatibilidad: GET 301 y POST 308 hacia
 `/matrices/operaciones/`, sin plantilla ni tarjeta propias.

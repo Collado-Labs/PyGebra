@@ -1,21 +1,26 @@
 """Rutas de la calculadora web."""
 
-from django.urls import path
+from django.urls import include, path
 
 from . import views
+from .calculo.urls import urlpatterns as rutas_calculo
 from .views_raices import (cerrados_ruta_antigua, explorar_funcion, newton_raphson_ruta_antigua, resolver_biseccion,
                            resolver_newton_raphson, resolver_regla_falsa, resolver_secante)
 from .views_conjuntos import relaciones_conjuntos, cardinalidades_conjuntos
 from .views_independencia import independencia_lineal
+from .urls_edo import urlpatterns as rutas_edo
 from .views_iterativos import metodos_iterativos
 from . import views_exportacion
 from .views_resoluciones import proyecto, resoluciones, seleccion
+from .urls_analisis_vectorial import urlpatterns as rutas_analisis_vectorial
 
 
 app_name = "calculadora"
 
 
 urlpatterns = [
+    path("calculo/", include(rutas_calculo)),
+    path("ecuaciones-diferenciales/", include(rutas_edo)),
     path("metodos-numericos/metodos-iterativos/", metodos_iterativos, name="metodos-iterativos"),
     # Métodos abiertos: una herramienta con un método por ruta; la gráfica de Newton añade f′(x).
     path("metodos-numericos/metodos-abiertos/newton-raphson/", resolver_newton_raphson, name="newton-raphson"),
@@ -25,6 +30,7 @@ urlpatterns = [
     # Compatibilidad: Newton-Raphson era una herramienta aparte (GET 301 con la consulta, POST 308).
     path("metodos-numericos/newton-raphson/", newton_raphson_ruta_antigua, name="newton-raphson-antigua"),
     path("metodos-numericos/newton-raphson/grafica/", newton_raphson_ruta_antigua, {"grafica": True}),
+    path("analisis-vectorial/", include(rutas_analisis_vectorial)),
     path("conjuntos/relaciones/", relaciones_conjuntos, name="relaciones-conjuntos"),
     path("conjuntos/cardinalidad/", cardinalidades_conjuntos, name="cardinalidades-conjuntos"),
     # Métodos cerrados: Bisección y Regla falsa en una herramienta, un método por ruta.

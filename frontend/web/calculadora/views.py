@@ -48,7 +48,16 @@ from .transferencia_matriz import recibir_matriz
 def inicio(request):
     consulta = request.GET.get("q", "").strip()
     resultados = catalogo.buscar_herramientas(consulta) if consulta else None
+    contexto_areas = {}
+    if resultados is None:
+        arbol = dict(catalogo.arbol())
+        contexto_areas = {
+            "modulos_principales": tuple((area, arbol[area]) for area in catalogo.AREAS_PRINCIPALES),
+            "otros_modulos": tuple((area, temas) for area, temas in arbol.items()
+                                   if area not in catalogo.AREAS_PRINCIPALES),
+        }
     return render(request, "calculadora/pages/inicio.html", {
+        **contexto_areas,
         "consulta": consulta,
         "resultados_busqueda": resultados,
         "universo_busqueda": (*resultados, *(h for h in catalogo.HERRAMIENTAS if h not in resultados)) if resultados is not None else (),

@@ -80,6 +80,8 @@
                 return;
             }
 
+            if (selector?.open) selector.close();
+
             if (!filtrando) {
                 // La memoria se captura al empezar, después de navigation.js.
                 abiertos = new Map(grupos.map((g) => [g, g.open]));
@@ -96,7 +98,7 @@
                 coincidencias.forEach((h) => resultados.append(porId.get(h.id)));
                 grupos.forEach((g) => { g.hidden = true; });
                 resultados.hidden = false;
-                servidor.hidden = true;
+                if (servidor) servidor.hidden = true;
             } else {
                 // El Menú conserva el árbol; abre solo los grupos con coincidencias.
                 grupos.slice().reverse().forEach((grupo) => {
@@ -110,6 +112,16 @@
                 : cantidad === 0 ? `Sin coincidencias para «${consulta}».`
                 : `${cantidad} herramienta${cantidad === 1 ? " coincide" : "s coinciden"} con «${consulta}».`;
             sugerencias.hidden = !consulta || cantidad !== 0;
+        }
+
+        const selector = principal && lista.querySelector("#selector-modulos");
+        if (selector) {
+            // Abrir desde la cabecera recupera el catálogo si está mostrando coincidencias.
+            selector.addEventListener("beforetoggle", (event) => {
+                if (event.newState !== "open" || !filtrando) return;
+                form.reset();
+                filtrar();
+            });
         }
 
         input.addEventListener("input", filtrar);

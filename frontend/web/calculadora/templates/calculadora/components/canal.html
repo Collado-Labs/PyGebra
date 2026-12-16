@@ -1,0 +1,12 @@
+<li class="canal{% if not area.disponible %} es-pronto{% endif %}" id="{{ area.id }}" data-diorama="{{ area.id }}">
+    <span class="canal-escena">{% include "calculadora/components/diorama.html" with area_id=area.id chip=area.chip %}</span>
+    <span class="canal-chip" aria-hidden="true">{{ area.chip }}</span>
+    <h3 class="canal-nombre">
+        {% if area.disponible %}<a class="canal-enlace" href="{{ area.ruta }}">{{ area.nombre }}</a>{% else %}{{ area.nombre }}{% endif %}
+    </h3>
+    <p class="canal-descripcion">{% if not area.disponible %}<span class="badge">Próximamente</span> {% endif %}{{ area.descripcion }}</p>
+    {% if area.disponible %}
+        <p class="canal-temas">{% for categoria, herramientas in categorias %}{% if categoria.disponible %}<span>{{ categoria.nombre }}</span>{% endif %}{% endfor %}</p>
+    {% endif %}
+    {% include "calculadora/components/busqueda_por_area.html" %}
+</li>

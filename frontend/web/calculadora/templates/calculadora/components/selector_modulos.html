@@ -1,0 +1,12 @@
+<dialog id="selector-modulos" class="selector-modulos" aria-labelledby="selector-modulos-title" closedby="any">
+    <header class="selector-modulos-cabecera">
+        <h2 id="selector-modulos-title">Otros módulos</h2>
+        <button type="button" class="btn btn-secondary selector-modulos-cerrar" commandfor="selector-modulos"
+                command="close" autofocus>Cerrar <span aria-hidden="true">×</span></button>
+    </header>
+    <ul class="modulos-lista">
+        {% for area, categorias in otros_modulos %}
+            {% include "calculadora/components/modulo_fila.html" with entrada=forloop.counter0 %}
+        {% endfor %}
+    </ul>
+</dialog>

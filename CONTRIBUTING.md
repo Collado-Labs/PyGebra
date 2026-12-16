@@ -13,7 +13,8 @@ feature/*
 - `main` recibe únicamente versiones presentables. No se trabaja directamente sobre
   ella.
 - `develop` es la rama de integración y el punto de partida de todo el desarrollo.
-- Cada cambio relevante se hace en una rama `feature/*` creada desde `develop`.
+- Cada cambio relevante se hace en una rama creada desde `develop`, con el prefijo
+  de su tipo: `feature/*`, `fix/*`, `docs/*` o `test/*`.
 
 Crear una rama de trabajo:
 
@@ -25,7 +26,7 @@ git checkout -b feature/nombre-descriptivo
 
 ## Pull requests
 
-- Las ramas `feature/*` se integran a `develop` mediante pull request.
+- Las ramas de trabajo se integran a `develop` mediante pull request.
 - No es obligatorio esperar la aprobación de otro colaborador.
 - Si el PR está limpio, sin conflictos y las verificaciones pasan, el propio
   colaborador puede hacer merge.
@@ -57,7 +58,9 @@ cuando tengan propósitos distintos.
 ## Entorno de trabajo
 
 El [índice de documentación](docs/README.md) reúne las guías de uso, aprendizaje,
-mantenimiento e historial. Para contribuir, empieza en [Desarrollo](docs/desarrollo.md)
+mantenimiento e historial. Si retomas el proyecto tras una pausa, empieza por
+[Mantenimiento](docs/mantenimiento.md#recorrido-de-incorporación). Para contribuir,
+empieza en [Desarrollo](docs/desarrollo.md)
 con `uv sync --locked`. La [guía de ejecución](docs/ejecucion.md) detalla los
 puntos de entrada para consola, Django y escritorio.
 
@@ -106,7 +109,7 @@ crea automáticamente el tag y la release. Consulta [Releases](docs/releases.md)
 para la política de versiones y reintentos.
 
 **Un PR no se fusiona si el CI está en rojo.** Si un check falla, corrígelo en la
-misma rama `feature/*` y espera una ejecución verde. No desactives un check para
+misma rama de trabajo y espera una ejecución verde. No desactives un check para
 poder mergear.
 
 ## Cálculo e interfaz
@@ -121,6 +124,10 @@ y los [componentes de interfaz](docs/interfaz.md). Reutiliza el catálogo, los
 layouts, el teclado, los editores, el menú de edición y el formato numérico que
 corresponda. Conserva el formulario y la lectura básica del resultado sin
 JavaScript y aplica el presupuesto del proyecto a las operaciones costosas.
+
+Para decisiones visuales (Estudio, los estilos homenaje, el movimiento, el sonido o
+las gráficas didácticas), lee la skill [pygebra-design](.agents/skills/pygebra-design/SKILL.md).
+Explica la identidad de PyGebra y cómo verificar una interfaz en la aplicación real.
 
 ## Bibliotecas matemáticas y algoritmos educativos
 

@@ -339,7 +339,7 @@ v0.19.0.
 
 Incremento **MINOR** desde v0.19.0.
 [PR de promoción #140](https://github.com/Collado-Labs/Algebra-Lineal/pull/140) ·
-[Consultar la última versión publicada](https://github.com/Collado-Labs/Algebra-Lineal/releases/latest).
+[Consultar la última versión publicada](https://github.com/Collado-Labs/PyGebra/releases/latest).
 
 - **Consola interactiva** ([#131](https://github.com/Collado-Labs/Algebra-Lineal/pull/131)).
   El menú `/` recorre las cuatro áreas matemáticas. La consola guía los ejercicios,
@@ -487,7 +487,7 @@ Cambios internos: los resultados y las pantallas son los mismos.
   [#161](https://github.com/Collado-Labs/Algebra-Lineal/pull/161)
 
 Las comprobaciones con lector de pantalla, pantalla táctil y portapapeles nativo
-siguen siendo [manuales](pruebas.md#pendiente-de-validación-manual).
+siguen siendo [manuales](registro-pruebas.md#pendiente-de-validación-manual).
 
 ## Preparación de v0.21.0
 
@@ -609,7 +609,55 @@ leyendo con su significado original.
   aclara. Las abscisas exactas aparecen en el planteamiento.
 
 Las comprobaciones con lector de pantalla, pantalla táctil y portapapeles nativo
-siguen siendo [manuales](pruebas.md#pendiente-de-validación-manual).
+siguen siendo [manuales](registro-pruebas.md#pendiente-de-validación-manual).
+
+## Preparación de v0.22.0
+
+Incremento **MINOR** desde [v0.21.0](https://github.com/Collado-Labs/PyGebra/releases/tag/v0.21.0),
+la versión pública al preparar estas notas. El PR de preparación actualiza la
+versión, el lockfile y la documentación. La publicación requiere la promoción
+posterior a `main` y las verificaciones del flujo de entrega.
+
+### Novedades del candidato
+
+El escritorio y la web local reúnen **25 herramientas en siete áreas**. Desde
+Inicio se puede entrar en **Otros** y explorar tres áreas nuevas junto a Sistemas
+numéricos y Conjuntos. Álgebra lineal y Métodos numéricos siguen disponibles.
+La consola conserva sus 15 comandos de resolución en las cuatro áreas originales.
+
+- **[Cálculo](calculo.md)** incorpora cuatro herramientas para límites, derivadas,
+  primitivas e integrales definidas. Distingue el área geométrica de la integral
+  con signo y admite constantes independientes en intervalos separados del dominio.
+  Las integrales impropias quedan fuera del alcance.
+- **[Ecuaciones diferenciales](ecuaciones-diferenciales.md)** permite clasificar
+  ecuaciones ordinarias, comprobar candidatas polinómicas y resolver familias
+  de primer y segundo orden. Algunas soluciones conservan una integral exacta.
+- **[Análisis vectorial](analisis-vectorial.md)** incorpora siete herramientas
+  para productos y proyecciones, curvas, gradientes, integrales múltiples, campos,
+  integrales de línea y teoremas vectoriales. Los campos admitidos son polinómicos.
+
+### Lectura, cuaderno y PDF
+
+Mejoran la navegación en pantallas estrechas, la identificación de entradas
+inválidas, el redondeo de racionales y la notación de los procedimientos.
+Los métodos indican cuándo la entrada excede sus límites. Las interrupciones
+temporales de Cálculo permiten reintentar sin guardar una ficha de error.
+
+El [cuaderno](resoluciones.md) conserva las resoluciones de v0.21.0 y sus
+referencias en proyectos. Reabrir muestra el cálculo archivado sin recalcular.
+En los métodos de raíces, **Ver** recupera también los valores escritos en el
+formulario. El historial de sesión es independiente del cuaderno persistente.
+El [PDF](exportacion.md) incluye las nuevas áreas, distribuye fórmulas largas
+en varias líneas y conserva signos, límites de integración y avisos sobre
+la interpretación o precisión de registros antiguos.
+
+### Actualización en Windows
+
+Una vez publicada, se podrá instalar sobre v0.21.0 o buscarla desde
+**Actualizaciones** en el escritorio. Conviene respaldar el cuaderno antes de
+actualizar. El candidato consulta `Collado-Labs/PyGebra`. Los clientes anteriores
+dependen de la [redirección del repositorio](instalacion-windows.md#nombre-del-repositorio-y-generaciones-del-actualizador).
+El instalador carece de firma digital. [Comprueba su SHA-256](#verificar-una-descarga).
 
 ## Flujo de integración y entrega
 

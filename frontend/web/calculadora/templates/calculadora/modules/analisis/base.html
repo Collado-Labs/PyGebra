@@ -1,0 +1,98 @@
+{% extends "calculadora/layouts/herramienta.html" %}
+{% load static componentes %}
+
+{% block tool_input %}
+<section class="panel workspace" aria-labelledby="entrada-analisis">
+    <form data-entrada-calculo method="post" action="{{ herramienta_actual.ruta }}#resultado" autocomplete="off" novalidate{% if form.errors %} data-respuesta-errores{% endif %}>
+        {% csrf_token %}
+        <div class="workspace-section">
+            <h2 id="entrada-analisis" class="section-title">{{ titulo_entrada }}</h2>
+            <nav class="plantillas plantillas-nombres" aria-label="Ejemplos">
+                <span class="plantillas-titulo">Ejemplos</span>
+                {% for clave, rotulo in ejemplos %}<a class="plantilla" href="?ejemplo={{ clave }}">{{ rotulo }}</a>{% endfor %}
+            </nav>
+            {% include "calculadora/components/errores_generales.html" %}
+            <div class="analisis-campos">
+            {% for campo in form %}
+            <div class="field"{% if campo.name != 'metodo' %} data-perfil="{% if campo.field.cantidad or campo.name == 'inicial' %}numerico{% else %}{{ perfil_entrada }}{% endif %}"{% endif %}>
+                {{ campo.label_tag }}
+                {{ campo }}
+                {% if campo.help_text %}<p class="field-help" id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</p>{% endif %}
+                {{ campo.errors }}
+            </div>
+            {% endfor %}
+            </div>
+        </div>
+        {% include "calculadora/components/math_keyboard.html" %}
+        <div class="workspace-actions">
+            <button class="btn btn-primary" type="submit" data-calculo>{{ accion }}</button>
+        </div>
+    </form>
+</section>
+{% endblock %}
+
+{% block tool_result %}
+{% if resultado %}
+<section id="resultado" data-resultado="vigente" class="results" aria-labelledby="titulo-resultado" tabindex="-1">
+    <section class="panel panel-final">
+        {% if lectura_edo_anterior %}
+            <p class="field-help">Resolución histórica sin recalcular. Esta revisión podía interpretar evaluaciones de y o sus derivadas como productos. Revisa la ecuación antes de usar el resultado.</p>
+        {% endif %}
+        {% if muestreo_anterior %}<p class="field-help">{{ muestreo_anterior }}</p>{% endif %}
+        <header class="results-heading">
+            <h2 id="titulo-resultado" class="section-title">{{ resultado.titulo }}</h2>
+        </header>
+        {% if resultado.respuestas %}
+            <dl class="independencia-medidas analisis-medidas">
+                {% for fila in resultado.respuestas %}<div><dt>{{ fila.rotulo }}</dt><dd>{{ fila.valor|notacion }}</dd></div>{% endfor %}
+            </dl>
+        {% elif resultado.formula_resultado %}
+            <p class="combination-equality"><code>{{ resultado.respuesta|notacion }}</code></p>
+        {% else %}
+            <p>{{ resultado.respuesta|notacion }}</p>
+        {% endif %}
+        {% for aviso in resultado.restricciones %}<p class="field-help">{{ aviso }}</p>{% endfor %}
+    </section>
+    {% if resultado.grafica %}
+    <section class="panel workspace" aria-labelledby="titulo-plano-analisis">
+        <h3 id="titulo-plano-analisis" class="section-title">{{ resultado.grafica.titulo }}</h3>
+        <p class="field-help" id="ayuda-plano-analisis">{{ resultado.grafica.descripcion }}</p>
+        <div id="plano-analisis" role="img" aria-labelledby="titulo-plano-analisis" aria-describedby="ayuda-plano-analisis" hidden></div>
+        {{ resultado.grafica|json_script:"datos-plano-analisis" }}
+        {% if resultado.tabla %}
+        {% disclosure titulo="Ver datos del plano" id="datos-plano" clase="disclosure-procedure" nivel=4 %}
+            <div class="table-wrap">
+                <table>
+                    <thead><tr>{% for campo in resultado.tabla.encabezado %}<th scope="col">{{ campo }}</th>{% endfor %}</tr></thead>
+                    <tbody>{% for fila in resultado.tabla.filas %}<tr>{% for item in fila %}<td>{{ item|notacion }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+                </table>
+            </div>
+        {% enddisclosure %}
+        {% endif %}
+    </section>
+    {% endif %}
+    {% if resultado.pasos %}
+    {% disclosure titulo="Ver procedimiento" id="procedimiento" clase="disclosure-procedure" nivel=3 %}
+        {% if procedimiento_anterior %}<p class="field-help">{{ procedimiento_anterior }}</p>{% endif %}
+        {% for paso in resultado.pasos %}
+        <div class="procedure-stage">
+            <h4 class="stage-title">{{ paso.titulo }}</h4>
+            {% if paso.detalle %}<p class="procedure-lead">{{ paso.detalle }}</p>{% endif %}
+            {% if paso.formula %}<p class="combination-equality"><code>{{ paso.formula|notacion }}</code></p>{% endif %}
+        </div>
+        {% endfor %}
+    {% enddisclosure %}
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% include "calculadora/components/menu_edicion.html" %}
+<script src="{% static 'calculadora/teclado.js' %}" defer></script>
+{% if resultado.grafica %}
+<script src="{% static 'calculadora/vendor/plotly-basic-4.1.2.min.js' %}" defer></script>
+<script src="{% static 'calculadora/vendor/plotly-locale-es-4.1.2.js' %}" defer></script>
+<script src="{% static 'calculadora/plano-analisis.js' %}" defer></script>
+{% endif %}
+{% endblock %}

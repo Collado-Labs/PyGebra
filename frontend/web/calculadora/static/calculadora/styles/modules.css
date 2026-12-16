@@ -1351,6 +1351,9 @@ textarea:focus {
     margin: 0.35rem 0;
 }
 
+/* Cuando la tabla no cabe, Chromium hace del marco una parada de Tab: lleva el foco del proyecto. */
+.table-wrap:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
 .procedure-table {
     width: 100%;
     border-collapse: collapse;
@@ -1928,6 +1931,83 @@ textarea:focus {
     border-color: var(--color-brand);
     color: var(--color-brand-strong);
 }
+
+/* Ejemplos con nombre («Parábola», «Péndulo»): texto, no notación. */
+.plantillas-nombres .plantilla { font-family: inherit; }
+
+/* Hoja de Ecuaciones diferenciales y Análisis vectorial: los campos cortos se reparten en columnas. */
+.analisis-campos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: var(--space-3) var(--space-4);
+    margin-top: var(--space-3);
+}
+
+.analisis-campos > .field:has(textarea, [type="radio"]) { grid-column: 1 / -1; }
+/* El método se elige antes de escribir y su opción más larga no cabe en una columna. */
+.analisis-campos > .field:has(select) { grid-column: 1 / -1; }
+.analisis-campos > .field select { max-inline-size: 26rem; }
+
+/* ∫ con el límite superior arriba y el inferior abajo; en el DOM van en orden de lectura. */
+.limites {
+    display: inline-flex;
+    flex-direction: column-reverse;
+    vertical-align: middle;
+    margin-inline: 0.05em 0.2em;
+    font-size: 0.68em;
+    line-height: 1.05;
+}
+
+.limites :is(sub, sup) { font-size: inherit; line-height: inherit; vertical-align: baseline; }
+/* ∫ no se separa de sus límites: forman una sola pieza del renglón. */
+.integral { white-space: nowrap; }
+
+/* √5 con su vínculo: la barra cubre el radicando, como en el cuaderno. En línea y no como
+   caja: así √ nunca queda solo al final de un renglón. Si el radicando no cabe, se parte donde
+   se partiría el texto que lo rodea y cada renglón conserva su barra. text-box ciñe la caja a
+   las mayúsculas: la barra queda sobre las cifras y no en lo alto de la fuente. */
+.radicando {
+    border-top: 0.07em solid currentColor;
+    padding: 0.06em 0.05em 0;
+    text-box: trim-both cap alphabetic;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+/* Sin text-box (Chromium anterior a 133, por ejemplo) la barra queda en lo alto de la fuente, lejos
+   de las cifras, y un valor desplazable la recorta: √1/2 se leería (√1)/2. Ahí el radicando
+   lleva paréntesis, como en el texto del motor. */
+@supports not (text-box: trim-both cap alphabetic) {
+    .radicando { border-top: 0; padding: 0; }
+    .radicando::before { content: "("; }
+    .radicando::after { content: ")"; }
+}
+
+/* Medidas de Análisis vectorial: columnas que crecen con el valor, sin partir una integral en
+   tres líneas ni un número entre dos renglones. Ninguna columna pasa del ancho de la tarjeta. */
+.analisis-medidas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-5);
+    max-inline-size: none;
+}
+
+.analisis-medidas > div { min-inline-size: 8rem; max-inline-size: 100%; }
+/* Un valor que ni partido en sus espacios cabe (una fracción de cuarenta cifras) se desplaza en
+   su sitio, entero; presentacion.js le da foco de teclado mientras desborda. El margen interior
+   inferior (compensado, el espaciado no cambia) deja sitio a la tinta de ∫: nunca se desplaza en
+   vertical. El contorno de foco va pegado a la caja para no tapar el nombre de la medida. */
+.analisis-medidas dd {
+    overflow-wrap: normal;
+    overflow: auto hidden;
+    padding-block-end: 0.15em;
+    margin-block-end: -0.15em;
+}
+
+.analisis-medidas dd:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 0; }
+
+/* La misma señal que una matriz que no cabe: el valor sigue más allá del borde. */
+.analisis-medidas dd[data-overflow] { border-bottom: 2px solid var(--color-border-strong); }
 
 /* Comprobación de la inversa: veredicto con texto, A y A⁻¹ juntas y cada producto con sus entradas. */
 .inverse-check {

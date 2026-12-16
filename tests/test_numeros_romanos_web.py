@@ -70,10 +70,10 @@ class PruebasRegistro(SimpleTestCase):
         self.assertEqual(catalogo.CONVERSION_BASES.relacionadas, ("conversion-romanos",))
         self.assertEqual(catalogo.relacionadas_disponibles(self.herramienta), (catalogo.CONVERSION_BASES,))
 
-    def test_inicio_presenta_el_tema_con_su_herramienta(self):
+    def test_desde_otros_se_llega_al_tema_con_su_herramienta(self):
         inicio = self.client.get("/")
         self.assertContains(inicio, "Representación de números en distintas bases y en numeración romana.")
-        self.assertContains(inicio, "<span>Numeración romana</span>", html=True)
+        self.assertContains(inicio, '<a class="modulo-enlace" href="/areas/sistemas-numericos/">Sistemas numéricos</a>', html=True)
         respuesta = self.client.get("/areas/sistemas-numericos/")
         html = respuesta.content.decode("utf-8")
         self.assertIn("numeracion-romana", Documento(respuesta).ids)
@@ -99,7 +99,7 @@ class PruebasRegistro(SimpleTestCase):
         # Conversión de bases sigue primero al buscar «conversión».
         self.assertEqual(catalogo.buscar_herramientas("conversion")[:2], (catalogo.CONVERSION_BASES, self.herramienta))
 
-    def test_breadcrumbs_y_cajon(self):
+    def test_breadcrumbs_y_otros_activo(self):
         respuesta = self.client.get(RUTA)
         documento = Documento(respuesta)
         self.assertEqual(
@@ -109,7 +109,7 @@ class PruebasRegistro(SimpleTestCase):
         self.assertContains(respuesta, '<span aria-current="page">Conversión de números romanos</span>', html=True)
         activos = [a["href"] for a in documento.enlaces_en("Herramientas de Sistemas numéricos") if a.get("aria-current") == "page"]
         self.assertEqual(activos, [RUTA])
-        self.assertEqual([a["href"] for a in documento.enlaces_en("Áreas") if a.get("aria-current")], ["/areas/sistemas-numericos/"])
+        self.assertEqual([a["href"] for a in documento.enlaces_en("Áreas") if a.get("aria-current")], ["/#otros"])
         self.assertContains(respuesta, "Conversión de números romanos · PyGebra")
 
 

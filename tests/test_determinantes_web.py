@@ -65,7 +65,7 @@ class PruebasCatalogo(SimpleTestCase):
         self.assertTrue(herramienta.disponible)
         self.assertEqual(reverse("calculadora:determinantes"), RUTA)
         self.assertEqual(catalogo.herramienta_por_ruta(resolve(RUTA)), herramienta)
-        self.assertFalse(catalogo.HERRAMIENTAS[-1].disponible)
+        self.assertFalse(catalogo.ESTADISTICA.disponible)
 
     def test_relacion_en_los_dos_sentidos_con_matriz_inversa(self):
         self.assertIn("matriz-inversa", catalogo.DETERMINANTES.relacionadas)

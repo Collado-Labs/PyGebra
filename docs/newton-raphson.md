@@ -41,7 +41,9 @@ derivada requieren una simplificación adicional.
    excluyan los ceros de f y que se pueda certificar la continuidad en el
    último paso. Reevaluar f en la aproximación final válida.
 
-La tolerancia predeterminada y máxima es 0.0001 y se puede reducir. El límite
+Con el criterio absoluto, la tolerancia predeterminada y máxima es 0.0001 y se
+puede reducir; los modos relativo y porcentual admiten otras proporciones y un residuo
+máximo de 0.0001 ([umbrales de parada](fiabilidad-raices.md#umbrales-de-parada)). El límite
 predeterminado es 200 iteraciones, configurable entre 1 y 1000. La actualización
 opera con racionales sobre los valores de máquina y se convierte a float al
 final. El redondeo de lectura se aplica después del cálculo.

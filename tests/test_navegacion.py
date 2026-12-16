@@ -100,12 +100,19 @@ class PruebasCatalogo(SimpleTestCase):
                 self.assertIn(herramienta.estado, ("disponible", "proximamente"))
                 self.assertTrue(herramienta.descripcion)
 
-    def test_disponibles_tienen_ruta_resoluble_y_proximas_no(self):
+    def test_disponibles_resuelven_rutas_unicas_en_calculadora_y_proximas_no(self):
+        nombres = set()
         for herramienta in catalogo.HERRAMIENTAS:
             with self.subTest(herramienta=herramienta.id):
                 if herramienta.disponible:
+                    self.assertTrue(herramienta.route_name, "Una herramienta disponible necesita route_name.")
+                    self.assertNotIn(herramienta.route_name, nombres)
+                    nombres.add(herramienta.route_name)
                     ruta = herramienta.ruta
-                    self.assertEqual(resolve(ruta).view_name, herramienta.route_name)
+                    destino = resolve(ruta)
+                    self.assertEqual(destino.namespace, "calculadora")
+                    self.assertEqual(destino.view_name, herramienta.route_name)
+                    self.assertEqual(catalogo.herramienta_por_ruta(destino), herramienta)
                     self.assertEqual(self.client.get(ruta).status_code, 200)
                     self.assertTrue(herramienta.palabras_clave)
                     self.assertTrue(herramienta.invitacion)
@@ -121,7 +128,9 @@ class PruebasCatalogo(SimpleTestCase):
 
     def test_relaciones_filtran_herramientas_no_disponibles(self):
         herramienta = replace(catalogo.REDUCCION_FILAS, relacionadas=("conversion-bases", "limites-funciones"))
-        self.assertEqual(catalogo.relacionadas_disponibles(herramienta), (catalogo.CONVERSION_BASES,))
+        proxima = replace(catalogo.herramienta_por_id("limites-funciones"), estado="proximamente", route_name=None)
+        with patch.dict(catalogo._POR_ID, {proxima.id: proxima}):
+            self.assertEqual(catalogo.relacionadas_disponibles(herramienta), (catalogo.CONVERSION_BASES,))
 
     def test_reduccion_por_filas_es_una_herramienta_de_matrices(self):
         """Gauss, Gauss-Jordan, clasificación y pivotes son opciones de Reducción por filas, no herramientas."""
@@ -149,7 +158,8 @@ class PruebasCatalogo(SimpleTestCase):
         herramientas = tuple(h for _, grupos in arbol for _, hs in grupos for h in hs)
         self.assertEqual(herramientas, catalogo.HERRAMIENTAS)
         self.assertTrue(catalogo.MATRICES.disponible)
-        self.assertFalse(catalogo.CALCULO.disponible)
+        self.assertTrue(catalogo.CALCULO.disponible)
+        self.assertFalse(catalogo.ESTADISTICA.disponible)
 
     def test_herramienta_por_ruta(self):
         self.assertEqual(catalogo.herramienta_por_ruta(resolve("/matrices/reduccion/")), catalogo.REDUCCION_FILAS)
@@ -187,7 +197,8 @@ class PruebasBuscador(SimpleTestCase):
                          (catalogo.REDUCCION_FILAS, catalogo.INDEPENDENCIA_LINEAL))
         self.assertEqual(catalogo.buscar_herramientas("independencia lineal"), (catalogo.INDEPENDENCIA_LINEAL,))
         self.assertEqual(catalogo.buscar_herramientas("Gauss"),
-                         (catalogo.REDUCCION_FILAS, catalogo.METODOS_ITERATIVOS))
+                         (catalogo.REDUCCION_FILAS, catalogo.METODOS_ITERATIVOS,
+                          catalogo.herramienta_por_id("teoremas-vectoriales")))
         # «inconsistente» también describe Ax = b (P14); Reducción por filas conserva el primer lugar.
         self.assertEqual(
             catalogo.buscar_herramientas("inconsistente"), (catalogo.ECUACIONES_MATRICIALES, catalogo.REDUCCION_FILAS),
@@ -267,7 +278,8 @@ class PruebasBuscador(SimpleTestCase):
         self.assertEqual(catalogo.buscar_herramientas("sistema homogéneo"), (catalogo.INDEPENDENCIA_LINEAL,))
         limites, = catalogo.buscar_herramientas("LÍMITES")
         self.assertEqual(limites.id, "limites-funciones")
-        self.assertEqual(limites.estado, "proximamente")
+        self.assertEqual(limites.estado, "disponible")
+        self.assertEqual(limites.ruta, "/calculo/limites/")
 
     def test_get_conserva_universo_completo_y_oculta_no_coincidentes(self):
         for consulta in ("gauss", "inversa", "límites", "zzz", "calcular la"):
@@ -356,7 +368,7 @@ class PruebasBuscador(SimpleTestCase):
                 self.assertContains(respuesta, herramienta.descripcion)
                 if herramienta.disponible:
                     self.assertContains(respuesta, f'href="{herramienta.ruta}"')
-        # Cada área es un canal; las próximas (hoy, Cálculo) se anuncian sin enlace.
+        # Cada área tiene una entrada en Inicio y las próximas carecen de enlace.
         for area in catalogo.AREAS:
             self.assertIn(area.id, documento.ids)
             self.assertEqual(f'href="{area.ruta}"' in respuesta.content.decode("utf-8"), area.disponible)
@@ -372,7 +384,7 @@ class PruebasBuscador(SimpleTestCase):
         respuesta = self.client.get("/")
         self.assertContains(respuesta, "Próximamente")
         destinos = {attrs["href"] for _, attrs in Documento(respuesta).enlaces}
-        self.assertEqual(destinos, {"/", "#contenido", *(h.ruta for h in disponibles()),
+        self.assertEqual(destinos, {"/", "/#otros", "#contenido", *(h.ruta for h in disponibles()),
                                     *(a.ruta for a in catalogo.AREAS if a.disponible),
                                     # El cuaderno de resoluciones, en la cabecera.
                                     "/resoluciones/",
@@ -391,16 +403,18 @@ class PruebasBuscador(SimpleTestCase):
                 self.assertEqual(self.client.get(ruta).status_code, 404)
 
     def test_navegacion_por_areas_marca_area_y_herramienta_activas(self):
-        areas = {"/", *(a.ruta for a in catalogo.AREAS if a.disponible)}
+        principales = [a.ruta for a in catalogo.AREAS_PRINCIPALES if a.disponible]
+        areas = ["/", *principales, "/#otros"]
         for herramienta in disponibles():
             with self.subTest(herramienta=herramienta.id):
                 respuesta = self.client.get(herramienta.ruta)
                 documento = Documento(respuesta)
                 enlaces = documento.enlaces_en("Áreas")
-                self.assertEqual({a["href"] for a in enlaces}, areas)
-                # En una herramienta su área es la sección actual (aria-current="true").
+                self.assertEqual([a["href"] for a in enlaces], areas)
+                ruta = herramienta.area.ruta
+                destino = ruta if ruta in principales else "/#otros"
                 self.assertEqual([(a["href"], a["aria-current"]) for a in enlaces if a.get("aria-current")],
-                                 [(herramienta.area.ruta, "true")])
+                                 [(destino, "true")])
                 migas = [a["href"] for a in documento.enlaces_en("Ruta de navegación")]
                 self.assertIn(herramienta.area.ruta, migas)
                 # Las hermanas permiten cambiar de herramienta sin volver a Inicio.
@@ -414,6 +428,36 @@ class PruebasBuscador(SimpleTestCase):
         area = Documento(self.client.get("/areas/metodos-numericos/"))
         self.assertEqual([(a["href"], a["aria-current"]) for a in area.enlaces_en("Áreas") if a.get("aria-current")],
                          [("/areas/metodos-numericos/", "page")])
+        otros = Documento(self.client.get("/areas/sistemas-numericos/"))
+        self.assertEqual([(a["href"], a["aria-current"]) for a in otros.enlaces_en("Áreas") if a.get("aria-current")],
+                         [("/#otros", "true")])
+
+    def test_area_proxima_se_activa_al_registrar_la_primera_herramienta_con_ruta(self):
+        area = catalogo.Area("modulo-pruebas", "Módulo de pruebas", "Un área nueva.", "∑")
+        tema = catalogo.Categoria("tema-pruebas", "Tema de pruebas", area)
+        original = catalogo.CONVERSION_BASES
+        disponible = replace(original, id="herramienta-pruebas", categoria=tema, relacionadas=())
+        herramientas = tuple(disponible if h == original else h for h in catalogo.HERRAMIENTAS)
+        with patch.multiple(catalogo, AREAS=(*catalogo.AREAS, area),
+                            CATEGORIAS=(*catalogo.CATEGORIAS, tema)):
+            self.assertEqual(self.client.get(area.ruta).status_code, 404)
+            self.assertNotContains(self.client.get("/"), f'href="{area.ruta}"')
+            with patch.object(catalogo, "HERRAMIENTAS", herramientas):
+                inicio = self.client.get("/")
+                self.assertContains(inicio, f'<a class="modulo-enlace" href="{area.ruta}">{area.nombre}</a>', html=True)
+                explorador = self.client.get(area.ruta)
+                self.assertContains(explorador, f'href="{disponible.ruta}"')
+                self.assertContains(explorador, f'id="{tema.id}"')
+                activo = catalogo.herramienta_por_ruta(resolve(disponible.ruta))
+                self.assertEqual(catalogo.migas(activo)[1].url, area.ruta)
+
+    def test_areas_pendientes_no_abren_una_pagina_vacia(self):
+        inicio = self.client.get("/")
+        for area in catalogo.AREAS:
+            if not area.disponible:
+                with self.subTest(area=area.id):
+                    self.assertEqual(self.client.get(area.ruta).status_code, 404)
+                    self.assertNotContains(inicio, f'href="{area.ruta}"')
 
     def test_breadcrumbs_navegables_hasta_la_herramienta(self):
         respuesta = self.client.get("/matrices/reduccion/")

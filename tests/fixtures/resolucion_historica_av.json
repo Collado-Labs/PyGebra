@@ -1,0 +1,217 @@
+{
+  "contrato": "pygebra.resolucion",
+  "version": 1,
+  "app": "0.21.0",
+  "creado": "2026-12-01T12:00:00-06:00",
+  "herramienta": {
+    "id": "curvas-vectoriales",
+    "nombre": "Curvas paramétricas",
+    "ruta": "curvas-vectoriales",
+    "esquema": 1
+  },
+  "entrada": {
+    "p": [
+      "t-1000"
+    ],
+    "q": [
+      "(t-1000)^8"
+    ],
+    "intervalo": [
+      "998;1002"
+    ],
+    "parametro": [
+      "1001"
+    ]
+  },
+  "resultado": {
+    "resultado": {
+      "titulo": "Trayectoria y movimiento",
+      "respuestas": [
+        {
+          "rotulo": "Posición",
+          "valor": "(1, 1)"
+        },
+        {
+          "rotulo": "Velocidad",
+          "valor": "(1, 8)"
+        },
+        {
+          "rotulo": "Aceleración",
+          "valor": "(0, 56)"
+        },
+        {
+          "rotulo": "Rapidez",
+          "valor": "√(65)"
+        },
+        {
+          "rotulo": "Tangente unitaria",
+          "valor": "(1/√(65), 8/√(65))"
+        },
+        {
+          "rotulo": "Desplazamiento",
+          "valor": "(4, 0)"
+        },
+        {
+          "rotulo": "Integral vectorial",
+          "valor": "(0, 1024/9)"
+        },
+        {
+          "rotulo": "Longitud de arco",
+          "valor": "∫[998, 1002] √(64 t¹⁴ − 896000 t¹³ + 5824000000 t¹² − 23296000000000 t¹¹ + 64064000000000000 t¹⁰ − 128128000000000000000 t⁹ + 192192000000000000000000 t⁸ − 219648000000000000000000000 t⁷ + 192192000000000000000000000000 t⁶ − 128128000000000000000000000000000 t⁵ + 64064000000000000000000000000000000 t⁴ − 23296000000000000000000000000000000000 t³ + 5824000000000000000000000000000000000000 t² − 896000000000000000000000000000000000000000 t + 64000000000000000000000000000000000000000001) dt"
+        }
+      ],
+      "pasos": [
+        {
+          "titulo": "Deriva cada componente",
+          "formula": "R′(t) = (1, 8 t⁷ − 56000 t⁶ + 168000000 t⁵ − 280000000000 t⁴ + 280000000000000 t³ − 168000000000000000 t² + 56000000000000000000 t − 8000000000000000000000)",
+          "detalle": ""
+        },
+        {
+          "titulo": "Deriva de nuevo para hallar la aceleración",
+          "formula": "R″(t) = (0, 56 t⁶ − 336000 t⁵ + 840000000 t⁴ − 1120000000000 t³ + 840000000000000 t² − 336000000000000000 t + 56000000000000000000)",
+          "detalle": ""
+        },
+        {
+          "titulo": "Normaliza la velocidad si su norma es positiva",
+          "formula": "‖R′(1001)‖ = √(65)",
+          "detalle": ""
+        },
+        {
+          "titulo": "Integra cada componente",
+          "formula": "Primitiva = (1/2 t² − 1000 t, 1/9 t⁹ − 1000 t⁸ + 4000000 t⁷ − 28000000000/3 t⁶ + 14000000000000 t⁵ − 14000000000000000 t⁴ + 28000000000000000000/3 t³ − 4000000000000000000000 t² + 1000000000000000000000000 t)",
+          "detalle": ""
+        },
+        {
+          "titulo": "Mide la longitud con la norma de la velocidad",
+          "formula": "L = ∫[998, 1002] √(64 t¹⁴ − 896000 t¹³ + 5824000000 t¹² − 23296000000000 t¹¹ + 64064000000000000 t¹⁰ − 128128000000000000000 t⁹ + 192192000000000000000000 t⁸ − 219648000000000000000000000 t⁷ + 192192000000000000000000000000 t⁶ − 128128000000000000000000000000000 t⁵ + 64064000000000000000000000000000000 t⁴ − 23296000000000000000000000000000000000 t³ + 5824000000000000000000000000000000000000 t² − 896000000000000000000000000000000000000000 t + 64000000000000000000000000000000000000000001) dt",
+          "detalle": "La raíz queda bajo una integral definida cuando la rapidez no es constante."
+        }
+      ],
+      "restricciones": [
+        "Las funciones polinómicas son derivables para todo t real."
+      ],
+      "estado": "exacto",
+      "enunciado": "Componente x(t): t-1000 · Componente y(t): (t-1000)^8 · Tramo de t: 998;1002 · Evalúa en t: 1001",
+      "respuesta": "Posición = (1, 1)",
+      "grafica": {
+        "titulo": "Plano de la trayectoria",
+        "descripcion": "Las filas se leen en el orden de recorrido del parámetro. La flecha, cuando es visible, indica el sentido de la velocidad proyectada.",
+        "x": [
+          -2829309706.24,
+          2829309706.24
+        ],
+        "y": [
+          -11317238824.96,
+          11317238824.96
+        ],
+        "series": [
+          {
+            "tipo": "curva",
+            "nombre": "Trayectoria",
+            "puntos": [
+              [
+                -2.0,
+                -5905580032.0
+              ],
+              null,
+              [
+                0.0,
+                -5905580032.0
+              ],
+              [
+                1.0,
+                -5905580032.0
+              ],
+              [
+                2.0,
+                2684354560.0
+              ]
+            ]
+          },
+          {
+            "tipo": "puntos",
+            "nombre": "Extremos del recorrido",
+            "puntos": [
+              [
+                -2.0,
+                -5905580032.0
+              ],
+              [
+                2.0,
+                2684354560.0
+              ]
+            ]
+          },
+          {
+            "tipo": "puntos",
+            "nombre": "Posición evaluada",
+            "puntos": [
+              [
+                1.0,
+                1.0
+              ]
+            ]
+          },
+          {
+            "tipo": "campo",
+            "nombre": "Sentido de la velocidad",
+            "puntos": [
+              [
+                1.0,
+                1.0
+              ],
+              [
+                364969986.6235157,
+                2919759885.988126
+              ],
+              [
+                -273727488.2176368,
+                2080328919.0540397
+              ],
+              [
+                364969986.6235157,
+                2919759885.988126
+              ],
+              [
+                777386070.3780885,
+                1948939724.229574
+              ],
+              null
+            ]
+          }
+        ]
+      },
+      "tabla": {
+        "encabezado": [
+          "t (≈)",
+          "x (≈)",
+          "y (≈)"
+        ],
+        "filas": [
+          [
+            "998",
+            "-2",
+            "-5.90558e+09"
+          ],
+          [
+            "1000",
+            "0",
+            "-5.90558e+09"
+          ],
+          [
+            "1001",
+            "1",
+            "-5.90558e+09"
+          ],
+          [
+            "1002",
+            "2",
+            "2.68435e+09"
+          ]
+        ]
+      }
+    }
+  },
+  "resumen": "Posición = (1, 1)",
+  "grafica": null
+}

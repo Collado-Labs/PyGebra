@@ -25,8 +25,24 @@ def cadena(texto):
     return '"' + str(texto).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "") + '"'
 
 
+# Una palabra así de larga sin espacios (una expresión escrita sin ellos, como la que se repite en el
+# planteamiento) no tendría dónde partirse y saldría del papel sin que Typst lo señale.
+_PALABRA_LARGA = re.compile(r"\S{40,}")
+_TRAS_OPERADOR = re.compile(r"([+*/^=;,·])(?=\S)")
+_MENOS = re.compile(r"(?<=\S)([-−])(?=\S)")
+
+
+def _partible(palabra):
+    # Se puede partir tras un operador o antes de un signo menos (U+200B, sin ancho), nunca tras el menos (U+2060):
+    # en español Typst repetiría al principio de la línea siguiente el guion en que parte, y «2-» seguido de
+    # «-(x-1)» se leería como dos signos.
+    return _MENOS.sub("\u200b\\1\u2060", _TRAS_OPERADOR.sub("\\1\u200b", palabra.group()))
+
+
 def texto(valor):
-    return f"#{cadena(valor)};"
+    """Un texto como literal; sus palabras muy largas (sin espacios) se parten como una fórmula, en sus
+    operadores, sin cambiar ningún carácter visible."""
+    return f"#{cadena(_PALABRA_LARGA.sub(_partible, str(valor)))};"
 
 
 def mat(nodo):
@@ -49,6 +65,8 @@ def mat(nodo):
     if tipo == "frac":
         return f"frac({mat(nodo[1])}, {mat(nodo[2])})"
     if tipo in ("sup", "sub"):
+        if tipo == "sup" and nodo[2] in (("txt", "′"), ("txt", "″")):
+            return mat(nodo[1]) + ("'" if nodo[2][1] == "′" else "''")
         base, otro = _sin_fila(nodo[1]), mat(nodo[2])
         clave = "t" if tipo == "sup" else "b"
         if tipo == "sup" and base[0] in ("row", "frac", "sup", "sci", "fn"):
@@ -107,6 +125,87 @@ def _partes_de_relacion(nodo):
     return partes
 
 
+_SIGNOS = frozenset({"+", "−"})
+# Un grupo entre delimitadores se abre (se puede partir dentro) si estimado ocupa más que esta fracción del
+# ancho útil: los pequeños, como (t) o [998, 1002], siguen enteros.
+ABRIR = 0.3
+
+
+def _hijos(nodo):
+    nodo = _sin_fila(nodo)
+    return [n for n in nodo[1] if n is not None] if nodo[0] == "row" else [nodo]
+
+
+def _abre(nodo):
+    """Un grupo entre delimitadores ancho y con dónde cortar en su propio nivel: «(t + 1, …)», no «(t)»."""
+    return (nodo[0] == "paren" and cm(nodo) > ABRIR * ANCHO_UTIL
+            and any(n[0] == "op" and n[1] in RELACIONES | _SIGNOS | {","} for n in _hijos(nodo[1])[1:]))
+
+
+def _segmentos(nodo):
+    """Los cortes seguros de una fórmula larga, según su estructura: ``(cabeza, segmentos)`` o None.
+
+    Se corta antes de una relación o de un signo binario (no del signo de un término que abre la fórmula o un
+    grupo) y después de la coma que separa las componentes de un grupo abierto. Fracciones, radicales,
+    potencias, funciones, matrices y grupos pequeños son indivisibles: nunca se corta dentro de ellos. Cada
+    segmento es ``(forzado, clase, elementos)``; un elemento es matemática de Typst o ``("a"|"c", delimitador)``
+    de un grupo abierto. La ``cabeza`` (lo que precede a la primera relación, si es corto) queda alineada a la
+    izquierda de las líneas.
+    """
+    hijos = _hijos(nodo)
+    cabeza = None
+    primera = next((i for i, n in enumerate(hijos) if n[0] == "op" and n[1] in RELACIONES), None)
+    if primera and cm(("row", hijos[:primera])) <= ABRIR * ANCHO_UTIL:
+        cabeza, hijos = mat(("row", hijos[:primera])), hijos[primera:]
+    segmentos = [[False, None, []]]
+    operando = False  # si lo anterior es un operando: entonces un signo es binario y se puede cortar ante él
+
+    def recorrer(lista, abierto):
+        nonlocal operando
+        for hijo in lista:
+            if hijo[0] == "op" and operando and hijo[1] in RELACIONES | _SIGNOS:
+                segmentos.append([False, "relation" if hijo[1] in RELACIONES else "binary", [mat(hijo)]])
+                operando = False
+            elif hijo[0] == "op" and hijo[1] == "," and abierto:
+                segmentos[-1][2].append(mat(hijo))
+                segmentos.append([True, None, []])
+                operando = False
+            elif _abre(hijo):
+                segmentos[-1][2].append(("a", _ESCAPES.get(hijo[2], cadena(hijo[2]))))
+                operando = False
+                recorrer(_hijos(hijo[1]), True)
+                segmentos[-1][2].append(("c", _ESCAPES.get(hijo[3], cadena(hijo[3]))))
+                operando = True
+            else:
+                segmentos[-1][2].append(mat(hijo))
+                operando = hijo[0] != "op"
+
+    recorrer(hijos, False)
+    segmentos = [s for s in segmentos if s[2]]
+    if len(segmentos) < 2:
+        return None
+    return cabeza, segmentos
+
+
+def _elementos(elementos):
+    """Los elementos de un segmento en Typst: la matemática seguida se une; el signo inicial va aparte."""
+    salida, texto_actual = [], []
+    for i, e in enumerate(elementos):
+        if isinstance(e, tuple):
+            if texto_actual:
+                salida.append(f"$ {' '.join(texto_actual)} $")
+                texto_actual = []
+            salida.append(f"({e[0]}: ${e[1]}$)")
+        else:
+            texto_actual.append(e)
+            if i == 0:
+                salida.append(f"$ {e} $")
+                texto_actual = []
+    if texto_actual:
+        salida.append(f"$ {' '.join(texto_actual)} $")
+    return "(" + ", ".join(salida) + ",)"
+
+
 def _tiene_relacion(ecuacion):
     ecuacion = _sin_fila(ecuacion)
     return ecuacion[0] == "row" and any(n is not None and n[0] == "op" and n[1] in RELACIONES for n in ecuacion[1])
@@ -157,7 +256,14 @@ def bloque(b, compacto=False):
         if len(trozos) > 1:
             lineas = [f"{mat(trozos[0])} & {mat(trozos[1])}"] + [f"& {mat(trozo)}" for trozo in trozos[2:]]
             apilada = ", apilada: $ " + " \\\n  ".join(lineas) + " $"
-        return f"#formula($ {mat(b['math'])} $" + apilada + ")"
+        # Solo se usa si ni apilada cabe al mínimo legible: lo que ya cabía no cambia.
+        partida = ""
+        if cortes := _segmentos(b["math"]):
+            cabeza, segmentos = cortes
+            partida = (f", cabeza: {'none' if cabeza is None else f'$ {cabeza} $'}, segmentos: ("
+                       + ", ".join(f"({_logico(forzado)}, {'none' if clase is None else cadena(clase)}, {_elementos(elementos)})"
+                                   for forzado, clase, elementos in segmentos) + ",)")
+        return f"#formula($ {mat(b['math'])} $" + apilada + partida + ")"
     if tipo == "sistema":
         # «x₅ es libre» no tiene relación en la que alinearse: va debajo del sistema, no colgada a su izquierda.
         ecuaciones = [e for e in b["ecuaciones"] if _tiene_relacion(e)]

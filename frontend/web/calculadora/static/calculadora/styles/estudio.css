@@ -67,7 +67,7 @@
     --rebote: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
-/* Solo en Estudio (la invitación de la casa) o solo fuera de él. */
+/* Solo en Estudio (la invitación de la casa). */
 .solo-estudio {
     display: none;
 }
@@ -238,6 +238,7 @@
 .d-mesa { fill: var(--mesa); }
 .d-halo { fill: #ffd58a; opacity: 0.22; filter: blur(8px); }
 
+[data-diorama] { --pared: var(--color-surface-muted); --mesa: var(--color-border-strong); }
 [data-diorama="algebra-lineal"] { --pared: #d5ece7; --mesa: #c78c5e; }
 [data-diorama="sistemas-numericos"] { --pared: #fbe8be; --mesa: #b47a4e; }
 [data-diorama="metodos-numericos"] { --pared: #dbe7f6; --mesa: #a8744b; }
@@ -248,6 +249,14 @@
 [data-theme="dark"] [data-diorama="metodos-numericos"] { --pared: #1f2c4a; --mesa: #4f3526; }
 [data-theme="dark"] [data-diorama="conjuntos"] { --pared: #3e252b; --mesa: #4f3322; }
 [data-theme="dark"] [data-diorama="calculo"] { --pared: #1f2249; --mesa: #3e2a1e; }
+[data-diorama="otros"] { --pared: #f0d8d8; --mesa: #c78c5e; }
+[data-diorama="estadistica"] { --pared: #dfead3; --mesa: #b27c50; }
+[data-diorama="ecuaciones-diferenciales"] { --pared: #f5e2c9; --mesa: #a8744b; }
+[data-diorama="analisis-vectorial"] { --pared: #d8e3ee; --mesa: #9b6a45; }
+[data-theme="dark"] [data-diorama="otros"] { --pared: #462f3b; --mesa: #5b3d31; }
+[data-theme="dark"] [data-diorama="estadistica"] { --pared: #22362b; --mesa: #4f3526; }
+[data-theme="dark"] [data-diorama="ecuaciones-diferenciales"] { --pared: #3a2d22; --mesa: #4f3322; }
+[data-theme="dark"] [data-diorama="analisis-vectorial"] { --pared: #1d2b3d; --mesa: #4a3223; }
 
 /* De noche la lámpara del rincón da una luz cálida desde arriba. */
 .canal-escena::after,
@@ -266,6 +275,10 @@
 [data-theme="dark"] .canal:not(.es-pronto):hover .canal-escena::after { opacity: 1; }
 
 [data-estilo="estudio"] .canal {
+    display: grid;
+    grid-template-columns: min(43%, 18rem) minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+    align-items: start;
     border-radius: 22px;
     box-shadow: 0 1px 0 var(--color-border), 0 16px 30px -22px var(--color-shadow-strong);
 }
@@ -275,12 +288,23 @@
     box-shadow: 0 1px 0 var(--color-border), 0 26px 40px -24px var(--color-shadow-strong);
 }
 
-/* La ficha del área se apoya sobre el borde inferior de su rincón. */
+[data-estilo="estudio"] .canal > :not(.canal-escena) {
+    grid-column: 2;
+}
+
+[data-estilo="estudio"] .canal-escena {
+    grid-row: 1 / -1;
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 10.5rem;
+}
+
 [data-estilo="estudio"] .canal-chip {
-    position: relative;
-    z-index: 1;
-    margin-top: -1.15rem;
-    box-shadow: 0 6px 14px -8px var(--color-shadow-strong);
+    justify-self: start;
+}
+
+[data-estilo="estudio"] .canal-temas {
+    margin-top: 0;
 }
 
 [data-estilo="estudio"] .canal.es-pronto .canal-escena {
@@ -288,8 +312,153 @@
     opacity: 0.75;
 }
 
+@media (min-width: 761px) {
+    [data-estilo="estudio"] .canales {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    /* Como antes: el rincón arriba y la notación apoyada en el borde de la mesa. */
+    [data-estilo="estudio"] .canal {
+        display: flex;
+    }
+
+    [data-estilo="estudio"] .canal-escena {
+        width: 100%;
+        height: auto;
+        min-height: 0;
+        aspect-ratio: 16 / 10;
+    }
+
+    [data-estilo="estudio"] .canal-chip {
+        position: relative;
+        z-index: 1;
+        margin-top: -1.15rem;
+        box-shadow: 0 6px 14px -8px var(--color-shadow-strong);
+    }
+
+    [data-estilo="estudio"] .canal-temas {
+        margin-top: auto;
+    }
+}
+
+/* —— Otros: al cruzar la puerta, la cámara se adentra en la habitación y los demás rincones
+   salen a recibir al visitante desde la tarjeta. —— */
+
+[data-estilo="estudio"] .selector-modulos {
+    --selector-origen: translate(clamp(-16rem, var(--selector-x, 0px), 16rem), clamp(-12rem, var(--selector-y, 1rem), 12rem)) scale(0.6);
+    width: min(calc(100% - 2rem), 60rem);
+    padding: clamp(1rem, 3vw, 1.75rem);
+    border: 0;
+    border-radius: 26px;
+    box-shadow: 0 0 0 1px var(--color-border), 0 44px 80px -36px var(--color-shadow-strong);
+    /* Se cierra más deprisa de lo que se abre. */
+    transition-duration: 0.22s;
+    transition-timing-function: ease-in;
+}
+
+[data-estilo="estudio"] .selector-modulos:modal {
+    transition-duration: 0.3s, 0.46s, 0.46s, 0.46s;
+    transition-timing-function: var(--curva);
+}
+
+/* La luz de la puerta abierta se derrama sobre la habitación, desde la tarjeta de «Otros». */
+[data-estilo="estudio"] .selector-modulos::backdrop {
+    background:
+        radial-gradient(circle at calc(50% + var(--selector-x, 0px)) calc(50% + var(--selector-y, 0px)), rgb(255 213 138 / 0.42), transparent 42%),
+        rgb(var(--color-velo) / 0.5);
+    backdrop-filter: blur(3px);
+}
+
+[data-estilo="estudio"]:has(.selector-modulos:modal) .escena-camara {
+    transform: translate(-79.6%, -58%) scale(2.4);
+    filter: blur(10px) saturate(0.95);
+    transition-duration: 0.7s;
+}
+
+[data-estilo="estudio"] .selector-modulos-cabecera h2 {
+    font-size: clamp(1.35rem, 3.4vw, 1.9rem);
+    letter-spacing: -0.015em;
+}
+
+[data-estilo="estudio"] .modulos-lista {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
+    gap: 1rem;
+}
+
+[data-estilo="estudio"] .modulo-fila,
+[data-estilo="estudio"] .modulo-fila:not(.es-pronto) {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    overflow: hidden;
+    padding: 0 0 0.9rem;
+    border: 0;
+    border-radius: 18px;
+    background: var(--color-surface);
+    box-shadow: 0 1px 0 var(--color-border), 0 14px 26px -20px var(--color-shadow-strong);
+}
+
+[data-estilo="estudio"] .modulo-fila:not(.es-pronto) {
+    background: var(--color-surface-raised);
+}
+
+[data-estilo="estudio"] .modulo-fila:not(.es-pronto):hover {
+    background: var(--color-surface-raised);
+    box-shadow: 0 1px 0 var(--color-border), 0 24px 34px -22px var(--color-shadow-strong);
+}
+
+[data-estilo="estudio"] .modulo-escena {
+    position: relative;
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+}
+
+[data-estilo="estudio"] .modulo-fila.es-pronto .modulo-escena {
+    filter: saturate(0.6);
+    opacity: 0.85;
+}
+
+[data-estilo="estudio"] .modulo-notacion {
+    position: relative;
+    z-index: 1;
+    align-self: flex-start;
+    min-height: 0;
+    margin: -1rem 0.9rem 0;
+    padding: 0.32rem 0.55rem;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-raised);
+    box-shadow: 0 6px 14px -8px var(--color-shadow-strong);
+}
+
+[data-estilo="estudio"] .modulo-texto {
+    margin: 0.55rem 0.95rem 0;
+}
+
+[data-estilo="estudio"] .modulo-texto h3 {
+    font-size: 1.08rem;
+}
+
+[data-estilo="estudio"] .modulo-flecha {
+    align-self: flex-end;
+    margin: auto 0.95rem 0;
+    padding-top: 0.35rem;
+}
+
+[data-estilo="estudio"] .modulo-estado {
+    align-self: flex-start;
+    margin: auto 0.95rem 0;
+    padding-top: 0.12rem;
+}
+
+[data-estilo="estudio"] .modulo-fila:has(.modulo-enlace:focus-visible) {
+    outline-offset: 3px;
+    outline-width: 3px;
+}
+
 /* El gesto de cada diorama alude a su tema. */
-.d-vector, .d-cuenta, .d-dado, .d-peon, .d-telescopio, .d-v1, .d-v2, .d-a, .d-b, .d-banda, .d-aguja {
+.d-vector, .d-cuenta, .d-dado, .d-peon, .d-v1, .d-v2, .d-a, .d-b, .d-banda, .d-aguja, .d-molinete {
     transform-box: view-box;
     transition: transform 0.55s var(--rebote), opacity 0.3s ease;
 }
@@ -298,20 +467,92 @@
 .d-vector path:first-child { vector-effect: non-scaling-stroke; }
 .d-v2 { opacity: 0; }
 .d-dado { transform-box: fill-box; transform-origin: center; }
-.d-telescopio { transform-origin: 84px 104px; }
+.d-molinete { transform-origin: 176px 72px; }
 .d-banda { transform-origin: 100px 60px; }
 .d-aguja { transform-box: fill-box; transform-origin: 50% 100%; }
 
-:is(.canal:not(.es-pronto):hover, .canal:focus-within, .destacado-escena.gesto) .d-vector { transform: scale(2); }
-:is(.canal:not(.es-pronto):hover, .canal:focus-within, .destacado-escena.gesto) .d-v1 { opacity: 0; }
-:is(.canal:not(.es-pronto):hover, .canal:focus-within, .destacado-escena.gesto) .d-v2 { opacity: 1; transition-delay: 0.2s; }
-:is(.canal:not(.es-pronto):hover, .canal:focus-within, .destacado-escena.gesto) .d-cuenta { transform: translateX(-56px); }
-:is(.canal:not(.es-pronto):hover, .canal:focus-within, .destacado-escena.gesto) .d-dado { transform: rotate(-90deg); }
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-vector { transform: scale(2); }
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-v1 { opacity: 0; }
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-v2 { opacity: 1; transition-delay: 0.2s; }
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-cuenta { transform: translateX(-56px); }
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-dado { transform: rotate(-90deg); }
 /* Bisección: el extremo b salta al punto medio y el intervalo queda a la mitad. */
-:is(.canal:not(.es-pronto):hover, .canal:focus-within, .destacado-escena.gesto) .d-b { transform: translateX(-48px); }
-:is(.canal:not(.es-pronto):hover, .canal:focus-within, .destacado-escena.gesto) .d-banda { transform: scaleX(0.5); }
-:is(.canal:not(.es-pronto):hover, .canal:focus-within, .destacado-escena.gesto) .d-aguja { transform: rotate(120deg); }
-.destacado-escena.gesto :is(.d-vector, .d-cuenta, .d-dado, .d-v2, .d-b, .d-banda, .d-aguja) { transition-delay: 0.35s; }
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-b { transform: translateX(-48px); }
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-banda { transform: scaleX(0.5); }
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-aguja { transform: rotate(120deg); }
+/* Análisis vectorial: el molinete gira en el sentido del campo (−y, x). */
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-molinete { transform: rotate(-180deg); }
+
+
+/* Cálculo: el vagón va de la primera cima a la segunda. `offset-rotate: auto` lo inclina con la
+   tangente de la vía en cada punto, y en la cima queda horizontal: ahí la derivada vale cero. */
+.d-vagon {
+    offset-path: path("M30 42C52 42 66 100 96 100C126 100 136 62 162 62");
+    offset-rotate: auto;
+    offset-distance: 0%;
+    transition: offset-distance 0.45s ease;
+}
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-vagon { offset-distance: 100%; }
+
+/* Ecuaciones diferenciales: el péndulo recibe un empujón y oscila hasta detenerse; el minutero avanza. */
+.d-pendulo, .d-minutero { transform-box: view-box; transition: transform 0.4s ease; }
+.d-pendulo { transform-origin: 132px 56px; }
+.d-minutero { transform-origin: 132px 32px; }
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-pendulo { transform: rotate(1deg); }
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-minutero { transform: rotate(90deg); }
+
+/* Al ir, solo cambian la duración y la curva, así el retraso del destacado se conserva. Las reglas
+   viven aquí porque, más específicas, vencerían a `transition: none` del movimiento reducido. */
+@media (prefers-reduced-motion: no-preference) {
+    /* El vagón baja acelerando y sube frenando, como en una vía de verdad. */
+    :is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-vagon { transition-duration: 0.9s; transition-timing-function: cubic-bezier(0.55, 0, 0.35, 1); }
+    /* Esta curva es la solución del péndulo amortiguado, θ(t) = 1° + e^(−3t)·(16·sen(5πt) − 1)°,
+       muestreada en 33 puntos: se abre hasta 12°, vuelve, se apaga en dos oscilaciones y media.
+       El estado final de 1° existe para que haya transición; a ese tamaño no se distingue del reposo. */
+    :is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-pendulo {
+        transition-duration: 1.6s;
+        transition-timing-function: linear(0, 7, 11.2, 12.3, 10.5, 6.7, 2.2, -1.9, -4.8, -6, -5.5, -3.8, -1.3, 1.2, 3.1, 4.2, 4.3, 3.7, 2.5, 1.1, -0.1, -0.9, -1.1, -0.9, -0.3, 0.5, 1.2, 1.7, 2, 2, 1.7, 1.4, 1);
+    }
+    :is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-minutero { transition-duration: 1.6s; transition-timing-function: ease-out; }
+}
+.destacado-escena.gesto :is(.d-vector, .d-cuenta, .d-dado, .d-v2, .d-b, .d-banda, .d-aguja, .d-molinete, .d-vagon, .d-pendulo, .d-minutero) { transition-delay: 0.35s; }
+
+/* La puerta de «Otros» tiene tres estados del mismo objeto: en reposo está casi cerrada y deja
+   pasar un hilo de luz; al acercarse (cursor o foco) se entreabre y asoman las otras habitaciones;
+   mientras el selector está abierto, se abre del todo y la luz inunda el suelo. Abrir rebota un
+   poco, como una puerta empujada; cerrar es más breve y sin rebote. Las formas comparten sus
+   órdenes de trazado, así que `d` se interpola sin saltos. */
+.d-hoja, .d-paneles, .d-luz { transition: d 0.32s ease, opacity 0.32s ease; }
+.d-pomo, .d-solapa, .d-molinete-puerta { transform-box: view-box; transition: transform 0.32s ease; }
+.d-molinete-puerta { transform-origin: 120px 64px; }
+.d-resplandor { opacity: 0.45; transition: opacity 0.32s ease; }
+.d-solapa { transform-origin: 166px 84px; }
+[data-theme="dark"] .d-luz { opacity: 0.6; }
+
+/* El rebote al abrir solo existe con movimiento permitido: estas reglas son más específicas que
+   la lista de `transition: none` del bloque de movimiento reducido y la vencerían. */
+@media (prefers-reduced-motion: no-preference) {
+    .canal-otros:is(:hover, :focus-within) :is(.d-hoja, .d-paneles, .d-luz) { transition: d 0.6s var(--rebote), opacity 0.4s ease; }
+    .canal-otros:is(:hover, :focus-within) :is(.d-pomo, .d-solapa) { transition: transform 0.6s var(--rebote); }
+    .canal-otros:is(:hover, :focus-within) .d-resplandor { transition-duration: 0.5s; }
+    /* La corriente de aire de la puerta empuja el molinete de la sala vecina, que se frena solo. */
+    .canal-otros:is(:hover, :focus-within) .d-molinete-puerta { transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.3, 1); }
+    :root:has(.selector-modulos:modal) .canal-otros .d-molinete-puerta { transition: transform 1.4s cubic-bezier(0.2, 0.7, 0.3, 1); }
+}
+.canal-otros:is(:hover, :focus-within) .d-resplandor { opacity: 0.8; }
+.canal-otros:is(:hover, :focus-within) .d-hoja { d: path("M58 14L98 22L98 102L58 110Z"); }
+.canal-otros:is(:hover, :focus-within) .d-paneles { d: path("M64 24.6L92 29L92 53.8L64 52.6ZM64 62L92 62L92 95L64 99.4Z"); }
+.canal-otros:is(:hover, :focus-within) .d-pomo { transform: translate(-25.5px, -0.3px); }
+.canal-otros:is(:hover, :focus-within) .d-luz { d: path("M98 110H132L158 150H84Z"); }
+.canal-otros:is(:hover, :focus-within) .d-solapa { transform: rotate(-24deg); }
+.canal-otros:is(:hover, :focus-within) .d-molinete-puerta { transform: rotate(-135deg); }
+:root:has(.selector-modulos:modal) .canal-otros .d-hoja { d: path("M58 14L74 27L74 97L58 110Z"); }
+:root:has(.selector-modulos:modal) .canal-otros .d-paneles { d: path("M60.4 25.2L71.6 32.4L71.6 54.6L60.4 52.8ZM60.4 62L71.6 62L71.6 91.6L60.4 98.8Z"); }
+:root:has(.selector-modulos:modal) .canal-otros .d-pomo { transform: translate(-45.9px, -0.4px); }
+:root:has(.selector-modulos:modal) .canal-otros .d-luz { d: path("M74 110H132L168 150H52Z"); opacity: 0.75; }
+:root:has(.selector-modulos:modal) .canal-otros .d-resplandor { opacity: 1; }
+:root:has(.selector-modulos:modal) .canal-otros .d-solapa { transform: rotate(-24deg); }
+:root:has(.selector-modulos:modal) .canal-otros .d-molinete-puerta { transform: rotate(-405deg); }
 
 /* La pizarra pasa de vector a matriz según el tema elegido. */
 .d-matriz { opacity: 0; transition: opacity 0.35s ease; }
@@ -321,10 +562,14 @@
 /* En el panel, el rincón conserva su proporción en el centro y la pared y la mesa se
    prolongan a los lados; luego se acerca al objeto de cada tema. */
 [data-estilo="estudio"] .destacado-escena {
-    background: linear-gradient(var(--pared) 0 72%, var(--mesa) 72%);
+    background:
+        linear-gradient(transparent 70.7%, rgb(0 0 0 / 0.14) 70.7% 73.3%, transparent 73.3%),
+        linear-gradient(var(--pared) 0 72%, var(--mesa) 72%);
 }
 
+/* El halo de la lámpara se derrama sobre la pared prolongada en vez de cortarse en el borde del lienzo. */
 .destacado-escena .diorama {
+    overflow: visible;
     left: 50%;
     width: auto;
     aspect-ratio: 240 / 150;
@@ -489,8 +734,28 @@
         transform: translateY(-5px);
     }
 
+    [data-estilo="estudio"] .modulo-fila {
+        transform: translateY(1.2rem) scale(0.96);
+        transition-property: opacity, transform, background-color, translate, box-shadow;
+        transition-duration: 0.3s, 0.55s, 0.2s, 0.28s, 0.28s;
+        transition-timing-function: ease, var(--rebote), ease, var(--curva), var(--curva);
+    }
+
+    [data-estilo="estudio"] .selector-modulos:modal .modulo-fila {
+        transition-delay: var(--demora), var(--demora), 0s, 0s, 0s;
+    }
+
+    @starting-style {
+        [data-estilo="estudio"] .selector-modulos:modal .modulo-fila { transform: translateY(1.2rem) scale(0.96); }
+    }
+
+    [data-estilo="estudio"] .modulo-fila:not(.es-pronto):hover,
+    [data-estilo="estudio"] .modulo-fila:has(.modulo-enlace:focus-visible) {
+        translate: 0 -4px;
+    }
+
     .d-peon { transition: none; }
-    :is(.canal:not(.es-pronto):hover, .canal:focus-within, .destacado-escena.gesto) .d-peon { animation: estudio-salto 0.6s var(--curva) forwards; }
+    :is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-peon { animation: estudio-salto 0.6s var(--curva) forwards; }
     .destacado-escena.gesto .d-peon { animation-delay: 0.35s; }
 }
 
@@ -508,7 +773,8 @@
     .escena-velo,
     .escena-velo::before,
     .destacado-escena .diorama,
-    .d-vector, .d-cuenta, .d-dado, .d-peon, .d-telescopio, .d-v1, .d-v2, .d-a, .d-b, .d-banda, .d-aguja {
+    .d-vector, .d-cuenta, .d-dado, .d-peon, .d-v1, .d-v2, .d-a, .d-b, .d-banda, .d-aguja, .d-molinete, .d-vagon, .d-pendulo, .d-minutero,
+    .d-hoja, .d-paneles, .d-pomo, .d-luz, .d-solapa, .d-resplandor, .d-molinete-puerta {
         transition: none;
     }
 }
@@ -527,10 +793,6 @@
         background: linear-gradient(0deg, rgb(var(--color-velo) / 0.96) 0%, rgb(var(--color-velo) / 0.9) 58%, rgb(var(--color-velo) / 0) 88%);
     }
 
-    [data-estilo="estudio"] .destacado-escena {
-        aspect-ratio: 16 / 7;
-    }
-
     [data-estilo="estudio"] .muestra {
         margin-top: -1.5rem;
         font-size: 1rem;
@@ -544,26 +806,8 @@
 
 @media (max-width: 560px) {
     [data-estilo="estudio"] .canal {
-        display: grid;
-        grid-template-columns: 38% minmax(0, 1fr);
-        grid-template-rows: auto auto auto 1fr;
-        align-items: start;
+        grid-template-columns: 34% minmax(0, 1fr);
         border-radius: 18px;
-    }
-
-    [data-estilo="estudio"] .canal > :not(.canal-escena) {
-        grid-column: 2;
-    }
-
-    [data-estilo="estudio"] .canal-chip {
-        justify-self: start;
-    }
-
-    [data-estilo="estudio"] .canal-escena {
-        grid-row: 1 / -1;
-        aspect-ratio: auto;
-        height: 100%;
-        min-height: 8rem;
     }
 
     [data-estilo="estudio"] .canal-chip {
@@ -583,13 +827,57 @@
     [data-estilo="estudio"] .canal.es-pronto {
         padding-bottom: 0.85rem;
     }
+
+    /* En el teléfono los rincones del selector se ponen de lado, como los del inicio. */
+    [data-estilo="estudio"] .modulo-fila,
+    [data-estilo="estudio"] .modulo-fila:not(.es-pronto) {
+        display: grid;
+        grid-template-columns: 36% minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr;
+        padding: 0;
+        border-radius: 16px;
+    }
+
+    [data-estilo="estudio"] .modulo-escena {
+        grid-area: 1 / 1 / -1 / 2;
+        height: 100%;
+        min-height: 7.5rem;
+        aspect-ratio: auto;
+    }
+
+    [data-estilo="estudio"] .modulo-notacion {
+        grid-area: 1 / 2;
+        margin: 0.75rem 0.75rem 0;
+        box-shadow: none;
+    }
+
+    [data-estilo="estudio"] .modulo-texto {
+        grid-area: 2 / 2;
+        margin: 0.4rem 0.75rem 0;
+    }
+
+    [data-estilo="estudio"] :is(.modulo-flecha, .modulo-estado) {
+        grid-area: 3 / 2;
+        align-self: end;
+        margin: 0.35rem 0.75rem 0.75rem;
+    }
+
+    [data-estilo="estudio"] .modulo-flecha {
+        justify-self: end;
+    }
+
+    [data-estilo="estudio"] .modulo-estado {
+        justify-self: start;
+    }
 }
 
 /* Colores forzados: sin escena ni papeles de colores; el contenido queda intacto. */
 @media (forced-colors: active) {
     [data-estilo="estudio"] .escena,
     [data-estilo="estudio"] .canal-escena,
-    [data-estilo="estudio"] .destacado-escena {
+    [data-estilo="estudio"] .modulo-escena,
+    [data-estilo="estudio"] .destacado-escena,
+    [data-estilo="estudio"] .solo-estudio {
         display: none;
     }
 
@@ -599,7 +887,13 @@
         transform: none;
     }
 
-    [data-estilo="estudio"] .canal-chip {
+    /* Sin escena, el chip y el papel ya no tienen dónde apoyarse: no suben sobre el borde. */
+    [data-estilo="estudio"] .canal-chip,
+    [data-estilo="estudio"] .muestra {
         margin-top: 1rem;
+    }
+
+    [data-estilo="estudio"] .canal {
+        display: flex;
     }
 }

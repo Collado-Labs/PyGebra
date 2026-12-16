@@ -1,10 +1,12 @@
 """Cobertura de los contratos propios de la consola interactiva."""
 
 import asyncio
+from dataclasses import replace
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import django
 
@@ -20,12 +22,24 @@ from frontend.terminal.conjuntos import preparar_conjuntos, representacion, reso
 from frontend.terminal.graficas import Grafica
 from frontend.terminal.historial import Historial
 from frontend.terminal.interfaz import PyGebra
+from frontend.terminal import navegacion
 from frontend.terminal.navegacion import HERRAMIENTAS
+from frontend.web.calculadora import catalogo
 from frontend.terminal.raices import curva
 from backend.operandos import OPERANDOS_MAXIMOS
 
 
 class HerramientasTerminalTests(unittest.TestCase):
+    def test_disponibilidad_grafica_no_activa_comandos_sin_dialogo(self):
+        area = catalogo.Area("modulo-pruebas", "Módulo de pruebas")
+        tema = catalogo.Categoria("tema-pruebas", "Tema de pruebas", area)
+        herramienta = replace(catalogo.CONVERSION_BASES, id="solo-grafica", categoria=tema)
+        herramientas = (*catalogo.herramientas_disponibles(), herramienta)
+        with patch.multiple(navegacion, AREAS=(*catalogo.AREAS, area),
+                            herramientas_disponibles=lambda: herramientas):
+            self.assertNotIn(area.id, [comando.id for comando in navegacion.areas_resolucion()])
+        self.assertEqual(set(HERRAMIENTAS), set(navegacion.DIALOGOS_CONSOLA))
+
     def test_algebra_usa_el_procedimiento_web(self):
         casos = (
             ("operaciones-vectores", {"operacion": "escalar", "dimension": "2", "@v1": "1 2", "escalar": "2"}),

@@ -100,7 +100,7 @@ class PruebasExploradorDeArea(SimpleTestCase):
                     self.assertIn(f'id="lema-{herramienta.id}" hidden>{escape(herramienta.descripcion)}', html)
 
     def test_areas_proximas_o_inexistentes_no_tienen_pagina(self):
-        for ruta in ("/areas/calculo/", "/areas/inexistente/"):
+        for ruta in ("/areas/estadistica/", "/areas/inexistente/"):
             with self.subTest(ruta=ruta):
                 self.assertEqual(self.client.get(ruta).status_code, 404)
         self.assertEqual(self.client.post("/areas/algebra-lineal/").status_code, 405)
@@ -114,16 +114,24 @@ class PruebasExploradorDeArea(SimpleTestCase):
 
 
 class PruebasCanalesDelInicio(SimpleTestCase):
-    def test_un_canal_por_area_y_solo_las_disponibles_enlazan(self):
-        respuesta = self.client.get("/")
-        html = respuesta.content.decode("utf-8")
-        canales = re.findall(r'<li class="canal( es-pronto)?" id="([^"]+)" data-grupo', html)
-        self.assertEqual([id_ for _, id_ in canales], [area.id for area in catalogo.AREAS])
-        for pronto, id_ in canales:
-            area = next(a for a in catalogo.AREAS if a.id == id_)
-            with self.subTest(area=id_):
-                self.assertEqual(bool(pronto), not area.disponible)
+    def test_solo_las_areas_principales_tienen_canal_y_las_disponibles_enlazan(self):
+        html = self.client.get("/").content.decode("utf-8")
+        canales = re.findall(r'<li class="canal(?: es-pronto)?" id="([^"]+)"', html)
+        self.assertEqual(canales, ["algebra-lineal", "metodos-numericos"])
+        cabecera = Documento(self.client.get("/")).enlaces_en("Áreas")
+        self.assertEqual([a["href"] for a in cabecera],
+                         ["/", "/areas/algebra-lineal/", "/areas/metodos-numericos/", "/#otros"])
+        self.assertIn('class="canal canal-otros" id="otros"', html)
+        self.assertIn('commandfor="selector-modulos" command="show-modal"', html)
+        otros = html.split('id="selector-modulos"', 1)[1].split("</section>", 1)[0]
+        filas = re.findall(r'<li class="modulo-fila( es-pronto)?" id="([^"]+)"', otros)
+        self.assertEqual([id_ for _, id_ in filas],
+                         [area.id for area in catalogo.AREAS if area.id not in canales])
+        for area in catalogo.AREAS:
+            with self.subTest(area=area.id):
                 self.assertEqual(f'href="{area.ruta}"' in html, area.disponible)
+                if area.id not in canales:
+                    self.assertIn(("" if area.disponible else " es-pronto", area.id), filas)
 
     def test_la_bienvenida_presenta_el_proposito_en_ambos_estilos(self):
         html = self.client.get("/").content.decode("utf-8")
@@ -132,7 +140,7 @@ class PruebasCanalesDelInicio(SimpleTestCase):
         self.assertNotIn("Pasa y ponte", html)
 
     def test_el_buscador_del_inicio_conserva_todo_el_catalogo(self):
-        # Cada herramienta, también las próximas, figura una sola vez: en su canal de Inicio.
+        # Cada herramienta, también las próximas, figura una sola vez: en su área de Inicio.
         documento = Documento(self.client.get("/"))
         for herramienta in catalogo.HERRAMIENTAS:
             self.assertEqual(documento.indices.count(herramienta.indice), 1)

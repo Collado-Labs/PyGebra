@@ -11,6 +11,7 @@ from fractions import Fraction
 from functools import lru_cache
 import re
 
+from backend.redondeo import redondear_cociente
 from backend.seguridad_numerica import validar_valor_exacto
 
 PRECISIONES = (2, 4, 6, 8)
@@ -45,15 +46,13 @@ def representar(valor: Fraction, precision=PRECISION_PREDETERMINADA):
         raise TypeError("La presentación requiere un Fraction o entero exacto.")
     valor = validar_valor_exacto(Fraction(valor))
     escala = 10 ** precision
-    cociente, residuo = divmod(abs(valor.numerator) * escala, valor.denominator)
-    if 2 * residuo > valor.denominator or (2 * residuo == valor.denominator and cociente % 2):
-        cociente += 1
+    cociente, aproximado = redondear_cociente(abs(valor.numerator) * escala, valor.denominator)
     entero, decimal = divmod(cociente, escala)
     signo = "-" if valor < 0 and cociente else ""
     texto = f"{signo}{entero}"
     if decimal:
         texto += "." + str(decimal).zfill(precision).rstrip("0")
-    return Representacion(formatear_exacto(valor), texto, residuo != 0)
+    return Representacion(formatear_exacto(valor), texto, aproximado)
 
 
 def representar_texto(texto, precision=PRECISION_PREDETERMINADA):

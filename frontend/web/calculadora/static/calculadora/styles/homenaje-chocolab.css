@@ -393,20 +393,6 @@
     letter-spacing: -0.035em;
 }
 
-[data-estilo="chocolab"] .home-section-heading h2::before {
-    content: "Módulos" / "";
-    display: block;
-    margin-bottom: 0.4rem;
-    color: var(--color-brand);
-    font-size: 0.68rem;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-}
-
-[data-theme="dark"][data-estilo="chocolab"] .home-section-heading h2::before {
-    color: var(--choco-cobre);
-}
-
 /* Tres onzas bajo el título: una tableta de cacao como separador. */
 [data-estilo="chocolab"] .home-section-heading::after {
     content: "";

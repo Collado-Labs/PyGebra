@@ -128,6 +128,10 @@ html {
     }
 
     /* Separado para que navegadores antiguos no descarten la regla anterior. */
+    ::backdrop {
+        transition: none !important;
+    }
+
     details::details-content {
         animation: none !important;
         transition: none !important;

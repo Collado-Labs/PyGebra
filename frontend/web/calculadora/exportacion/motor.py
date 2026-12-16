@@ -14,6 +14,7 @@ Cada compilación usa solo las fuentes de ``recursos/fuentes`` (``--ignore-syste
 """
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -38,6 +39,26 @@ class Cancelado(RuntimeError):
 
 class ErrorDeComposicion(RuntimeError):
     """Typst rechazó el documento: es un fallo de PyGebra, nunca de los datos de la persona."""
+
+
+class Desborde(ErrorDeComposicion):
+    """Algo no cabe en el papel ni partido ni reducido al mínimo legible (``<desborde>`` de la plantilla).
+
+    Suele ser un número de muchas cifras, que no se parte. El PDF quedaría con contenido fuera de la página:
+    no se publica, y el mensaje dice dónde está para poder exportar sin esa resolución.
+    """
+
+    def __init__(self, cuantos, lugar=""):
+        self.cuantos, self.lugar = cuantos, lugar
+        donde = f"En «{lugar}», una" if lugar else "Una"
+        super().__init__(
+            f"{donde} fórmula, tabla o matriz no cabe en el ancho del papel, ni partida en sus términos ni reducida "
+            "al tamaño mínimo legible (suele deberse a un número de muchas cifras, que no se parte). Para no entregar "
+            "un PDF con contenido fuera de la página, no se generó. El diseño Compacto en papel Carta es el más "
+            "ancho; si tampoco cabe, exporta sin esa resolución. El cuaderno no cambió.")
+
+
+_DESBORDE = re.compile(r"PYGEBRA-DESBORDE (\d+) EN ([^\r\n]*)")
 
 
 @dataclass
@@ -132,14 +153,18 @@ def compilar(carpeta, cancelar, limite=180.0):
             proceso.kill()
             proceso.communicate()
     if proceso.returncode != 0:
-        raise ErrorDeComposicion(errores.decode("utf-8", "replace").strip()[-2000:] or "Typst terminó con un error.")
+        texto = errores.decode("utf-8", "replace").strip()
+        if desborde := _DESBORDE.search(texto):
+            raise Desborde(int(desborde.group(1)), desborde.group(2).strip())
+        raise ErrorDeComposicion(texto[-2000:] or "Typst terminó con un error.")
     return Medida(round(time.perf_counter() - inicio, 3), memoria)
 
 
 def consultar(carpeta, selector):
     """``typst query`` sobre ``carpeta/documento.typ``: la lista de valores de ``selector`` (p. ej. «<desborde>»).
 
-    Lo usan las pruebas y los ejemplos para comprobar que nada quedó por debajo del mínimo legible.
+    Lo usan las pruebas y los ejemplos para comprobar que nada quedó por debajo del mínimo legible. Con
+    ``desbordes=listar`` la plantilla no detiene la consulta si los hay: los devuelve para diagnosticarlos.
     """
     import json
 
@@ -149,7 +174,7 @@ def consultar(carpeta, selector):
     resultado = subprocess.run(
         [str(ejecutable()), "query", "--root", str(carpeta), "--ignore-system-fonts", "--ignore-embedded-fonts",
          "--font-path", str(FUENTES), "--package-path", str(vacia), "--package-cache-path", str(vacia),
-         "--field", "value", str(carpeta / "documento.typ"), selector],
+         "--input", "desbordes=listar", "--field", "value", str(carpeta / "documento.typ"), selector],
         capture_output=True, text=True, encoding="utf-8", cwd=carpeta, env=_entorno(), **opciones)
     if resultado.returncode != 0:
         raise ErrorDeComposicion(resultado.stderr.strip()[-2000:])

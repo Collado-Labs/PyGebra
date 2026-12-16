@@ -101,6 +101,12 @@ def grupo_digitos(base: int) -> GrupoTeclas:
     return GrupoTeclas("Dígitos", tuple(Tecla(simbolo, simbolo, f"Dígito {simbolo}") for simbolo in digitos(base)))
 
 
+PERFIL_EDO = Perfil("edo", (
+    GrupoTeclas("Variables y derivadas", (Tecla("x", "x", "Variable x"), Tecla("y", "y", "Variable y"),
+        Tecla("y′", "y′", "Derivada primera"), Tecla("y″", "y″", "Derivada segunda"))),
+    OPERADORES_EXPRESION,
+    GrupoTeclas("Agrupar", (Tecla("( )", "()", "Paréntesis", 1), Tecla("xⁿ", "^", "Potencia"))),
+))
 PERFIL_SISTEMA = Perfil("sistema", (VARIABLES, OPERACIONES, ECUACIONES))
 PERFIL_NUMERICO = Perfil("numerico", (VALORES,), ayuda="Inserta en la celda donde está el cursor.")
 PERFIL_EXPRESION = Perfil("expresion", (EXPRESIONES, OPERADORES_EXPRESION,
@@ -173,10 +179,19 @@ PERFILES_BASE = {
     for base in sorted(BASES_SOPORTADAS)
 }
 
+PERFIL_POLINOMIO = Perfil("polinomio", (
+    GrupoTeclas("Variables", tuple(Tecla(v, v, f"Variable {v}") for v in "xyzt")),
+    GrupoTeclas("Operaciones", (MAS, MENOS, FRACCION, Tecla("·", "*", "Multiplicar"),
+        Tecla("( )", "()", "Paréntesis", 1), Tecla("aⁿ", "^", "Potencia"))),
+))
+
 PERFILES = {perfil.id: perfil for perfil in (
     PERFIL_SISTEMA, PERFIL_NUMERICO, PERFIL_EXPRESION, PERFIL_LINEAL, PERFIL_FUNCION_REAL, PERFIL_TOLERANCIA,
-    PERFIL_LITERAL_CONJUNTOS, PERFIL_RELACION_CONJUNTOS, PERFIL_REGIONES_CONJUNTOS, *PERFILES_BASE.values(),
+    PERFIL_LITERAL_CONJUNTOS, PERFIL_RELACION_CONJUNTOS, PERFIL_REGIONES_CONJUNTOS, PERFIL_POLINOMIO, *PERFILES_BASE.values(),
 )}
+
+
+PERFILES[PERFIL_EDO.id] = PERFIL_EDO
 
 
 def perfiles_para(*ids: str) -> dict[str, dict]:

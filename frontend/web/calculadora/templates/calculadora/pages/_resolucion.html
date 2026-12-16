@@ -4,12 +4,13 @@
     inclusión en el documento, y su menú distingue mover este lugar, añadir también a otro
     ejercicio (sin copiar nada), desvincular de este ejercicio y eliminar la resolución de todos.
 {% endcomment %}
+{% load componentes %}
 <li class="hoja-entrada" id="{{ r.clave }}" data-estado="{{ r.estado }}"{% if r.ref %} data-orden="referencias" data-id="{{ r.ref }}"{% endif %}{% if en_proyecto and not r.incluir %} data-excluida{% endif %}{% if r.fuera_por %} data-fuera="{{ r.fuera_por }}"{% endif %}>
     {% if en_proyecto %}{% include "calculadora/pages/_asa.html" with tabla="referencias" objeto_id=r.ref nombre=r.nombre %}{% else %}<input class="hoja-marca" type="checkbox" name="ids" value="{{ r.id }}" id="marca-{{ r.clave }}" aria-labelledby="nombre-{{ r.clave }}">{% endif %}
     <div class="hoja-cuerpo">
         <p class="hoja-meta">{% if r.chip %}<span class="tema-chip" title="{{ r.herramienta_nombre }}" aria-hidden="true">{{ r.chip }}</span>{% endif %}{% if r.mostrar_herramienta %}<span>{{ r.herramienta_nombre }}</span> · {% endif %}{% if r.fecha %}<time datetime="{{ r.creado }}">{{ r.fecha|date:"j b, H:i" }}</time>{% endif %}{% if mostrar_ubicacion %} · <span class="hoja-ubicacion">{{ r.ubicacion|default:"Suelta" }}</span>{% endif %}{% if r.otras %} · <span class="hoja-reutilizada" title="La misma resolución, sin copiarla">también en {{ r.otras }} lugar{{ r.otras|pluralize:"es" }} más</span>{% endif %}{% if r.fuera_por %} · <span class="fuera-efectivo">fuera del documento por su {% if r.fuera_por == "seccion" %}sección{% else %}ejercicio{% endif %}</span>{% endif %}</p>
         <h{{ nivel }} class="hoja-nombre" id="nombre-{{ r.clave }}">{% if r.url %}<a href="{{ r.url }}">{{ r.nombre }}</a>{% else %}{{ r.nombre }}{% endif %}</h{{ nivel }}>
-        {% if r.estado == "ok" and r.resumen %}<p class="hoja-respuesta">{{ r.resumen }}</p>{% endif %}
+        {% if r.estado == "ok" and r.resumen %}<p class="hoja-respuesta">{% if r.notacion %}{{ r.resumen|notacion }}{% else %}{{ r.resumen }}{% endif %}</p>{% endif %}
         {% if r.estado == "antiguo" %}<p class="hoja-aviso">Se guardó con una versión anterior de la herramienta: se abre con sus datos para calcularla de nuevo.</p>
         {% elif r.estado == "futuro" %}<p class="hoja-aviso">Se guardó con una versión más reciente de PyGebra; esta versión la conserva intacta pero no puede abrirla.</p>
         {% elif r.estado == "sin_herramienta" %}<p class="hoja-aviso">Su herramienta no está disponible en esta versión; se conserva intacta.</p>

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Diseño de PyGebra"
+  short_description: "Criterio artístico y didáctico para evolucionar la interfaz de PyGebra"
+  default_prompt: "Usa $pygebra-design para diseñar o revisar esta parte de la interfaz de PyGebra."
+policy:
+  allow_implicit_invocation: true

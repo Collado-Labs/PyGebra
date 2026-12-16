@@ -1,0 +1,21 @@
+[
+  {"nombre":"integración directa", "ecuacion":"y' = 3x^2 - 2", "esperado":"y(x) = x³ − 2x + C", "razon":"Derivar x³ − 2x devuelve 3x² − 2."},
+  {"nombre":"integración directa con condición fraccionaria", "ecuacion":"y′ = x/2", "inicial":"2; 5/3", "esperado":"y(x) = 1/4 x² + 2/3", "razon":"En x=2 la primitiva x²/4 vale 1, así que C=2/3."},
+  {"nombre":"coeficiente integrante variable", "ecuacion":"y' + 2x*y = 0", "inicial":"0; 3", "esperado":"y(x) = 3 exp(−x²)", "razon":"La regla de la cadena da y′=−2xy y exp(0)=1."},
+  {"nombre":"equilibrio preservado", "ecuacion":"y' = x*y", "inicial":"2; 0", "esperado":"y(x) = 0", "razon":"La solución nula verifica la EDO y la condición inicial. La ecuación es lineal con coeficientes continuos."},
+  {"nombre":"lineal variable no homogénea", "ecuacion":"y' + x*y = x", "inicial":"1; 2", "esperado":"lineal_cuadratura", "razon":"exp(x²/2) es el factor integrante. Leibniz verifica la fórmula con integral desde 1 hasta x."},
+  {"nombre":"lineal constante forzada", "ecuacion":"y' + 2*y = x", "inicial":"0; 0", "esperado":"y(x) = 1/2 x − 1/4 + 1/4 exp(−2x)", "razon":"x/2 − 1/4 es particular y exp(−2x)/4 cancela −1/4 en x=0."},
+  {"nombre":"separable no lineal", "ecuacion":"y' = y^2", "inicial":"0; 1", "esperado":"separable_potencia", "razon":"y=1/(1−x) verifica la ecuación. Su intervalo maximal por (0,1) es (−∞,1)."},
+  {"nombre":"exacta implícita", "ecuacion":"2x + 2y*y' = 0", "inicial":"0; 2", "esperado":"x² + y² = 4", "razon":"Derivar x²+y² da 2x+2yy′; en (0,2) el potencial vale 4 y N=4."},
+  {"nombre":"exacta con punto singular", "ecuacion":"2x + 2y*y' = 0", "inicial":"2; 0", "esperado":"singular", "razon":"N=0 y M=4 en el punto. No puede despejarse y′ y la igualdad falla para cualquier pendiente finita."},
+  {"nombre":"característica con raíces distintas", "ecuacion":"y'' - 3*y' + 2*y = 0", "inicial":"0; 1; 0", "esperado":"y(x) = 2 exp(x) − exp(2x)", "razon":"r²−3r+2=(r−1)(r−2); C1+C2=1 y C1+2C2=0."},
+  {"nombre":"característica con raíz doble", "ecuacion":"y'' - 2*y' + y = 0", "inicial":"0; 2; 3", "esperado":"caracteristica_doble", "razon":"(r−1)²=0; (2+x)exp(x) cumple la ecuación y las condiciones."},
+  {"nombre":"característica con par imaginario", "ecuacion":"y'' + y = 0", "inicial":"0; 0; 1", "esperado":"caracteristica_compleja", "razon":"±i generan cos(x) y sen(x); las condiciones eligen sen(x)."},
+  {"nombre":"coeficiente cancelado con singularidad", "ecuacion":"y' = x/x", "esperado":"fuera_dominio", "razon":"La igualdad x/x=1 exige x≠0, incluso si se cancela algebraicamente."},
+  {"nombre":"división por cero", "ecuacion":"y' = 1/0", "esperado":"invalida", "razon":"El miembro derecho carece de valor real para todo x."},
+  {"nombre":"método fuera de alcance", "ecuacion":"y' = x + y^2", "esperado":"fuera_alcance", "razon":"Es Riccati; no es lineal, separable en un monomio ni exacta en la forma ingresada."},
+  {"nombre":"identidad tras cancelar la derivada", "ecuacion":"y' = y'", "esperado":"fuera_alcance", "razon":"La igualdad se vuelve 0=0 y no fija el orden de una EDO."},
+  {"nombre":"verificación exacta", "ecuacion":"y'' + y = x", "candidata":"x", "esperado":"residuo cero", "razon":"La segunda derivada de x es cero, por lo que 0+x−x=0."},
+  {"nombre":"verificación que falla por condición", "ecuacion":"y' = 2x", "candidata":"x^2", "inicial":"0; 1", "esperado":"condicion incumplida", "razon":"La EDO se satisface pero la candidata vale 0 en x=0."},
+  {"nombre":"límite de trabajo", "ecuacion":"y'=x^20", "esperado":"presupuesto", "razon":"La política de la herramienta limita a grado total 12; se distingue el presupuesto del dominio matemático."}
+]

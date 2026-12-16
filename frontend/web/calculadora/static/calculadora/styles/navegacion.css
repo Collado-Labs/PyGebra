@@ -426,15 +426,23 @@
     display: none;
 }
 
-.home-catalog:has(.canales) {
+.home-catalog:has(.catalogo-modular) {
     max-width: none;
 }
 
-/* —— Inicio: un canal por área —— */
+.catalogo-modular > [hidden] {
+    display: none;
+}
+
+.catalogo-modular .home-section-heading h2 {
+    font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+}
+
+/* —— Inicio: canales protagonistas y lista de otras áreas —— */
 
 .canales {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1.1rem;
     margin: 1.1rem 0 0;
     padding: 0;
@@ -500,7 +508,7 @@
 .canal-nombre {
     margin: 0.65rem 1rem 0;
     font-family: var(--font-display);
-    font-size: 1.15rem;
+    font-size: clamp(1.15rem, 2vw, 1.35rem);
     letter-spacing: -0.01em;
 }
 
@@ -540,6 +548,12 @@
 .canal.es-pronto .canal-nombre,
 .canal.es-pronto .canal-chip {
     color: var(--color-muted);
+}
+
+@media (max-width: 760px) {
+    .canales {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 /* —— Área: índice y panel destacado —— */
@@ -702,6 +716,12 @@ a.indice-item:not(.elegida):hover {
     background: var(--color-surface);
     font: 1.05rem/1.3 var(--font-chip, var(--font-math));
     white-space: nowrap;
+}
+
+/* Una muestra larga se parte antes de «⟶», nunca dentro de una fórmula. */
+.muestra:has(> .parte) {
+    flex-wrap: wrap;
+    column-gap: 0.4em;
 }
 
 /* Matrices pequeñas escritas a mano: corchetes de CSS, sin tabla. */

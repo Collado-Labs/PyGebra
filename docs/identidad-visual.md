@@ -17,10 +17,16 @@ El publisher es **Proyecto PyGebra** y el archivo distribuido se llama
 
 Los nombres técnicos heredados permanecen para conservar compatibilidad:
 `AlgebraLineal.exe`, la carpeta `AlgebraLineal`, `AlgebraLineal.spec`,
-`installer/AlgebraLineal.iss`, el repositorio `Algebra-Lineal` y el proyecto
+`installer/AlgebraLineal.iss` y el proyecto
 interno `algebra-lineal` (incluido `frontend.web.algebra_web`). También se
 conservan `ALGEBRA_DESKTOP`, `ALGEBRA_DESKTOP_DEBUG`, el thread
 `AlgebraLineal-Waitress` y las claves internas/localStorage existentes.
+
+El repositorio se llama `Collado-Labs/PyGebra` (antes `Algebra-Lineal`). El
+actualizador y la URL del publisher usan ya el nombre nuevo, pero las releases
+hasta 0.21.0 siguen pidiendo el anterior: no debe crearse otro repositorio con
+ese nombre en la organización. Consulta
+[las dos generaciones del actualizador](instalacion-windows.md#nombre-del-repositorio-y-generaciones-del-actualizador).
 
 El AppId de Inno Setup y el AUMID `PyGebra.Desktop` son estables entre versiones.
 Al actualizar desde 0.8.0, el instalador conserva la carpeta previa y sustituye

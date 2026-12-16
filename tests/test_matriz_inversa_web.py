@@ -94,8 +94,8 @@ class PruebasCatalogo(SimpleTestCase):
         self.assertTrue(herramienta.disponible)
         self.assertEqual(reverse("calculadora:matriz-inversa"), RUTA)
         self.assertEqual(catalogo.herramienta_por_ruta(resolve(RUTA)), herramienta)
-        # La última del registro sigue siendo una herramienta no disponible.
-        self.assertFalse(catalogo.HERRAMIENTAS[-1].disponible)
+        # Las áreas sin herramientas registradas siguen sin estar disponibles.
+        self.assertFalse(catalogo.ESTADISTICA.disponible)
 
     def test_descripcion_en_lenguaje_natural_sin_formulas(self):
         herramienta = catalogo.MATRIZ_INVERSA

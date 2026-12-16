@@ -28,16 +28,20 @@ def navegacion(request):
         herramienta.categoria.area.id if herramienta
         else ruta.kwargs.get("area") if pagina == "area" else None
     )
-    # Posición del enlace activo en la navegación por áreas (Inicio es 0): la muesca de BelugaCalc.
-    navegables = [area.id for area in catalogo.AREAS if area.disponible]
+    principales = tuple(area for area in catalogo.AREAS_PRINCIPALES if area.disponible)
+    otros_activo = any(area.id == area_actual_id and area.disponible
+                      for area in catalogo.AREAS if area not in catalogo.AREAS_PRINCIPALES)
+    # El orden del enlace activo también ubica la muesca del riel de BelugaCalc.
+    indices = {area.id: i for i, area in enumerate(principales, start=1)}
     indice_area = 0 if pagina == "inicio" else (
-        navegables.index(area_actual_id) + 1 if area_actual_id in navegables else None
+        len(principales) + 1 if otros_activo else indices.get(area_actual_id)
     )
     hermanas = catalogo.hermanas(herramienta) if herramienta else ()
     return {
         # Solo hay a dónde moverse si el área tiene más de una herramienta disponible.
         "herramientas_hermanas": hermanas if sum(len(h) for _, h in hermanas) > 1 else (),
-        "arbol_navegacion": catalogo.arbol(),
+        "areas_principales": principales,
+        "otros_activo": otros_activo,
         "datos_buscador": catalogo.datos_buscador(),
         "herramienta_actual": herramienta,
         "categoria_actual": herramienta.categoria if herramienta else None,

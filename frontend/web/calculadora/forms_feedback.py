@@ -29,3 +29,16 @@ class FormularioConErrores(forms.Form):
         # Las etiquetas no llevan «:» automático; el texto de cada una decide su puntuación.
         kwargs.setdefault("label_suffix", "")
         super().__init__(*args, **kwargs)
+
+
+class FormularioDeHoja(FormularioConErrores):
+    """Hoja de trabajo: cada control viste el campo común, igual en los cinco estilos y los dos temas."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for campo in self.fields.values():
+            widget = campo.widget
+            if isinstance(widget, (forms.TextInput, forms.Textarea, forms.Select)) and not isinstance(widget, forms.RadioSelect):
+                clases = widget.attrs.get("class", "").split()
+                comun = "field-select" if isinstance(widget, forms.Select) else "field-input"
+                widget.attrs["class"] = " ".join(dict.fromkeys(clases + [comun]))

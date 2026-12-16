@@ -81,15 +81,13 @@ class PruebasNavegacionUnificada(SimpleTestCase):
     def test_inicio_y_busqueda_llevan_a_resolver_un_sistema(self):
         inicio = self.client.get("/")
         self.assertContains(inicio, 'href="/matrices/reduccion/"')
-        # Cada tema del Inicio despliega sus herramientas; ya no hay chips de acceso rápido.
-        self.assertEqual(
+        # El buscador sigue teniendo un enlace por herramienta aunque los módulos cambien de orden.
+        self.assertCountEqual(
             [a["href"] for _, a in Documento(inicio).enlaces if a.get("class") == "tool-link"],
-            ["/matrices/operaciones/", "/matrices/ecuaciones/", "/matrices/reduccion/",
-             "/matrices/inversa/", "/matrices/determinantes/", "/vectores/independencia/", "/bases/conversion/", "/romanos/conversion/",
-             "/metodos-numericos/metodos-cerrados/biseccion/", "/metodos-numericos/metodos-abiertos/newton-raphson/", "/metodos-numericos/metodos-iterativos/", "/conjuntos/relaciones/", "/conjuntos/cardinalidad/"],
+            [herramienta.ruta for herramienta in catalogo.herramientas_disponibles()],
         )
         self.assertNotContains(inicio, "Acceso rápido")
-        self.assertContains(self.client.get("/", {"q": "gauss"}), "2 herramientas coinciden")
+        self.assertContains(self.client.get("/", {"q": "gauss"}), "3 herramientas coinciden")
         for consulta in ("clasificación", "columnas pivote"):
             with self.subTest(consulta=consulta):
                 respuesta = self.client.get("/", {"q": consulta})

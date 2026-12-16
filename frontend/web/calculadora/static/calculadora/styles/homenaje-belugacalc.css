@@ -609,6 +609,20 @@
 [data-estilo="belugacalc"] .canal-chip::before { content: "[ " / ""; }
 [data-estilo="belugacalc"] .canal-chip::after { content: " ]" / ""; }
 
+/* En el selector de Otros, la notación lleva los mismos corchetes que en la portada. */
+[data-estilo="belugacalc"] .modulo-notacion {
+    display: inline-flex;
+    align-items: center;
+    white-space: pre;
+    border-radius: 10px;
+    background: var(--beluga-cielo-suave);
+    color: var(--beluga-cielo);
+    font: 800 0.78rem var(--font-math);
+}
+
+[data-estilo="belugacalc"] .modulo-notacion::before { content: "[ " / ""; }
+[data-estilo="belugacalc"] .modulo-notacion::after { content: " ]" / ""; }
+
 [data-estilo="belugacalc"] .canal-nombre {
     grid-column: 2;
     font-size: 1.08rem;

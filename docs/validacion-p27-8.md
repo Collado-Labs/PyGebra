@@ -27,7 +27,7 @@ transferencia de datos entre herramientas.
 Escala nueva: `--text-xs: 0.8rem`, `--text-sm: 0.875rem`, `--text-base: 1rem`.
 Borde nuevo: `--color-border-input: #858585` (claro), `#7a7a7a` (oscuro).
 Los contratos de componentes quedan en [interfaz](interfaz.md); comandos y cobertura
-del runner en [pruebas](pruebas.md#p278--pulido-visual-y-accesibilidad).
+del runner en [pruebas](registro-pruebas.md#p278--pulido-visual-y-accesibilidad).
 
 Se eligió CSS nativo tras comprobar `field-sizing` en el Browser integrado y en
 WebView2 154. El crecimiento limitado mantiene cursor y desplazamiento nativos,

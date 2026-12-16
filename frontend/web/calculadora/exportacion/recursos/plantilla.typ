@@ -7,8 +7,9 @@
 // marca estructura y resultados; todo estado se distingue también en gris (rótulo, grosor y trazo).
 //
 // Contenido ancho: `ajustar` mide cada pieza. Si no cabe, la reduce hasta `minimo-legible`; si aun así
-// no cabe, la deja a ese tamaño y emite `#metadata(..) <desborde>`, que las pruebas consultan con
-// `typst query`. Las fórmulas largas se apilan antes en varias líneas alineadas en su relación.
+// no cabe, la deja a ese tamaño y emite `#metadata(..) <desborde>`: la composición falla (al final de
+// `documento`) y las pruebas lo consultan con `typst query`. Las fórmulas largas se apilan antes en varias
+// líneas alineadas en su relación y, si no basta, se parten en sus términos (`partir-formula`).
 
 #let tinta = rgb("#1b1f1e")
 #let acento = rgb("#1A6560")
@@ -37,12 +38,64 @@
   }
 })
 
+// Una fórmula partida en sus cortes seguros, con tantos segmentos por línea como caben en `ancho` (medidos).
+// Cada segmento empieza en un corte: una relación o un signo binario (`clase` "relation" o "binary", que
+// conserva su espaciado al empezar línea) o lo que sigue a la coma de un grupo abierto (`forzado`: cada
+// componente de un vector empieza línea). Sus elementos son matemática o el delimitador de un grupo abierto,
+// (a: …) o (c: …): en cada línea el grupo va en lr(), así su delimitador mide lo que esa línea contiene.
+// `cabeza` (lo que precede a la primera relación, si es corto) queda a la izquierda; las líneas que continúan
+// se sangran tras la relación.
+#let partir-formula(cabeza, segmentos, ancho) = {
+  let ecuacion(c) = math.equation(block: true, numbering: none, c)
+  let ancho-cabeza = if cabeza == none { 0pt } else { measure(ecuacion(cabeza.body + $&$.body)).width }
+  let linea(segs, abiertos, continua) = {
+    let pila = ((),) * (abiertos + 1)
+    let delims = (none,) * abiertos
+    for (j, (_, clase, elementos)) in segs.enumerate() {
+      for (k, e) in elementos.enumerate() {
+        if type(e) == dictionary and "a" in e { pila.push(()); delims.push(e.a.body) }
+        else if type(e) == dictionary {
+          let grupo = pila.pop()
+          pila.last().push(math.lr((delims.pop(), ..grupo, e.c.body).filter(x => x != none).join()))
+        } else if continua and j == 0 and k == 0 and clase != none { pila.last().push(math.class(clase, e.body)) }
+        else { pila.last().push(e.body) }
+      }
+    }
+    let quedan = delims.len()
+    while pila.len() > 1 {
+      let grupo = pila.pop()
+      pila.last().push(math.lr((delims.pop(), ..grupo).filter(x => x != none).join()))
+    }
+    ((if continua { $& quad$.body } else { $&$.body }) + pila.first().join(), quedan)
+  }
+  let (lineas, actual, abiertos) = ((), (), 0)
+  for seg in segmentos {
+    let continua = lineas.len() > 0
+    if actual.len() > 0 and (seg.at(0) or ancho-cabeza + measure(ecuacion(linea(actual + (seg,), abiertos, continua).at(0))).width > ancho) {
+      let (contenido, quedan) = linea(actual, abiertos, continua)
+      lineas.push(contenido)
+      (actual, abiertos) = ((seg,), quedan)
+    } else { actual.push(seg) }
+  }
+  lineas.push(linea(actual, abiertos, lineas.len() > 0).at(0))
+  if cabeza != none { lineas.at(0) = cabeza.body + lineas.at(0) }
+  ecuacion(lineas.join(linebreak()))
+}
+
 // Una fórmula en bloque que puede no caber. `apilada` es la misma fórmula cortada antes de cada
 // relación de primer nivel («A + B», «= […]», «= […]») y alineada en ella: se usa si la línea no cabe.
-#let formula(una, apilada: none) = layout(espacio => {
+// Si ni así cabe al mínimo legible y hay `segmentos`, se parte también en sus términos y componentes
+// (`partir-formula`); lo que hasta entonces cabía conserva su presentación.
+#let formula(una, apilada: none, cabeza: none, segmentos: none) = layout(espacio => {
   if measure(una).width <= espacio.width { una }
-  else if apilada == none { ajustar-contenido(una) }
-  else { ajustar-contenido(apilada) }
+  else {
+    let objetivo = if apilada == none { una } else { apilada }
+    if segmentos == none or espacio.width / measure(objetivo).width >= minimo-legible { ajustar-contenido(objetivo) }
+    else {
+      [#metadata(segmentos.len()) <formula-partida>]
+      ajustar-contenido(partir-formula(cabeza, segmentos, espacio.width))
+    }
+  }
 })
 
 // Ecuaciones alineadas en su primer «=» (sistemas, despejes, soluciones).
@@ -179,6 +232,23 @@
     if not compacto { pagebreak() }
   }
   cuerpo
+  // Un documento con contenido fuera del papel no se publica: la composición falla y PyGebra lo explica
+  // (motor.Desborde). `typst query` pasa `desbordes: "listar"` para diagnosticar cuáles son.
+  if sys.inputs.at("desbordes", default: "error") == "error" {
+    context {
+      let d = query(<desborde>)
+      if d.len() > 0 {
+        // Dónde está el primero: el ejercicio y la resolución que lo preceden (sus títulos son texto).
+        let antes = query(selector(heading).before(d.first().location())).filter(h => h.body.has("text"))
+        let (ejercicio, metodo) = (none, none)
+        for (i, h) in antes.enumerate() { if h.level == 2 { ejercicio = i } else if h.level == 3 { metodo = i } }
+        let lugar = ()
+        if ejercicio != none { lugar.push(antes.at(ejercicio).body.text) }
+        if metodo != none and (ejercicio == none or metodo > ejercicio) { lugar.push(antes.at(metodo).body.text) }
+        panic("PYGEBRA-DESBORDE " + str(d.len()) + " EN " + lugar.join(" · "))
+      }
+    }
+  }
 }
 
 #let seccion(titulo) = heading(level: 1, titulo)

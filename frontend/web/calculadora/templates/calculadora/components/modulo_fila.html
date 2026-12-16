@@ -1,0 +1,15 @@
+<li class="modulo-fila{% if not area.disponible %} es-pronto{% endif %}" id="{{ area.id }}"{% if not area.disponible %} tabindex="-1"{% endif %} style="--entrada: {{ entrada }}" data-diorama="{{ area.id }}">
+    {# El rincón del área (solo Estudio lo muestra); las próximas aún están por estrenar. #}
+    <span class="modulo-escena" aria-hidden="true">{% include "calculadora/components/diorama.html" with area_id=area.id chip=area.chip %}</span>
+    <span class="modulo-notacion" aria-hidden="true">{{ area.chip }}</span>
+    <div class="modulo-texto">
+        <h3>{% if area.disponible %}<a class="modulo-enlace" href="{{ area.ruta }}">{{ area.nombre }}</a>{% else %}{{ area.nombre }}{% endif %}</h3>
+        <p>{{ area.descripcion }}</p>
+    </div>
+    {% if area.disponible %}
+        <span class="modulo-flecha" aria-hidden="true">→</span>
+    {% else %}
+        <span class="badge modulo-estado">Próximamente</span>
+    {% endif %}
+    {% include "calculadora/components/busqueda_por_area.html" %}
+</li>

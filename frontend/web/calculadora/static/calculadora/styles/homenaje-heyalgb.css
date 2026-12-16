@@ -652,6 +652,88 @@
     background: var(--hey-placa-apagada);
 }
 
+/* —— Otros: el selector es un cartel más, con placas sesgadas y el título como pegatina —— */
+
+[data-estilo="heyalgb"] .selector-modulos {
+    border: 0;
+    border-radius: 0;
+    background: var(--hey-fondo), var(--hey-panel);
+    box-shadow: 10px 10px 0 var(--hey-rojo);
+}
+
+[data-estilo="heyalgb"] .selector-modulos-cabecera {
+    padding-bottom: 1rem;
+    background: var(--hey-panel);
+}
+
+[data-estilo="heyalgb"] .selector-modulos-cabecera h2 {
+    padding: 0.3rem 0.9rem 0.2rem;
+    background: var(--hey-placa);
+    color: var(--hey-placa-texto);
+    font: 400 clamp(1.6rem, 4vw, 2.3rem) / 1 var(--hey-titular);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    box-shadow: 4px 4px 0 var(--hey-rojo);
+    transform: skewX(-10deg) rotate(-2deg);
+}
+
+[data-estilo="heyalgb"] .modulo-fila,
+[data-estilo="heyalgb"] .modulo-fila:not(.es-pronto),
+[data-estilo="heyalgb"] .modulo-fila:not(.es-pronto):hover {
+    isolation: isolate;
+    padding: 0.95rem 2rem 0.95rem 0.95rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--hey-placa-texto);
+}
+
+/* La placa vive en ::before para que el recorte no se coma el contorno del foco. */
+[data-estilo="heyalgb"] .modulo-fila::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--hey-placa);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 1.4rem) 100%, 0 100%);
+}
+
+[data-estilo="heyalgb"] .modulo-fila.es-pronto::before {
+    background: var(--hey-placa-apagada);
+}
+
+[data-estilo="heyalgb"] .modulo-fila:not(.es-pronto):is(:hover, :focus-within)::before {
+    background: #ff1724;
+}
+
+[data-estilo="heyalgb"] .modulo-fila:not(.es-pronto):is(:hover, :focus-within) {
+    color: #060606;
+}
+
+[data-estilo="heyalgb"] .modulo-notacion {
+    border-radius: 0;
+    background: #060606;
+    color: #ffffff;
+    box-shadow: 3px 3px 0 #e3101b;
+    transform: skewX(-10deg) rotate(-3deg);
+}
+
+[data-theme="light"][data-estilo="heyalgb"] .modulo-notacion {
+    background: #ffffff;
+    color: #060606;
+}
+
+[data-estilo="heyalgb"] .modulo-texto h3 {
+    font: 400 clamp(1.25rem, 2.4vw, 1.55rem) / 1 var(--hey-titular);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+[data-estilo="heyalgb"] .modulo-texto p,
+[data-estilo="heyalgb"] .modulo-flecha {
+    color: inherit;
+}
+
 /* —— Área y herramienta: titulares de cartel y paneles con esquina roja —— */
 
 [data-estilo="heyalgb"] .area-header {

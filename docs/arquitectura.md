@@ -5,7 +5,9 @@
 El cálculo vive en `backend/`. Las vistas Django validan formularios y usan
 `servicios*.py` para adaptar los resultados a HTML. La consola interactiva
 usa el mismo catálogo y reutiliza formularios y servicios de Django donde
-corresponde. El menú clásico llama directamente al backend.
+corresponde: lee el HTML que renderiza cada vista, así que un cambio de plantilla
+puede alterarla (`tests.test_terminal_pygebra`, `tests.test_presentacion_terminal`).
+El menú clásico llama directamente al backend.
 
 ```mermaid
 flowchart TD
@@ -28,8 +30,8 @@ flowchart TD
 
 | Ruta | Responsabilidad |
 | --- | --- |
-| `backend/` | Matrices, operaciones por filas, Gauss, Gauss-Jordan, expresiones lineales, expresiones matriciales, sistemas, vectores, Ax=b, matriz inversa, bases, numeración romana y presupuestos de entrada y de costo. |
-| `frontend/terminal/` | `interfaz.py` coordina la consola Textual, `navegacion.py` expone el catálogo, `adaptador.py` organiza procedimientos y `historial.py` guarda ejercicios y ajustes en SQLite. `menu.py` es el menú clásico. |
+| `backend/` | Cálculo e interpretación sin Django. Álgebra lineal (operaciones por filas, Gauss, Gauss-Jordan, sistemas, expresiones lineales y matriciales, vectores, Ax=b, inversa, `determinantes/`, LU, independencia), `sistemas_numericos/`, raíces (`funciones_reales`, `certificacion_real`, `tolerancias`, los cuatro métodos), métodos iterativos, `conjuntos/`, `calculo/` (SymPy en procesos aparte), `ecuaciones_diferenciales/` y `analisis_vectorial` sobre `polinomios`, y los presupuestos de entrada y de costo. |
+| `frontend/terminal/` | `interfaz.py` coordina la consola Textual, `navegacion.py` expone el catálogo, `adaptador.py` ejecuta las vistas Django y extrae el procedimiento del HTML de `#resultado`, y `historial.py` guarda ejercicios y ajustes en SQLite. `menu.py` es el menú clásico. |
 | `frontend/web/algebra_web/` | Configuración Django, rutas raíz y entradas WSGI/ASGI. |
 | `frontend/web/calculadora/` | Formularios, vistas, servicios, catálogo, teclados, exploraciones, templates y recursos locales. `resoluciones/` guarda y reabre el [cuaderno de resoluciones](resoluciones.md) con un middleware, sin tocar las vistas. `exportacion/` compone el [PDF](exportacion.md) del cuaderno con Typst en un proceso aparte. |
 | `desktop.py` | Servidor local y ciclo de vida de la ventana nativa. |
@@ -82,8 +84,12 @@ disponibilidad, aciertos en el nombre, coincidencias de palabra clave completa y
 posición en el registro. `tests.buscador_browser` compara los IDs del JS real con
 `buscar_herramientas()` para una tabla generada en Python.
 
-El catálogo permite sumar áreas sin rehacer la navegación. Los módulos marcados
-«Próximamente» no se enlazan como herramientas disponibles.
+`AREAS_PRINCIPALES` define los dos canales de Inicio y sus accesos de cabecera.
+El resto de `AREAS` se muestra en «Otros». La disponibilidad de un área deriva
+de sus herramientas, sin otro estado que sincronizar. La URL del área, el
+buscador, las migas y el explorador usan las mismas entradas. Consulta el
+[contrato para incorporar un módulo](desarrollo.md#incorporar-un-módulo) y
+activar su diálogo de consola cuando esté listo.
 
 P26.5 sitúa **Reducción por filas** en **Álgebra lineal → Matrices**, con ID
 `reduccion-filas`, ruta `/matrices/reduccion/` y nombre Django

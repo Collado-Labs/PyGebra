@@ -15,7 +15,9 @@ from .conexion import abrir_https
 from .versiones import parsear
 
 
-REPOSITORIO = "Collado-Labs/Algebra-Lineal"
+# Nombre canónico. Las versiones hasta 0.21.0 piden el anterior y dependen de la
+# redirección de GitHub (docs/instalacion-windows.md).
+REPOSITORIO = "Collado-Labs/PyGebra"
 API_ULTIMA_RELEASE = f"https://api.github.com/repos/{REPOSITORIO}/releases/latest"
 CHECKSUMS = "SHA256SUMS.txt"
 TIMEOUT_SEGUNDOS = 15

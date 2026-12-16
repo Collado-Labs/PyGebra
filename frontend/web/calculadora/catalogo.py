@@ -144,10 +144,19 @@ SISTEMAS_NUMERICOS = Area(
     "sistemas-numericos", "Sistemas numéricos",
     "Representación de números en distintas bases y en numeración romana.", "1011₂",
 )
-CALCULO = Area("calculo", "Cálculo", "Límites y contenidos posteriores del curso.", "lím")
+CALCULO = Area("calculo", "Cálculo", "Límites, derivadas e integrales.", "∫")
 CONJUNTOS = Area("conjuntos", "Conjuntos", "Definición de conjuntos, sus operaciones y su cardinalidad.", "A ∩ B")
 METODOS_NUMERICOS = Area("metodos-numericos", "Métodos numéricos", "Aproximación de raíces de funciones y soluciones de sistemas lineales.", "f(c) ≈ 0")
-AREAS = (ALGEBRA_LINEAL, SISTEMAS_NUMERICOS, METODOS_NUMERICOS, CONJUNTOS, CALCULO)
+ESTADISTICA = Area("estadistica", "Estadística", "Descripción e interpretación de datos.", "x̄")
+ECUACIONES_DIFERENCIALES = Area("ecuaciones-diferenciales", "Ecuaciones diferenciales", "Ecuaciones que relacionan funciones con sus derivadas.", "y′")
+ANALISIS_VECTORIAL = Area("analisis-vectorial", "Análisis vectorial", "Campos vectoriales y operadores diferenciales.", "∇")
+
+AREAS = (
+    ALGEBRA_LINEAL, SISTEMAS_NUMERICOS, METODOS_NUMERICOS, CONJUNTOS,
+    CALCULO, ESTADISTICA, ECUACIONES_DIFERENCIALES, ANALISIS_VECTORIAL,
+)
+# Orden de la portada y de la cabecera gráfica. Las demás áreas se agrupan en «Otros».
+AREAS_PRINCIPALES = (ALGEBRA_LINEAL, METODOS_NUMERICOS)
 
 MATRICES = Categoria(
     "matrices", "Matrices", ALGEBRA_LINEAL,
@@ -167,6 +176,8 @@ NUMERACION_ROMANA = Categoria(
     "Conversión entre números arábigos y romanos.", "XII",
 )
 LIMITES = Categoria("limites", "Límites", CALCULO, "Límites de funciones.", "x → a")
+DERIVADAS = Categoria("derivadas", "Derivadas", CALCULO, "Derivadas de funciones.", "f′(x)")
+INTEGRALES = Categoria("integrales", "Integrales", CALCULO, "Primitivas e integrales propias.", "∫")
 CONJUNTOS_FINITOS = Categoria("conjuntos-finitos", "Conjuntos e intervalos", CONJUNTOS,
                             "Operaciones, relaciones, diagramas de Venn, intervalos y cardinalidad.", "{ a, b }")
 RAICES = Categoria("raices", "Raíces de ecuaciones", METODOS_NUMERICOS,
@@ -175,7 +186,19 @@ SISTEMAS_ITERATIVOS = Categoria(
     "sistemas-lineales", "Sistemas lineales", METODOS_NUMERICOS,
     "Aproximaciones sucesivas de la solución de Ax = b.", "Ax",
 )
-CATEGORIAS = (MATRICES, VECTORES, BASES_NUMERICAS, NUMERACION_ROMANA, RAICES, SISTEMAS_ITERATIVOS, CONJUNTOS_FINITOS, LIMITES)
+EDO_ORDINARIAS = Categoria("metodos-edo", "Fundamentos y métodos", ECUACIONES_DIFERENCIALES,
+                          "Métodos exactos y verificación de soluciones.", "dy/dx")
+CATEGORIAS = (MATRICES, VECTORES, BASES_NUMERICAS, NUMERACION_ROMANA, RAICES, SISTEMAS_ITERATIVOS, CONJUNTOS_FINITOS,
+              LIMITES, DERIVADAS, INTEGRALES, EDO_ORDINARIAS)
+
+
+GEOMETRIA_ANALITICA = Categoria("geometria-analitica", "Geometría y curvas", ANALISIS_VECTORIAL,
+                                  "Productos de vectores, proyecciones y trayectorias paramétricas.", "R(t)")
+DIFERENCIAL_VECTORIAL = Categoria("diferencial-vectorial", "Cálculo diferencial", ANALISIS_VECTORIAL,
+                                   "Gradiente, derivada direccional y linealización.", "∇f")
+INTEGRACION_VECTORIAL = Categoria("integracion-vectorial", "Integración y campos", ANALISIS_VECTORIAL,
+                                 "Campos, trabajo, integrales múltiples y teoremas de circulación y flujo.", "∫")
+CATEGORIAS += (GEOMETRIA_ANALITICA, DIFERENCIAL_VECTORIAL, INTEGRACION_VECTORIAL)
 
 
 # Reducción por filas de [A | b]: método a elegir (o comparar los dos) y
@@ -406,6 +429,17 @@ METODOS_ITERATIVOS = Herramienta(
     curiosidad="En Gauss-Seidel, cambiar el orden de los despejes puede cambiar las aproximaciones de cada vuelta.",
 )
 
+ECUACIONES_ORDINARIAS = Herramienta(
+    id="ecuaciones-ordinarias", nombre="Ecuaciones ordinarias", categoria=EDO_ORDINARIAS,
+    descripcion="Clasifica, comprueba y resuelve ecuaciones polinómicas de primer y segundo orden.",
+    estado="disponible", route_name="calculadora:ecuaciones-ordinarias",
+    palabras_clave=("edo", "diferencial", "factor integrante", "separación de variables", "exacta", "característico",
+                    "condición inicial", "campo de pendientes"),
+    invitacion="Escribe una ecuación y sigue el método hasta la solución.",
+    puntos=("Soluciones exactas y condiciones iniciales", "Campo de pendientes y procedimiento"),
+    curiosidad="En un campo de pendientes, cada segmento representa la tangente de una solución que pasa por ese punto.",
+)
+
 HERRAMIENTAS = (
     OPERACIONES_MATRICES,
     ECUACIONES_MATRICIALES,
@@ -421,9 +455,109 @@ HERRAMIENTAS = (
     RELACIONES_CONJUNTOS,
     CARDINALIDAD_CONJUNTOS,
     Herramienta("limites-funciones", "Límites de funciones", LIMITES,
-                "Calcula límites de funciones paso a paso.",
-                palabras_clave=("límite", "función", "tiende a")),
+                "Estudia a qué valor se acerca una función por cada lado de un punto.",
+                estado="disponible", route_name="calculadora:limites-funciones",
+                palabras_clave=("límite", "tiende a", "lateral", "asíntota"),
+                relacionadas=("derivadas-funciones",),
+                invitacion="Compara los laterales y distingue el límite del valor en el punto.",
+                puntos=("Compara acercamientos por la izquierda y por la derecha",
+                        "Reconoce huecos, fronteras del dominio y polos"),
+                curiosidad="Un hueco en una curva puede dejar definido su límite aunque la función no tenga allí un valor."),
+    Herramienta("derivadas-funciones", "Derivadas de funciones", DERIVADAS,
+                "Deriva una función y explora cómo cambia su pendiente cerca de un punto.",
+                estado="disponible", route_name="calculadora:derivadas-funciones",
+                palabras_clave=("derivar", "pendiente", "tangente", "regla de la cadena"),
+                relacionadas=("limites-funciones",),
+                invitacion="Observa cómo las pendientes de las secantes se acercan a la de la tangente.",
+                puntos=("Aplica las reglas de potencia, producto, cociente y cadena",
+                        "Calcula la tangente cuando hay pendiente bilateral finita"),
+                curiosidad="En una esquina, cada lado puede acercarse a una pendiente diferente."),
+    Herramienta("integrales-indefinidas", "Integrales indefinidas", INTEGRALES,
+                "Obtén una primitiva elemental y compruébala por derivación.",
+                estado="disponible", route_name="calculadora:integrales-indefinidas",
+                palabras_clave=("integrar", "primitiva", "antiderivada"),
+                relacionadas=("integrales-definidas", "derivadas-funciones"),
+                invitacion="Comprueba cómo se reconstruye una función a partir de su derivada.",
+                puntos=("Obtén primitivas por linealidad, tabla y sustituciones sencillas",
+                        "Verifica la primitiva mediante su derivada"),
+                curiosidad="Si el dominio tiene dos intervalos separados, cada uno admite su propia constante de integración."),
+    Herramienta("integrales-definidas", "Integrales definidas", INTEGRALES,
+                "Calcula una integral propia y estudia las contribuciones de cada signo.",
+                estado="disponible", route_name="calculadora:integrales-definidas",
+                palabras_clave=("integrar", "área firmada", "teorema fundamental"),
+                relacionadas=("integrales-indefinidas",),
+                invitacion="Invierte los extremos y compara la integral con el área geométrica.",
+                puntos=("Evalúa F(b) − F(a) en un intervalo de continuidad",
+                        "Distingue la integral firmada del área geométrica"),
+                curiosidad="Una contribución positiva y otra negativa pueden cancelarse aunque ambas regiones ocupen espacio."),
+    ECUACIONES_ORDINARIAS,
 )
+
+
+HERRAMIENTAS_VECTORIALES = tuple(
+    Herramienta(id_, nombre, categoria, descripcion, estado="disponible", route_name=f"calculadora:{id_}",
+                palabras_clave=palabras, invitacion=invitacion, puntos=puntos, curiosidad=curiosidad)
+    for id_, (nombre, categoria, descripcion, palabras, invitacion, curiosidad, puntos) in {
+    "geometria-vectorial": (
+        "Productos y proyección", GEOMETRIA_ANALITICA,
+        "Calcula normas, producto punto, proyección y áreas con vectores de dos o tres componentes.",
+        ("producto punto", "producto cruz", "proyección", "área", "norma"),
+        "Escribe dos vectores y compara sus componentes en la dirección de referencia.",
+        "La longitud de A proyectado sobre B no cambia si duplicas B.",
+        ("Producto punto y componente escalar", "Normas y área orientada"),
+    ),
+    "curvas-vectoriales": (
+        "Curvas paramétricas", GEOMETRIA_ANALITICA,
+        "Estudia una trayectoria polinómica, su velocidad, aceleración, rapidez y longitud de arco.",
+        ("trayectoria", "aceleración", "longitud de arco", "integral vectorial", "tangente unitaria"),
+        "Escribe las componentes de la trayectoria y el tramo que quieres estudiar.",
+        "Dos trayectorias pueden dibujar el mismo camino y recorrerlo a distintas velocidades.",
+        ("Velocidad, aceleración y tangente", "Integral por componentes y longitud de arco"),
+    ),
+    "gradiente-direccional": (
+        "Gradiente y derivada direccional", DIFERENCIAL_VECTORIAL,
+        "Obtén el gradiente, la derivada direccional y la linealización de una función polinómica.",
+        ("gradiente", "derivada parcial", "plano tangente", "hessiano", "punto de silla"),
+        "Evalúa el cambio de una función en una dirección y construye su linealización.",
+        "El gradiente de una función diferenciable apunta hacia el mayor crecimiento local cuando es distinto de cero.",
+        ("Gradiente y plano tangente", "Criterio del Hessiano en puntos críticos del plano"),
+    ),
+    "integrales-cartesianas": (
+        "Integrales múltiples cartesianas", INTEGRACION_VECTORIAL,
+        "Integra un polinomio sobre un rectángulo o una caja con cotas constantes.",
+        ("integral doble", "integral triple", "cartesiana", "volumen"),
+        "Indica las cotas de cada eje y sigue la evaluación de las integrales iteradas.",
+        "En regiones rectangulares, una función continua puede integrarse con cualquiera de los órdenes iterados.",
+        ("Integrales dobles y triples", "Primitiva y evaluación en cada eje"),
+    ),
+    "campos-vectoriales": (
+        "Campos vectoriales", INTEGRACION_VECTORIAL,
+        "Calcula divergencia, rotacional y potencial para campos polinómicos en dos o tres dimensiones.",
+        ("campo vectorial", "divergencia", "rotacional", "conservativo", "potencial", "jacobiano"),
+        "Explora en el plano cómo cambia la dirección del campo y calcula sus operadores.",
+        "Un campo de rotación puede tener divergencia cero y aun así producir circulación sobre una curva cerrada.",
+        ("Divergencia y rotacional", "Potencial y mapa de direcciones"),
+    ),
+    "integral-linea": (
+        "Integral de línea", INTEGRACION_VECTORIAL,
+        "Calcula el trabajo de un campo polinómico a lo largo de una trayectoria paramétrica.",
+        ("trabajo", "circulación", "integral de línea", "orientación"),
+        "Escribe el campo y su trayectoria, y elige en qué sentido recorrerla.",
+        "Si recorres la misma trayectoria en sentido contrario, el trabajo cambia de signo.",
+        ("Producto punto a lo largo de la trayectoria", "Integral con cotas orientadas"),
+    ),
+    "teoremas-vectoriales": (
+        "Circulación y flujo", INTEGRACION_VECTORIAL,
+        "Comprueba Green en rectángulos y Gauss en cajas comparando la integral interior con la de la frontera.",
+        ("teorema de Green", "teorema de Gauss", "divergencia", "flujo", "circulación", "frontera"),
+        "Encuentra el aporte de cada lado o cara y compáralo con la integral interior.",
+        "En la fórmula de Gauss, las contribuciones de dos regiones vecinas sobre su cara común se cancelan.",
+        ("Green en rectángulos y Gauss en cajas", "Suma exacta de lados o caras"),
+    ),
+}.items()
+)
+HERRAMIENTAS += HERRAMIENTAS_VECTORIALES
+
 
 _POR_ID = {herramienta.id: herramienta for herramienta in HERRAMIENTAS}
 _ALIAS_RUTAS = {

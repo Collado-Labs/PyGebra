@@ -1,14 +1,27 @@
 {# Un ejemplo escrito a mano por herramienta, en el papel del panel destacado; decorativo (aria-hidden en quien lo incluye). #}
 {% if herramienta_id == "operaciones-matrices" %}<span class="mat" style="--cols:2"><span>1</span><span>2</span><span>0</span><span>1</span></span> + <span class="mat" style="--cols:2"><span>3</span><span>0</span><span>1</span><span>2</span></span> = <span class="mat" style="--cols:2"><span>4</span><span>2</span><span>1</span><span>3</span></span>
-{% elif herramienta_id == "reduccion-filas" %}x₁ + 2x₂ = 5, 3x₁ − x₂ = 1 ⟶ x₁ = 1, x₂ = 2
+{% elif herramienta_id == "reduccion-filas" %}<span class="parte">x₁ + 2x₂ = 5, 3x₁ − x₂ = 1</span> <span class="parte">⟶ x₁ = 1, x₂ = 2</span>
 {% elif herramienta_id == "ecuaciones-matriciales" %}<span class="mat" style="--cols:2"><span>1</span><span>2</span><span>3</span><span>−1</span></span> x = <span class="mat" style="--cols:1"><span>5</span><span>1</span></span> ⟶ x = <span class="mat" style="--cols:1"><span>1</span><span>2</span></span>
 {% elif herramienta_id == "matriz-inversa" %}[ A | I ] ⟶ [ I | A⁻¹ ]
 {% elif herramienta_id == "determinantes" %}det <span class="mat" style="--cols:2"><span>2</span><span>1</span><span>0</span><span>3</span></span> = 6
 {% elif herramienta_id == "conversion-bases" %}1011₂ = 11₁₀ = B₁₆
 {% elif herramienta_id == "conversion-romanos" %}2026 = MM + XX + VI = MMXXVI
 {% elif herramienta_id == "metodos-cerrados" %}x² − 2 en [1, 2] ⟶ c ≈ 1.4142
-{% elif herramienta_id == "metodos-abiertos" %}x³ − x − 2, x₀ = 1, x₁ = 2 ⟶ x ≈ 1.5214
+{% elif herramienta_id == "metodos-abiertos" %}<span class="parte">x³ − x − 2, x₀ = 1, x₁ = 2</span> <span class="parte">⟶ x ≈ 1.5214</span>
 {% elif herramienta_id == "metodos-iterativos" %}x⁽⁰⁾ ⟶ x⁽¹⁾ ⟶ x⁽²⁾ ⟶ ⋯
 {% elif herramienta_id == "relaciones-conjuntos" %}{1, 2} ∪ {2, 3} = {1, 2, 3}
 {% elif herramienta_id == "cardinalidad-conjuntos" %}|A ∪ B| = |A| + |B| − |A ∩ B|
+{% elif herramienta_id == "limites-funciones" %}x → 0 · sen(x)/x → 1
+{% elif herramienta_id == "derivadas-funciones" %}f(x) = x² · f′(x) = 2x
+{% elif herramienta_id == "integrales-indefinidas" %}∫ cos(x) dx = sen(x) + C
+{% elif herramienta_id == "integrales-definidas" %}∫₀² x² dx = 8/3
+{% elif herramienta_id == "ecuaciones-ordinarias" %}<span class="parte">y′ = 3x² − 2, y(0) = 1</span> <span class="parte">⟶ y = x³ − 2x + 1</span>
+{% elif herramienta_id == "geometria-vectorial" %}(3, 4) · (−2, 0) = −6
+{% elif herramienta_id == "curvas-vectoriales" %}r(t) = (t, t²) ⟶ r′(t) = (1, 2t)
+{% elif herramienta_id == "gradiente-direccional" %}f = x² + 2y² ⟶ ∇f = (2x, 4y)
+{% elif herramienta_id == "integrales-cartesianas" %}∫₀² ∫₀³ xy dy dx = 9
+{% elif herramienta_id == "campos-vectoriales" %}F = (−y, x) ⟶ rot F = 2
+{% elif herramienta_id == "integral-linea" %}<span class="parte">F = (−y, x), r(t) = (t, t²), t ∈ [0, 1]</span> <span class="parte">⟶ W = 1/3</span>
+{% elif herramienta_id == "teoremas-vectoriales" %}∮ −y dx + x dy = ∬ 2 dA
+{% else %}{{ herramienta.categoria.chip|default:herramienta.area.chip }}
 {% endif %}

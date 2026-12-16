@@ -1,0 +1,163 @@
+{
+  "contrato": "pygebra.resolucion",
+  "version": 1,
+  "app": "0.21.0",
+  "creado": "2026-12-11T21:59:34-06:00",
+  "herramienta": {
+    "id": "ecuaciones-ordinarias",
+    "nombre": "Ecuaciones ordinarias",
+    "ruta": "ecuaciones-ordinarias",
+    "esquema": 1
+  },
+  "entrada": {
+    "expresion": [
+      "y′=2y(x)"
+    ],
+    "inicial": [
+      "0;1"
+    ],
+    "metodo": [
+      "auto"
+    ],
+    "candidata": [
+      ""
+    ]
+  },
+  "resultado": {
+    "resultado": {
+      "titulo": "Ecuación lineal de primer orden",
+      "pasos": [
+        {
+          "titulo": "Lleva todos los términos al primer miembro",
+          "formula": "−2 xy + y′ = 0",
+          "detalle": "EDO lineal de orden 1."
+        },
+        {
+          "titulo": "Calcula el factor integrante",
+          "formula": "μ(x) = exp(−x²)",
+          "detalle": "El exponente es una primitiva de p(x). μ(x) > 0."
+        },
+        {
+          "titulo": "Multiplica por el factor",
+          "formula": "(μy)′ = μ (0)",
+          "detalle": "Aplica la regla del producto antes de integrar."
+        },
+        {
+          "titulo": "Ajusta la solución homogénea",
+          "formula": "y₀ − Y(x₀) = 1",
+          "detalle": "Se eligió el exponente cero en x₀ para que su exponencial valga uno allí."
+        }
+      ],
+      "respuesta": "y(x) = exp(x²)",
+      "estado": "exacto",
+      "restricciones": [
+        "Válida para todo x real."
+      ],
+      "grafica": {
+        "x": [
+          -4.0,
+          4.0
+        ],
+        "y": [
+          -3.0,
+          5.0
+        ],
+        "series": [
+          {
+            "tipo": "campo",
+            "nombre": "Pendientes locales",
+            "puntos": [
+              [
+                -0.17,
+                1.0
+              ],
+              [
+                0.17,
+                1.0
+              ],
+              null
+            ]
+          },
+          {
+            "tipo": "curva",
+            "nombre": "Solución particular",
+            "puntos": [
+              [
+                -1.0,
+                2.718281828459045
+              ],
+              [
+                0.0,
+                1.0
+              ],
+              [
+                1.0,
+                2.718281828459045
+              ]
+            ]
+          },
+          {
+            "tipo": "puntos",
+            "nombre": "Condición ingresada",
+            "puntos": [
+              [
+                0.0,
+                1.0
+              ]
+            ]
+          }
+        ],
+        "titulo": "Campo de pendientes",
+        "descripcion": "Cada segmento muestra la inclinación de una solución en ese punto. Los puntos donde la pendiente no está definida se omiten. Condición ingresada (0, 1). La tabla y la curva muestran muestras aproximadas de la solución particular."
+      },
+      "tabla": {
+        "encabezado": [
+          "x (≈)",
+          "y (≈)"
+        ],
+        "filas": [
+          [
+            "-4",
+            "8.88611e+06"
+          ],
+          [
+            "-3",
+            "8103.08"
+          ],
+          [
+            "-2",
+            "54.5982"
+          ],
+          [
+            "-1",
+            "2.71828"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "1",
+            "2.71828"
+          ],
+          [
+            "2",
+            "54.5982"
+          ],
+          [
+            "3",
+            "8103.08"
+          ],
+          [
+            "4",
+            "8.88611e+06"
+          ]
+        ]
+      },
+      "enunciado": "y′=2y(x) · Condición inicial: 0; 1",
+      "formula_resultado": true
+    }
+  },
+  "resumen": "y(x) = exp(x²)",
+  "grafica": null
+}

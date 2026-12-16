@@ -84,7 +84,7 @@
         </div>
         <div class="exportar-avisos" data-exportar-avisos aria-live="polite">
             {% if error %}<section class="confirmation exportar-problema" role="alert"><div class="confirmation-body"><h2 class="confirmation-title">No se pudo componer el documento</h2><p>{{ error }}</p></div></section>{% endif %}
-            {% if trabajo.estado == "error" %}<section class="confirmation exportar-problema" role="alert"><div class="confirmation-body"><h2 class="confirmation-title">No se pudo componer el documento</h2><p>Nada se guardó y el cuaderno sigue intacto.</p><details class="exportar-detalle"><summary>Detalle técnico</summary><pre>{{ trabajo.error }}</pre></details></div></section>{% endif %}
+            {% if trabajo.estado == "error" %}<section class="confirmation exportar-problema" role="alert"><div class="confirmation-body"><h2 class="confirmation-title">No se pudo componer el documento</h2>{% if trabajo.motivo %}<p>{{ trabajo.motivo }}</p>{% else %}<p>Nada se guardó y el cuaderno sigue intacto.</p><details class="exportar-detalle"><summary>Detalle técnico</summary><pre>{{ trabajo.error }}</pre></details>{% endif %}</div></section>{% endif %}
             {% if trabajo.avisos %}
                 <section class="confirmation exportar-antes" data-exportar-antes>
                     <div class="confirmation-body">

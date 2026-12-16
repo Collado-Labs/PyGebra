@@ -1,0 +1,101 @@
+{% extends "calculadora/layouts/herramienta.html" %}
+{% load static componentes calculo %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'calculadora/styles/calculo.css' %}">{% endblock %}
+
+{% block tool_input %}
+<section class="panel workspace" aria-label="Entrada de Cálculo">
+    <form data-entrada-calculo autocomplete="off" method="post" action="{{ herramienta_actual.ruta }}#resultado" novalidate{% if form.errors %} data-respuesta-errores{% endif %}>
+        {% csrf_token %}
+        {% include "calculadora/components/errores_generales.html" %}
+        <div class="calculo-entrada">
+            {% for campo in form %}
+                <div class="field-group"{% if campo.name != "lado" %} data-perfil="funcion-real"{% endif %}>
+                    {{ campo.label_tag }}{{ campo }}{{ campo.errors }}
+                </div>
+            {% endfor %}
+        </div>
+        <p id="calculo-ayuda" class="field-help">Escribe una expresión en x. Puedes usar sen, cos, tan, exp, ln, log₁₀, √ y abs con paréntesis. Los ángulos se miden en radianes.</p>
+        {% if operacion_calculo == "limite" %}
+            <p class="field-help">Puedes escribir π/2 o 1/3 como punto. «Ambos lados» requiere acercarse por izquierda y derecha. Usa +∞ o −∞ para límites de funciones racionales en infinito.</p>
+        {% endif %}
+        <button class="btn btn-primary" data-calculo type="submit">{{ accion_calculo }}</button>
+        {% include "calculadora/components/math_keyboard.html" %}
+    </form>
+</section>
+{% endblock %}
+
+{% block tool_result %}
+{% if resultado %}
+<section id="resultado" class="results calculo-resultado" data-resultado="vigente" tabindex="-1" aria-labelledby="results-title">
+    <header class="results-heading">
+        <div>
+            <h2 id="results-title">{% if resultado.evaluacion %}{% if resultado.evaluacion.valor %}Pendiente en x = {{ resultado.evaluacion.punto.exacto }}{% else %}{{ resultado.evaluacion.titulo }}{% endif %}{% else %}{{ resultado.titulo }}{% endif %}</h2>
+            {% if resultado.evaluacion and not resultado.evaluacion.valor %}
+                <p class="field-help">En x = {{ resultado.evaluacion.punto.exacto }}. {{ resultado.evaluacion.razon }}</p>
+            {% endif %}
+            {% if resultado.destino %}
+                <p class="field-help">x → {{ resultado.destino.exacto }}{% if resultado.lado == "izquierda" %} por la izquierda{% elif resultado.lado == "derecha" %} por la derecha{% endif %}</p>
+            {% endif %}
+            {% if resultado.evaluacion.valor %}
+                <p class="calculo-valor">f′({{ resultado.evaluacion.punto.exacto }}) {{ resultado.evaluacion.valor|valor_calculo:True }}</p>
+            {% elif resultado.valor and not resultado.evaluacion %}
+                <p class="calculo-valor">{% if resultado.simbolo %}{{ resultado.simbolo }} {{ resultado.valor|valor_calculo:True }}{% else %}{{ resultado.valor|valor_calculo }}{% endif %}{% if resultado.constante %} + C{% endif %}</p>
+            {% endif %}
+            {% if resultado.razon %}<p>{{ resultado.razon }}</p>{% endif %}
+        </div>
+        {% include "calculadora/components/numeric_format.html" %}
+    </header>
+    {% if redondeo_anterior %}
+        <p class="field-help">Las aproximaciones decimales se conservan de una revisión anterior del redondeo. Para usar el redondeo actual, vuelve a calcular con la misma entrada.</p>
+    {% endif %}
+    {% if resultado.dominio %}
+        <dl class="calculo-evidencia">
+            <div><dt>Dominio de f</dt><dd>{{ resultado.dominio }}</dd></div>
+            {% if resultado.validez %}<div><dt>Validez demostrada de f′</dt><dd>{{ resultado.validez }}</dd></div>{% endif %}
+            {% if resultado.evaluacion and resultado.valor %}
+                <div><dt>Fórmula de f′(x)</dt><dd>{{ resultado.valor|valor_calculo }}</dd></div>
+            {% endif %}
+            {% for lado in resultado.evaluacion.laterales %}
+                <div><dt>Pendiente · {{ lado.lado }}</dt><dd>{% if lado.valor %}{{ lado.valor|valor_calculo }}{% else %}{{ lado.titulo }}{% endif %}</dd></div>
+            {% endfor %}
+            {% if resultado.constante %}<div><dt>Constante de integración</dt><dd>Independiente en cada componente del dominio.</dd></div>{% endif %}
+            {% if resultado.orientacion %}<div><dt>Orientación</dt><dd>{{ resultado.orientacion }}</dd></div>{% endif %}
+            {% if resultado.area %}<div><dt>Área geométrica</dt><dd>{{ resultado.area|valor_calculo }}</dd></div>{% endif %}
+            {% if resultado.tangente %}<div><dt>Tangente</dt><dd>y = {{ resultado.tangente.exacto|notacion }}</dd></div>{% endif %}
+            {% for lado in resultado.laterales %}
+                <div><dt>{{ lado.lado }}</dt><dd>{% if lado.valor %}{{ lado.valor|valor_calculo }}{% else %}{{ lado.titulo }}{% endif %}</dd></div>
+            {% endfor %}
+            {% if resultado.imagen %}
+                <div><dt>Valor de f en el punto</dt><dd>{{ resultado.imagen|valor_calculo }}</dd></div>
+            {% elif resultado.estado_imagen == "no_definida" %}
+                <div><dt>Valor de f en el punto</dt><dd>Función no definida</dd></div>
+            {% endif %}
+        </dl>
+    {% endif %}
+    {% if resultado.grafica %}
+        {% include "calculadora/modules/calculo/grafica.html" %}
+    {% elif resultado.dominio %}
+        <p class="field-help">No se pudo trazar una gráfica en el encuadre de este ejercicio.</p>
+    {% endif %}
+    {% if resultado.pasos %}
+        {% disclosure titulo="Ver procedimiento" id="calculo-procedimiento" %}
+            <ol class="calculo-pasos">
+                {% for paso in resultado.pasos %}
+                    <li><strong>{{ paso.regla }}</strong><p>{{ paso.razon }}</p></li>
+                {% endfor %}
+            </ol>
+        {% enddisclosure %}
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'calculadora/pegado_matematico.js' %}" defer></script>
+<script src="{% static 'calculadora/teclado.js' %}" defer></script>
+{% if resultado %}<script src="{% static 'calculadora/numeros.js' %}" defer></script>{% endif %}
+{% if resultado.grafica %}
+    {{ resultado.grafica|json_script:"calculo-muestras" }}
+    <script src="{% static 'calculadora/calculo.js' %}" defer></script>
+{% endif %}
+{% endblock %}

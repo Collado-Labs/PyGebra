@@ -1,0 +1,74 @@
+.calculo-entrada {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4, 1rem);
+}
+
+.calculo-entrada .field-group {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
+}
+
+.calculo-entrada .field-group:first-child {
+    flex: 2 1 16rem;
+}
+
+.calculo-valor {
+    font-size: clamp(1.25rem, 3vw, 2rem);
+    margin-block: .35em;
+    overflow-wrap: anywhere;
+}
+
+.calculo-evidencia {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    gap: .9rem 1.4rem;
+    margin-block: 1.4rem;
+}
+
+.calculo-evidencia dt { color: var(--color-muted); }
+.calculo-evidencia dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+.calculo-pasos { padding-inline-start: 1.6rem; }
+.calculo-pasos p { margin-block: .25rem .8rem; overflow-wrap: anywhere; }
+
+.calculo-grafica {
+    --calculo-fondo: var(--color-surface);
+    --calculo-curva: var(--color-brand);
+    --calculo-tinta: var(--color-text);
+    --calculo-rejilla: var(--color-border);
+    --calculo-guia: var(--color-warning);
+    margin: 1.35rem 0 0;
+}
+
+.calculo-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-block: .7rem;
+}
+
+/* Al enfocar, la capa se amplía pero los trazos conservan su grosor. */
+.calculo-svg [data-calculo-capa] :is(path, circle) { vector-effect: non-scaling-stroke; }
+
+.calculo-controles {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .45rem .75rem;
+    margin-block: .6rem;
+}
+
+.calculo-controles[hidden] { display: none; }
+.calculo-controles output { flex-basis: 100%; min-height: 1.5em; }
+.calculo-controles .field-select { width: auto; }
+.calculo-controles input[type="range"] { flex: 1 1 10rem; min-width: 0; min-height: 44px; margin: 0; accent-color: var(--color-brand); }
+
+@media (forced-colors: active) {
+    .calculo-grafica {
+        --calculo-fondo: Canvas;
+        --calculo-curva: CanvasText;
+        --calculo-tinta: CanvasText;
+        --calculo-rejilla: GrayText;
+        --calculo-guia: Highlight;
+    }
+}

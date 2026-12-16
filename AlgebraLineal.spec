@@ -4,6 +4,7 @@ from pathlib import Path
 import runpy
 
 from PyInstaller.building.build_main import Analysis, COLLECT, EXE, PYZ
+from PyInstaller.utils.hooks import copy_metadata
 
 
 PROJECT_ROOT = Path(SPECPATH).resolve()
@@ -45,6 +46,8 @@ datas = [
     (str(TYPST_DIR / "LICENSE"), "typst"),
     (str(TYPST_DIR / "NOTICE"), "typst"),
 ]
+
+datas += copy_metadata("sympy", recursive=True)  # Licencias de SymPy y mpmath (PR #124).
 
 hiddenimports = [
     "frontend.web.algebra_web.settings",
@@ -92,6 +95,7 @@ hiddenimports = [
     # encuentra la raíz del proyecto (settings vive en frontend/web/algebra_web).
     "frontend.web.calculadora.templatetags",
     "frontend.web.calculadora.templatetags.componentes",
+    "frontend.web.calculadora.templatetags.calculo",
     "frontend.web.calculadora.templatetags.numeros",
     "frontend.web.calculadora.templatetags.raices",
     "backend.vectores",

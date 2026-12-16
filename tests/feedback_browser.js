@@ -192,6 +192,26 @@
             w = await post(frame, '[name="confirmacion"][data-calculo]');
             igual(Boolean(q(w, '#resultado')), true);
         }],
+        ["ED: el error de la condición inicial se lee bajo el foco y se corrige", "/ecuaciones-diferenciales/ordinarias/", {}, async (w, frame) => {
+            valor(w, '[name="expresion"]', "y′ = 1"); valor(w, '[name="inicial"]', "0"); w = await post(frame);
+            const input = q(w, '[name="inicial"]'); const error = q(w, '#id_inicial_error');
+            igual(w.document.activeElement, input); igual(input.getAttribute('aria-invalid'), 'true');
+            igual(input.getAttribute('aria-describedby').split(' '), ['id_inicial_helptext', 'id_inicial_error']);
+            igual(error.textContent.trim(), "Separa dos o tres valores con punto y coma.");
+            const caja = error.getBoundingClientRect(); const dock = q(w, '.math-keyboard[data-abierto]');
+            igual(caja.height > 0 && caja.top >= 0 && caja.bottom <= (dock ? dock.getBoundingClientRect().top : w.innerHeight), true);
+            valor(w, '[name="inicial"]', "0; 1"); w = await post(frame);
+            igual(Boolean(q(w, '#resultado')), true); igual(q(w, '[aria-invalid="true"]'), null);
+        }],
+        ["AV sin JS: mensaje visible, asociado y corregible", "/analisis-vectorial/geometria/", {sinJS: true}, async (w, frame) => {
+            q(w, '[name="u"]').value = "1"; q(w, '[name="v"]').value = "1;0"; w = await post(frame);
+            const input = q(w, '[name="u"]'); const error = q(w, '#id_u_error');
+            igual(input.getAttribute('aria-invalid'), 'true');
+            igual(input.getAttribute('aria-describedby').split(' '), ['id_u_helptext', 'id_u_error']);
+            igual(error.textContent.trim(), "Separa los valores con punto y coma.");
+            igual(error.getClientRects().length > 0, true); igual(q(w, '#resultado'), null);
+            input.value = "1; 0"; w = await post(frame); igual(Boolean(q(w, '#resultado')), true);
+        }],
     ];
     let passed = 0;
     for (const [nombre, ruta, opciones, test] of casos) {

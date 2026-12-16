@@ -4,7 +4,7 @@
 
 ## Instalar como usuario
 
-1. Descarga `PyGebra-Setup-x.y.z.exe` desde la [última release estable](https://github.com/Collado-Labs/Algebra-Lineal/releases/latest).
+1. Descarga `PyGebra-Setup-x.y.z.exe` desde la [última release estable](https://github.com/Collado-Labs/PyGebra/releases/latest).
 2. Ejecuta el instalador: decide si quieres un acceso directo en el escritorio y
    pulsa **Instalar**.
 3. Abre **PyGebra** desde el menú Inicio o el acceso directo opcional del escritorio.
@@ -31,10 +31,12 @@ antes de iniciar y muestra un mensaje legible si falta. La desinstalación elimi
 los archivos y accesos directos de PyGebra; conserva WebView2, que puede ser
 utilizado por otras aplicaciones.
 
-PyGebra guarda solo tus preferencias de presentación (tema, Exacto/Decimal y
-precisión) en `%LOCALAPPDATA%\PyGebra\preferencias.json`, fuera de la carpeta
-instalada. Las actualizaciones lo conservan y la desinstalación no lo borra;
-puedes eliminarlo a mano para volver a los valores iniciales.
+PyGebra guarda tus datos fuera de la carpeta instalada, en `%LOCALAPPDATA%\PyGebra`:
+las [preferencias de presentación](interfaz.md#escritorio) en `preferencias.json` y
+el [cuaderno de resoluciones](resoluciones.md#dónde-se-guarda) en
+`resoluciones.sqlite3`. Las actualizaciones los conservan y la desinstalación no
+los borra. Borra `preferencias.json` para volver a los valores iniciales; antes de
+tocar el cuaderno, copia el archivo con PyGebra cerrada.
 
 ## Actualizar PyGebra
 
@@ -262,6 +264,24 @@ entrada de PyGebra en Aplicaciones y un único acceso en Inicio y en el escritor
 por la prueba en el grupo antiguo debe sobrevivir a actualización y
 desinstalación; el script retira únicamente ese archivo de prueba al terminar.
 
+### Nombre del repositorio y generaciones del actualizador
+
+El actualizador instalado no cambia al cambiar el código: cada versión sigue
+pidiendo la ruta con la que se compiló.
+
+| Versión instalada | Pide a GitHub | Respuesta de GitHub |
+|---|---|---|
+| Hasta 0.21.0 | `Collado-Labs/Algebra-Lineal` | API: `301` a `api.github.com/repositories/1339068165/…`. Descargas: `301` a `Collado-Labs/PyGebra/…` |
+| Desde 0.22.0 | `Collado-Labs/PyGebra` | Directa, sin depender del nombre anterior |
+
+Las descargas terminan en ambos casos en `release-assets.githubusercontent.com`
+(comprobado con la release v0.21.0 el 2026-12-12). **Obligación de
+mantenimiento:** en la organización no debe crearse ningún repositorio ni fork
+llamado `Algebra-Lineal`; GitHub
+[elimina la redirección](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository)
+al reutilizar el nombre, y las instalaciones hasta 0.21.0 dejarían de
+actualizarse solas.
+
 ### Autoactualización desde la app instalada
 
 `-AutoUpdate` recorre lo que hace un usuario en **Actualizaciones**: la versión
@@ -277,7 +297,8 @@ candidato como base (sin acceso de escritorio).
 | Botón de la página | Sustituido: el script pide los mismos `POST /actualizaciones/<paso>/` que envía `actualizaciones.js` y sigue `/actualizaciones/estado/` |
 | Instalador candidato: espera al mutex, `[InstallDelete]`, accesos, registro y reapertura | Real |
 | Preferencias en `%LOCALAPPDATA%\PyGebra` guardadas desde la base | Real (se comprueban en las dos aperturas y tras desinstalar) |
-| GitHub (`api.github.com` y `github.com/.../releases/download/`) | **Simulado**: un proxy HTTPS local (`HTTPS_PROXY`) sirve el candidato y un `SHA256SUMS.txt` con su SHA-256. Las descargas no pasan por la redirección de GitHub a su CDN |
+| GitHub (`api.github.com` y `github.com/.../releases/download/`) | **Simulado**: un proxy HTTPS local (`HTTPS_PROXY`) sirve el candidato y un `SHA256SUMS.txt` con su SHA-256. Responde `301` al nombre anterior como GitHub; las descargas no pasan por su CDN |
+| Actualizador del candidato, ya instalado | Real hasta verificar la descarga: busca, descarga y comprueba una versión ficticia posterior, que no instala. Solo puede pedir las rutas canónicas |
 | Certificado de GitHub | **Simulado**: una CA temporal se añade a `LocalMachine\Root` solo durante la prueba y se retira al terminar |
 
 También ensaya dos fallos con la app abierta: GitHub no disponible
@@ -290,9 +311,9 @@ permisos de administrador. Para probarlo en local, mapea en una Sandbox los dos
 instaladores y el script, y ejecuta en ella:
 
 ```powershell
-$sha256 = (Get-FileHash C:\Pruebas\PyGebra-Setup-0.21.0.exe -Algorithm SHA256).Hash
-.\test_windows_distribution.ps1 -InstallerPath C:\Pruebas\PyGebra-Setup-0.21.0.exe `
-  -PreviousInstallerPath C:\Pruebas\PyGebra-Setup-0.20.3.exe -AutoUpdate -InstallerSha256 $sha256
+$sha256 = (Get-FileHash C:\Pruebas\PyGebra-Setup-0.22.0.exe -Algorithm SHA256).Hash
+.\test_windows_distribution.ps1 -InstallerPath C:\Pruebas\PyGebra-Setup-0.22.0.exe `
+  -PreviousInstallerPath C:\Pruebas\PyGebra-Setup-0.21.0.exe -AutoUpdate -InstallerSha256 $sha256
 ```
 
 La Sandbox puede tener la red desactivada: así se comprueba además que la base no

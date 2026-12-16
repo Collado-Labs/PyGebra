@@ -34,7 +34,7 @@
         </nav>
         <article class="destacado">
             <div class="destacado-escena" data-diorama="{{ area.id }}" data-tema="{{ inicial.categoria.id }}">
-                {% include "calculadora/components/diorama.html" with area_id=area.id %}
+                {% include "calculadora/components/diorama.html" with area_id=area.id chip=area.chip %}
             </div>
             {% for categoria, herramientas in categorias %}
                 {% for herramienta in herramientas %}

@@ -26,24 +26,19 @@ from frontend.web.calculadora.teclados import (
 from .adaptador import Linea, Tabla, ejecutar, procedimiento, trazar_backend
 from .algebra import DIALOGOS_ALGEBRA, campo_de_error, combinacion_vectores_maxima, preparar_algebra
 from .conjuntos import (
-    DIALOGOS_CONJUNTOS, GraficaConjuntos, cardinalidad, preparar_conjuntos, relaciones,
+    DIALOGOS_CONJUNTOS, GraficaConjuntos, preparar_conjuntos,
     representacion, resolver_conjuntos,
 )
 from .componentes import ArchivosBackend, EntradaComando, Ficha, MenuOpciones, Paleta, TablaInteractiva
-from .dialogos import Campo, DIALOGOS, ErrorEntrada
+from .dialogos import Campo, ErrorEntrada
 
 from .graficas import Grafica
 from .marca import logotipo
 from .historial import Ejercicio, Historial
-from .navegacion import HERRAMIENTAS, Navegacion
+from .navegacion import DIALOGOS_CONSOLA, HERRAMIENTAS, Navegacion
 from .raices import DIALOGOS_RAICES, _CAMPOS_VISTA, curva, mensaje_previsualizacion, preparar_raices
 
 
-_DIALOGOS = {
-    **DIALOGOS, **DIALOGOS_ALGEBRA, **DIALOGOS_RAICES,
-    "relaciones-conjuntos": relaciones,
-    "cardinalidad-conjuntos": cardinalidad,
-}
 _VISUALES = set(DIALOGOS_RAICES) | DIALOGOS_CONJUNTOS
 _ERRORES_DISCO = (OSError, ValueError, KeyError, sqlite3.Error)
 
@@ -365,7 +360,7 @@ class PyGebra(App):
         return self._campos
 
     def recalcular_campos(self):
-        self._campos = _DIALOGOS[self.comando.id](self.datos)
+        self._campos = DIALOGOS_CONSOLA[self.comando.id](self.datos)
 
     def campo_actual(self):
         return self.campos()[self.paso]

@@ -1,0 +1,35 @@
+{% load calculo componentes %}
+<figure class="panel calculo-grafica" data-operacion="{{ operacion_calculo }}" aria-labelledby="calculo-grafica-titulo">
+    <figcaption>
+        <h3 class="panel-title" id="calculo-grafica-titulo">{% if resultado.grafica.sondeo_infinito %}Hacia {{ resultado.destino.exacto }}{% elif operacion_calculo == "limite" %}Acercamiento a un punto{% elif operacion_calculo == "definida" %}Contribuciones de la integral{% elif resultado.tangente %}De la secante a la tangente{% else %}La curva de f{% endif %}</h3>
+        <p class="field-help">Curva muestreada. {% if resultado.grafica.polos %}El trazo vertical marca una asíntota. {% endif %}{% if resultado.grafica|hay_huecos_calculo %}Un círculo abierto indica un punto excluido. {% endif %}{% if resultado.tangente %}La secante es continua y la tangente, discontinua. {% endif %}{% if resultado.grafica.referencia != None %}Límite demostrado en el trazo horizontal y = {{ resultado.valor.exacto }}. {% endif %}{% if resultado.grafica.regiones %}Relleno liso para f positiva y rayado para f negativa.{% endif %}</p>
+    </figcaption>
+    {{ resultado.grafica|figura_calculo }}
+    <div class="calculo-controles" data-calculo-controles hidden>
+        <button type="button" class="btn btn-secondary" data-calculo-zoom aria-pressed="false">Enfocar la curva</button>
+        <button type="button" class="btn btn-secondary" data-calculo-restablecer>Vista inicial</button>
+    </div>
+    {% if resultado.grafica.sondeo_infinito or resultado.grafica.sondeos.izquierda or resultado.grafica.sondeos.derecha %}
+        <div class="calculo-controles" data-calculo-sondeo hidden>
+            {% if not resultado.grafica.sondeo_infinito %}
+            <label for="calculo-direccion">Lado de la muestra</label>
+            <select class="field-select" id="calculo-direccion">
+                {% if resultado.grafica.sondeos.izquierda %}<option value="izquierda"{% if resultado.lado == "izquierda" %} selected{% endif %}>Izquierda</option>{% endif %}
+                {% if resultado.grafica.sondeos.derecha %}<option value="derecha"{% if resultado.lado != "izquierda" %} selected{% endif %}>Derecha</option>{% endif %}
+            </select>
+            {% endif %}
+            <label for="calculo-distancia">{% if resultado.grafica.sondeo_infinito %}Aumentar |x|{% else %}Acercar muestra{% endif %}</label>
+            <input type="range" id="calculo-distancia" min="0" max="5" value="0">
+            <output for="calculo-direccion calculo-distancia" aria-live="polite"></output>
+        </div>
+        {% disclosure titulo="Leer las muestras" id="calculo-tabla-muestras" nivel=4 %}
+            {% if resultado.grafica.sondeo_infinito %}
+                {% include "calculadora/modules/calculo/muestras.html" with lado=resultado.destino.exacto muestras=resultado.grafica.sondeo_infinito %}
+            {% else %}
+                {% for lado, muestras in resultado.grafica.sondeos.items %}
+                    {% if muestras %}{% include "calculadora/modules/calculo/muestras.html" %}{% endif %}
+                {% endfor %}
+            {% endif %}
+        {% enddisclosure %}
+    {% endif %}
+</figure>

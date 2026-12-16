@@ -37,6 +37,9 @@ def corta(ejercicio):
     return f"Ej. {ejercicio['numero']}" if ejercicio.get("numero") else (ejercicio.get("nombre") or "Ejercicio")
 
 
+_NOTACION_DE_HOJA = (catalogo.CALCULO, catalogo.ECUACIONES_DIFERENCIALES, catalogo.ANALISIS_VECTORIAL)
+
+
 def preparar_resoluciones(filas):
     """Metadatos de cada resolución (o referencia) listos para la plantilla: fecha, herramienta, enlace y estado."""
     from .servicio import url_reabrir
@@ -47,6 +50,8 @@ def preparar_resoluciones(filas):
         fila["fecha"] = fecha(fila["creado"])
         fila["herramienta_nombre"] = herramienta.nombre if herramienta else fila["herramienta"]
         fila["chip"] = herramienta.categoria.chip if herramienta else ""
+        # Cálculo, ED y AV guardan la notación del motor (3·x^2); su hoja la escribe 3x² y aquí también.
+        fila["notacion"] = bool(herramienta) and herramienta.area in _NOTACION_DE_HOJA
         # El nombre por defecto ya empieza por la herramienta o su método: no se repite encima.
         fila["mostrar_herramienta"] = not fila["nombre"].startswith(fila["herramienta_nombre"])
         if fila["estado"] == "ok" and fila["ruta"] not in adaptadores:

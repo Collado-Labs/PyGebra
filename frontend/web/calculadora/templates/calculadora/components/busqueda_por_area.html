@@ -1,0 +1,10 @@
+{# El buscador mueve estas mismas filas al listar coincidencias y las devuelve al limpiar. #}
+<ul class="tool-list canal-herramientas" hidden>
+    {% for categoria, herramientas in categorias %}
+        {% for herramienta in herramientas %}
+            <li class="tool-item" data-herramienta="{{ herramienta.id }}" data-indice="{{ herramienta.indice }}">
+                {% include "calculadora/components/tool_link.html" with mostrar_categoria=True mostrar_estado=True %}
+            </li>
+        {% endfor %}
+    {% endfor %}
+</ul>

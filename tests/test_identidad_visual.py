@@ -66,7 +66,8 @@ class PruebasIdentidadVisual(SimpleTestCase):
     def test_inicio_eleva_identidad_y_areas(self):
         respuesta = self.client.get(reverse("calculadora:inicio"))
         self.assertContains(respuesta, "Aprende resolviendo")
-        self.assertContains(respuesta, "¿Qué quieres explorar hoy?")
+        self.assertContains(respuesta, '<h2 id="explorar-title">¿Qué quieres explorar hoy?</h2>', html=True)
+        self.assertContains(respuesta, "Elige una para ver sus temas y herramientas.")
         self.assertContains(respuesta, "home-hero")
         self.assertContains(respuesta, 'role="search"')
         self.assertContains(respuesta, "tool-link")

@@ -205,7 +205,10 @@ del PDF (secciones y ejercicios) se generan solos.
   datos tengan una forma inesperada o una magnitud que no se pueda representar
   (`ArithmeticError`): aviso en su lugar, traza en el registro y el resto compuesto. Las
   resoluciones antiguas se leen con los mismos adaptadores con los que se reabren en su
-  herramienta; nada se recalcula ni se reescribe en el cuaderno.
+  herramienta; nada se recalcula ni se reescribe en el cuaderno. Una ED del esquema 1
+  (`lectura_edo_anterior`, la marca con la que la herramienta la reabre) lleva en su resultado,
+  en los tres niveles, la nota *Cálculo histórico*: aquella revisión podía leer evaluaciones de y
+  o de sus derivadas como productos. Se conserva sin recalcular ni calificar.
 
 ### Contenido ancho
 
@@ -219,9 +222,32 @@ Nada se recorta. Antes de componer, el modelo estima el ancho de cada pieza:
 - los pasos de eliminación caben en una, dos o más columnas según su ancho.
 
 Si una pieza sigue sin caber, la plantilla la reduce midiendo su ancho real, nunca por
-debajo del 78 % del tamaño de texto. Lo que aun así desbordara queda marcado en el PDF
-con `<desborde>`, que las pruebas consultan con `typst query`; en los casos límite de las
-pruebas no hay ninguno.
+debajo del 78 % del tamaño de texto (`<escalado>`). Una fórmula que ni así cabe se
+parte en líneas (`<formula-partida>`), y solo en puntos seguros que `escritura.py` señala
+sobre el árbol de nodos:
+
+- en sus relaciones (`=`, `≈`) y en los signos `+`/`−` entre términos, nunca en el signo
+  inicial ni tras «(»; la línea que continúa empieza con el signo, con su espaciado;
+- entre las componentes de un vector o una tupla ancha, cada una al inicio de su línea;
+- nunca dentro de una fracción, un radical, una potencia, una función, un valor absoluto,
+  una norma ni una matriz: esas piezas pasan enteras a la línea siguiente.
+
+La plantilla llena cada línea midiendo el texto real y cierra en cada una los paréntesis
+que siguen abiertos con un delimitador a su altura, así que el contenido no cambia: solo
+su composición (no hay puntos suspensivos ni términos omitidos). Como las demás
+ecuaciones en bloque, una fórmula partida puede seguir en la página siguiente, siempre
+entre líneas completas. Una fórmula que cabe, o que cabe reducida, se escribe igual que
+antes. Las palabras de prosa de 40 o más caracteres sin espacios (una entrada como
+`(x+y+1)^8` repetida) admiten corte tras sus operadores y antes de un menos, que no se
+duplica al partir.
+
+Lo que aun así desbordara (un número de más de unas 110 cifras, que no se parte) queda
+marcado con `<desborde>` y **no se entrega**: la plantilla aborta la compilación con
+`PYGEBRA-DESBORDE n EN «Ejercicio · Herramienta»`, `motor.compilar` lo convierte en
+`motor.Desborde` y el trabajo termina en error con un motivo legible (dónde está, por qué
+y qué hacer) que la página Exportar muestra con y sin JavaScript. El cuaderno no cambia.
+`motor.consultar` pasa `--input desbordes=listar` para que las pruebas puedan seguir
+listando las marcas.
 
 ### Gráficas de los métodos de raíces
 
@@ -464,6 +490,14 @@ página Exportar dice cómo obtenerlo y el resto de la app funciona igual.
   dos diseños, contenido hostil, casos límite sin desbordes, huella y reutilización,
   cancelación, guardado atómico, limpieza de temporales y vistas. Con
   `PYGEBRA_REQUIERE_TYPST=1` (CI) falla si falta el compilador en lugar de omitir.
+- `tests/test_exportacion_formulas.py` (PDF-01): los cortes seguros sobre el árbol
+  (reconstruyen exactamente la fórmula, sin cortes en signos iniciales ni dentro de
+  estructuras anidadas) y, con el compilador, la curva de grado 8 (fixture histórica de
+  AV), el gradiente de `(x+y+1)^8` y la ED `y′=(x+2)^12` sin desbordes en los cuatro pares
+  diseño/papel, los controles sin partir, las fixtures ED/AV sin cambios y el desborde
+  residual (coeficientes de 130 cifras) como error con lugar, sin PDF, también por la
+  vista real; la nota de las ED del esquema 1 en cada nivel (no en las nuevas) y un reintento
+  inmediato tras un fallo, que ya no pierde su carpeta temporal.
 - `tests/exportacion_browser.py`/`.js` (9 casos, en la selección de CI): accesos desde el
   borrador y la selección, composición automática con el PDF real, *Más opciones*
   plegado, recomposición al cambiar el detalle, cambios rápidos, cancelación, proyecto

@@ -18,12 +18,20 @@
 - **Textual** construye la consola interactiva. **Matplotlib** y **textual-image**
   permiten mostrar gráficas en terminales compatibles. **plotext** ofrece una
   gráfica de texto como alternativa. **colorama** da color al menú clásico.
+- **SymPy** representa y transforma las expresiones de [Cálculo](calculo.md).
+- **truststore** (solo Windows) valida los certificados del actualizador con el
+  almacén del sistema.
+- **platformdirs** localiza la carpeta de datos del historial de la consola.
 - **PyInstaller** está en el grupo `dev` y empaqueta la aplicación Windows.
   **Inno Setup** se instala aparte para [construir el instalador](instalacion-windows.md#construir-el-instalador).
+- Fuera de uv: el compilador **Typst** fijado para el PDF
+  (`scripts/obtener_typst.py`) y **Node 22** para las
+  [pruebas de navegador](pruebas.md#navegador-en-ci).
 
-Los cálculos y la interpretación de los sistemas siguen apoyándose en nuestra
-implementación del backend y en la biblioteca estándar (`random`, `fractions` y
-`re`).
+Álgebra lineal, sistemas numéricos, raíces, conjuntos, ED y AV calculan con
+nuestra implementación del backend y la biblioteca estándar (`fractions`,
+`decimal`, `ast`). [Mantenimiento](mantenimiento.md#dependencias) explica cómo
+revisar versiones y avisos de seguridad.
 
 ## Preparar el entorno
 
@@ -70,6 +78,86 @@ uv run --locked python desktop.py
 El launcher inicia Waitress en loopback y abre pywebview. Consulta
 [Arquitectura](arquitectura.md) para su ciclo de vida y
 [Distribución Windows](instalacion-windows.md) para construir el instalador.
+
+## Incorporar un módulo
+
+El catálogo compartido vive en
+[calculadora/catalogo.py](../frontend/web/calculadora/catalogo.py). Un módulo
+es un objeto `Area` con un ID estable apto para una URL, un nombre, una
+descripción breve y una notación (`chip`). Su destino se genera con el nombre
+Django `calculadora:area` y queda en `/areas/<id>/`.
+
+1. **Reserva el área.** Usa la entrada existente si ya aparece en `AREAS`.
+   Para un dominio nuevo, declara un `Area` y agrégalo a esa tupla. Las
+   áreas se muestran en «Otros» por defecto. `AREAS_PRINCIPALES` contiene
+   los dos módulos que tienen canal propio y enlace directo en la cabecera.
+2. **Implementa una primera herramienta completa.** Crea su formulario,
+   servicio, vista y plantilla siguiendo [Añadir una herramienta](#añadir-una-herramienta).
+   Usa un nombre corto y único en todo el espacio `calculadora`, por ejemplo
+   `estadistica-media`, y regístralo en
+   [calculadora/urls.py](../frontend/web/calculadora/urls.py).
+   Para agrupar rutas, importa `urlpatterns` desde el archivo del módulo e
+   incluye la lista con `path("estadistica/", include(rutas_estadistica))`.
+   Así la URLconf conserva su prefijo de URL y Django sigue resolviendo
+   `calculadora:estadistica-media`.
+3. **Regístrala en el catálogo.** Asocia una `Categoria` al área, inclúyela en
+   `CATEGORIAS` y registra cada `Herramienta` en `HERRAMIENTAS` con su
+   `route_name="calculadora:estadistica-media"` y `estado="disponible"` cuando
+   la ruta ya esté operativa. Por ejemplo, Estadística ya tiene
+   el ID `estadistica`. Su primera herramienta con ruta activa automáticamente
+   su opción en «Otros» y `/areas/estadistica/`. Hasta entonces la opción dice
+   «Próximamente» y esa URL devuelve 404.
+4. **Conecta el cuaderno y PDF.** Registra un `Adaptador` en `ADAPTADORES`
+   de [resoluciones/registro.py](../frontend/web/calculadora/resoluciones/registro.py)
+   y un presentador en `PRESENTADORES` de
+   [exportacion/presentadores/__init__.py](../frontend/web/calculadora/exportacion/presentadores/__init__.py).
+   Ambos registros usan el nombre corto de la ruta, como `estadistica-media`.
+   Define qué datos del resultado se archivan, conserva sus esquemas de lectura
+   y compón el PDF a partir de los datos guardados. Consulta
+   [Incorporar una herramienta a la exportación](exportacion.md#incorporar-una-herramienta).
+5. **Verifica el recorrido.** Abre Inicio, la lista del área y el enlace directo
+   a la herramienta. Inspecciona el buscador, las migas y el ancla
+   `/areas/<id>/#<categoria>`. Prueba guardar, reabrir y exportar un resultado.
+   Conserva los IDs y nombres de rutas existentes para mantener los documentos
+   históricos y los enlaces compartidos. La suite de navegación comprueba que
+   cada herramienta disponible tiene una ruta resoluble bajo `calculadora`.
+
+El cuaderno selecciona adaptadores solo para rutas cuyo espacio de nombres
+sea exactamente `calculadora` y genera enlaces de reapertura con
+`calculadora:<nombre_corto>`. Se comprobó que una vista bajo un espacio
+anidado puede calcular y mostrar el resultado, pero omite el guardado. También
+se reprodujo que un nombre local `inicio` en un espacio anidado marca a la vez
+«Inicio» y «Otros». Usa prefijos de URL y nombres cortos únicos como en el
+paso 2 para mantener esos contratos.
+
+Cada equipo puede desarrollar las vistas, formularios, rutas, recursos y
+pruebas de su dominio en archivos propios. Pueden habilitarlo en su PR con las
+entradas de catálogo y la conexión de sus URLs. Inicio, «Otros» y el explorador
+se actualizan con el registro. En Estudio, un área sin ilustración propia recibe
+un rincón «por estrenar»: cajas de mudanza con su `Area.chip` escrito, en Inicio,
+en «Otros» y en el explorador. La ficha funciona con los textos del catálogo. Una ilustración o
+muestra específica se puede añadir en los componentes
+[diorama](../frontend/web/calculadora/templates/calculadora/components/diorama.html)
+y [muestra](../frontend/web/calculadora/templates/calculadora/components/muestra.html)
+cuando aporte contexto.
+
+### Integración posterior con la consola
+
+[terminal/navegacion.py](../frontend/terminal/navegacion.py) toma del catálogo
+los IDs, el orden y los nombres de las áreas. El menú `/resolver` solo muestra
+comandos que tienen un diálogo en `DIALOGOS_CONSOLA`. Así una herramienta
+gráfica se puede entregar antes de su adaptación a Textual.
+
+Para habilitarla en la consola, registra el diálogo en `DIALOGOS_CONSOLA`
+con el ID del comando y adapta los campos al
+formulario y a la vista en [terminal/interfaz.py](../frontend/terminal/interfaz.py)
+según corresponda. El
+[adaptador](../frontend/terminal/adaptador.py) resuelve
+`calculadora:<id_del_comando>`. Conviene que el ID de la herramienta y el
+nombre corto de la ruta coincidan. Consulta las variantes existentes para raíces
+y operaciones vectoriales cuando varias rutas o comandos compartan herramienta.
+Verifica la apertura del diálogo, el cálculo y la reapertura desde el historial
+usando su ID estable.
 
 ## Añadir una herramienta
 
@@ -120,7 +208,8 @@ de cálculo existentes en [Algoritmos](algoritmos.md).
 
 ## Integración y entrega
 
-Trabaja en `feature/*` desde el `develop` actualizado y abre un PR a `develop`.
+Trabaja en una rama `feature/*`, `fix/*`, `docs/*` o `test/*` desde el `develop`
+actualizado y abre un PR a `develop`.
 La promoción estable se realiza mediante otro PR de `develop` a `main`,
 conservando ambas historias. No uses reset ni force-push para igualarlas.
 El merge a `main` dispara Release: valida el SHA del push, reutiliza CI y crea

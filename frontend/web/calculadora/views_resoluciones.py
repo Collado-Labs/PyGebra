@@ -26,6 +26,7 @@ from . import catalogo
 from .resoluciones import organizacion
 from .resoluciones.almacen import MAX_NOMBRE, AlmacenFuturo, AlmacenNoDisponible, Conflicto, almacen
 from .resoluciones.servicio import NO_DISPONIBLE, url_reabrir
+from .templatetags.componentes import notacion_texto
 
 
 FILTROS = ("q", "herramienta", "desde", "hasta")
@@ -117,7 +118,10 @@ def _filtros(datos):
 def _coincide(fila, consulta, contexto):
     if not consulta:
         return True
-    textos = (fila["nombre"], fila.get("resumen") or "", fila["herramienta_nombre"], *contexto)
+    resumen = fila.get("resumen") or ""
+    textos = (fila["nombre"], resumen, fila.get("respuesta_general", ""), fila["herramienta_nombre"], *contexto)
+    if fila["notacion"]:
+        textos += (notacion_texto(resumen),)
     return all(any(termino in catalogo.normalizar(texto) for texto in textos) for termino in consulta)
 
 

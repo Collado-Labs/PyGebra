@@ -1,0 +1,155 @@
+{
+  "contrato": "pygebra.resolucion",
+  "version": 1,
+  "app": "0.21.0",
+  "creado": "2026-12-01T12:00:00-06:00",
+  "herramienta": {
+    "id": "ecuaciones-ordinarias",
+    "nombre": "Ecuaciones ordinarias",
+    "ruta": "ecuaciones-ordinarias",
+    "esquema": 1
+  },
+  "entrada": {
+    "expresion": [
+      "y′=y(0)"
+    ],
+    "inicial": [
+      "0;2"
+    ],
+    "metodo": [
+      "auto"
+    ]
+  },
+  "resultado": {
+    "resultado": {
+      "titulo": "Integración directa",
+      "pasos": [
+        {
+          "titulo": "Lleva todos los términos al primer miembro",
+          "formula": "y′ = 0",
+          "detalle": "EDO lineal de orden 1."
+        },
+        {
+          "titulo": "Integra los dos miembros",
+          "formula": "∫ (0) dx = 0 + C",
+          "detalle": "C es una constante real."
+        },
+        {
+          "titulo": "Aplica la condición inicial",
+          "formula": "C = 2 − (0) = 2",
+          "detalle": ""
+        }
+      ],
+      "respuesta": "y(x) = 2",
+      "estado": "exacto",
+      "restricciones": [
+        "Válida para todo x real."
+      ],
+      "grafica": {
+        "x": [
+          -4.0,
+          4.0
+        ],
+        "y": [
+          -2.0,
+          6.0
+        ],
+        "series": [
+          {
+            "tipo": "campo",
+            "nombre": "Pendientes locales",
+            "puntos": [
+              [
+                -0.17,
+                2.0
+              ],
+              [
+                0.17,
+                2.0
+              ],
+              null
+            ]
+          },
+          {
+            "tipo": "curva",
+            "nombre": "Solución particular",
+            "puntos": [
+              [
+                -4.0,
+                2.0
+              ],
+              [
+                0.0,
+                2.0
+              ],
+              [
+                4.0,
+                2.0
+              ]
+            ]
+          },
+          {
+            "tipo": "puntos",
+            "nombre": "Condición ingresada",
+            "puntos": [
+              [
+                0.0,
+                2.0
+              ]
+            ]
+          }
+        ],
+        "titulo": "Campo de pendientes",
+        "descripcion": "Cada segmento muestra la inclinación de una solución en ese punto. Los puntos donde la pendiente no está definida se omiten. Condición ingresada (0, 2). La tabla y la curva muestran muestras aproximadas de la solución particular."
+      },
+      "tabla": {
+        "encabezado": [
+          "x (≈)",
+          "y (≈)"
+        ],
+        "filas": [
+          [
+            "-4",
+            "2"
+          ],
+          [
+            "-3",
+            "2"
+          ],
+          [
+            "-2",
+            "2"
+          ],
+          [
+            "-1",
+            "2"
+          ],
+          [
+            "0",
+            "2"
+          ],
+          [
+            "1",
+            "2"
+          ],
+          [
+            "2",
+            "2"
+          ],
+          [
+            "3",
+            "2"
+          ],
+          [
+            "4",
+            "2"
+          ]
+        ]
+      },
+      "enunciado": "y′=y(0) · Condición inicial: 0; 2",
+      "formula_resultado": true
+    }
+  },
+  "resumen": "y(x) = 2",
+  "grafica": null
+}

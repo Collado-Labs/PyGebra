@@ -19,7 +19,8 @@ Para incorporar una herramienta basta con añadir su ``Adaptador``:
 - ``errores_parciales``: un resultado se guarda aunque el formulario marque errores en
   algunas filas (expresiones múltiples).
 - ``por_consulta``: la vista sabe rellenar su editor desde la consulta GET (Conjuntos).
-- ``resumen(contexto)``: una línea con la respuesta, para el cuaderno.
+- ``resumen(contexto)``: respuesta general sin recortar, también para buscar.
+- ``destacar(resultado, general)``: respuesta preferente de la ficha cuando hay varias.
 - ``grafica(contexto)``: muestras que la página pide aparte y la exportación necesitará.
 
 ``docs/resoluciones.md`` explica cómo registrar una herramienta nueva.
@@ -28,6 +29,22 @@ Para incorporar una herramienta basta con añadir su ``Adaptador``:
 import math
 from dataclasses import dataclass, field
 from typing import Callable
+
+from ..catalogo import HERRAMIENTAS_VECTORIALES
+from . import contrato
+
+
+LIMITE_RESUMEN = 160
+VER_COMPLETO = "Ver resultado completo"
+
+
+def _abreviar(texto, resultado):
+    """Una fórmula cabe entera o se remite a la hoja, sin adivinar dónde termina un término."""
+    if len(texto) <= LIMITE_RESUMEN:
+        return texto
+    titulo = resultado.get("titulo") if isinstance(resultado, dict) else None
+    breve = f"{titulo} • {VER_COMPLETO}" if titulo else VER_COMPLETO
+    return breve if len(breve) <= LIMITE_RESUMEN else VER_COMPLETO
 
 
 def _ligado(form, datos, resultado):
@@ -54,6 +71,7 @@ class Adaptador:
     preparar: Callable | None = None
     errores_parciales: bool = False
     anteriores: dict = field(default_factory=dict)
+    destacar: Callable | None = None
 
     def es_valida(self, contexto):
         """Hubo resultado, no espera una confirmación de costo y el formulario no tiene errores."""
@@ -79,11 +97,18 @@ class Adaptador:
             resultado = self.anteriores[version](resultado)
         return resultado
 
-    def resumir(self, contexto):
+    def textos(self, contexto):
+        """Ficha y respuesta general de la misma resolución, sin ejecutar el motor."""
         try:
-            return str(self.resumen(contexto) or "")[:160]
+            general = str(self.resumen(contexto) or "")
+            resultado = contexto.get("resultado")
+            ficha = self.destacar(resultado, general) if self.destacar else general
+            return _abreviar(ficha, resultado), general
         except (KeyError, TypeError, AttributeError, IndexError, ValueError):
-            return ""
+            return "", ""
+
+    def resumir(self, contexto):
+        return self.textos(contexto)[0]
 
     def graficar(self, contexto):
         if self.grafica is None:
@@ -199,7 +224,129 @@ def _iterativos_v1(resultado):
     return resultado
 
 
+def _edo_v1(datos):
+    """Conserva el resultado previo al cambio de lectura de y y sus derivadas."""
+    return datos | {"lectura_edo_anterior": True}
+
+
+def _muestreo_anterior(datos):
+    """ED 2 y AV 1. El aviso vive solo en la lectura de documentos con muestras."""
+    resultado = datos.get("resultado")
+    if not isinstance(resultado, dict):
+        raise ValueError("Falta el resultado de análisis.")
+    if resultado.get("grafica") or resultado.get("tabla"):
+        return datos | {"muestreo_anterior": (
+            "Estos datos del plano provienen de una revisión anterior del muestreo. "
+            "Algunas muestras podían perder precisión. Se conservan sin recalcular.")}
+    return datos
+
+
+def _notacion_anterior(inicio, aviso):
+    """Aviso en memoria para una traza guardada con la escritura anterior; no toca pasos ni valores."""
+    def leer(datos):
+        resultado = datos.get("resultado")
+        pasos = (resultado.get("pasos") if isinstance(resultado, dict) else None) or ()
+        if any(isinstance(paso, dict) and str(paso.get("formula", "")).startswith(inicio) for paso in pasos):
+            return datos | {"procedimiento_anterior": aviso}
+        return datos
+    return leer
+
+
+_REVISION = ("El procedimiento proviene de una revisión anterior de la notación y se conserva sin recalcular. "
+             "Este aviso trata solo de cómo está escrito. ")
+_factor_anterior = _notacion_anterior(
+    "(μy)′", _REVISION + "En «(μy)′ = μ (q)», el factor μ(x) multiplica a q(x): no es μ evaluada en q. "
+    "Si aparece y₀ − Y(x₀), es la constante de la solución; en una ecuación homogénea, Y(x) = 0.")
+_proyeccion_anterior = _notacion_anterior(
+    "proyᵦ(A) = (", _REVISION + "En la proyección, el paréntesis que multiplica a B divide A · B entre B · B; "
+    "si alguno es una fracción, sus barras no se leen de izquierda a derecha.")
+
+
+def _puntual_vectorial(resultado, general):
+    valores = {r["rotulo"]: r["valor"] for r in resultado.get("respuestas", ())}
+    if "Gradiente en el punto" in valores:
+        rotulos = ("Gradiente en el punto", "Derivada direccional", "Gradiente")
+    elif "Campo en el punto" in valores:
+        rotulos = ("Campo en el punto", "Divergencia en el punto", "Rotacional en el punto")
+    else:
+        return general
+    # Solo igualdades enteras, por prioridad. El punto medio se leería como producto en la hoja.
+    lineas = [f"{rotulo} = {valores[rotulo]}" for rotulo in rotulos if rotulo in valores]
+    ficha = lineas[0]
+    for linea in lineas[1:]:
+        propuesta = f"{ficha} • {linea}"
+        if len(propuesta) <= LIMITE_RESUMEN:
+            ficha = propuesta
+    return ficha
+
+
+def _vectorial(ruta):
+    anteriores = {}
+    # La agrupación de los cocientes cambia la escritura, sin invalidar la lectura previa.
+    if ruta == "geometria-vectorial":
+        anteriores = {1: _proyeccion_anterior, 2: lambda r: r}
+    elif ruta == "curvas-vectoriales":
+        anteriores = {1: _muestreo_anterior, 2: lambda r: r}
+    elif ruta == "gradiente-direccional":
+        anteriores = {1: lambda r: r}
+    elif ruta in {"campos-vectoriales", "integral-linea"}:
+        anteriores = {1: _muestreo_anterior}
+    puntual = ruta in {"campos-vectoriales", "gradiente-direccional"}
+    return Adaptador(("resultado",), esquema=len(anteriores) + 1, anteriores=anteriores,
+                     resumen=lambda c: c["resultado"]["respuesta"], destacar=_puntual_vectorial if puntual else None)
+
+
+def _resumen_calculo(contexto):
+    resultado = contexto["resultado"]
+    valor = resultado.get("valor")
+    return f"{resultado['simbolo']} = {valor['exacto']}" if valor and resultado.get("simbolo") else resultado["titulo"]
+
+
+def _destacar_calculo(resultado, general):
+    evaluacion = resultado.get("evaluacion")
+    if evaluacion:
+        punto = evaluacion["punto"]["exacto"]
+        if evaluacion["estado"] == "exacto":
+            texto = f"f′({punto}) = {evaluacion['valor']['exacto']}"
+            return texto if len(texto) <= LIMITE_RESUMEN else f"Derivada en el punto • {VER_COMPLETO}"
+        titulo = evaluacion["titulo"].removesuffix(" en el punto")
+        texto = f"{titulo} en x = {punto}"
+        return texto if len(texto) <= LIMITE_RESUMEN else evaluacion["titulo"]
+    if resultado.get("constante") and resultado.get("valor"):
+        familia = general + " + C"
+        return familia if len(familia) <= LIMITE_RESUMEN else f"Familia de primitivas (+ C) • {VER_COMPLETO}"
+    return general
+
+
+def _redondeo_anterior(datos):
+    """Identifica las aproximaciones que la hoja puede mostrar, sin regenerarlas."""
+    try:
+        resultado = datos["resultado"]
+        evaluacion = resultado.get("evaluacion", {})
+        valores = [resultado.get("valor"), evaluacion.get("valor"), resultado.get("imagen"), resultado.get("area")]
+        for bloque in (resultado, evaluacion):
+            valores.extend(lado.get("valor") for lado in bloque.get("laterales", ()))
+        for valor in valores:
+            if valor and any(v.startswith("≈") for v in valor.get("formatos", {}).values()):
+                return datos | {"redondeo_anterior": True}
+    except (KeyError, AttributeError) as error:
+        raise ValueError("Resultado de Cálculo incompleto.") from error
+    return datos
+
+
+_CALCULO = Adaptador(("resultado",), principal="resultado_archivable", resumen=_resumen_calculo,
+                     destacar=_destacar_calculo,
+                     esquema=2, anteriores={1: _redondeo_anterior})
+
 ADAPTADORES = {
+    "derivadas-funciones": _CALCULO,
+    "limites-funciones": _CALCULO,
+    "integrales-indefinidas": Adaptador(("resultado",), principal="resultado_archivable", resumen=_resumen_calculo,
+                                        destacar=_destacar_calculo),
+    "integrales-definidas": _CALCULO,
+    "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=5,
+                                      anteriores={1: _edo_v1, 2: _muestreo_anterior, 3: _factor_anterior, 4: lambda r: r},
+                                      resumen=lambda c: c["resultado"]["respuesta"]),
     # Una o varias expresiones; las filas con error se guardan con su mensaje, como se ven.
     "operaciones-matrices": Adaptador(
         ("resultados", "resultado", "hay_resultados"), principal="hay_resultados", errores_parciales=True,
@@ -236,6 +383,7 @@ ADAPTADORES = {
         resumen=lambda c: f"{c['resultado']['expresion']} → {c['resultado']['respuesta']}"),
     "cardinalidades-conjuntos": Adaptador(
         ("resultado",), resumen=lambda c: f"|{c['resultado']['expresion']}| = {c['resultado']['resultado']}"),
+    **{h.id: _vectorial(h.id) for h in HERRAMIENTAS_VECTORIALES},
     "conversion-bases": Adaptador(
         ("resultado", "perfil_entrada", "base_entrada_activa"), resumen=_resumen_bases),
     "conversion-romanos": Adaptador(
@@ -245,11 +393,36 @@ ADAPTADORES = {
 ALIAS = {"sistemas": "reduccion-filas"}
 
 
+def textos_lectura(doc):
+    """Ficha y texto de búsqueda. Solo sustituye el formato anterior si se reconoce en el archivo."""
+    guardado = doc.get("resumen")
+    if not isinstance(guardado, str) or not guardado.strip():
+        return _regla_falsa_sin_resumen(doc), ""
+    herramienta = doc["herramienta"]
+    adaptador = ADAPTADORES.get(herramienta["ruta"])
+    if not adaptador or not adaptador.lee(herramienta["esquema"]):
+        return guardado, ""
+    try:
+        contexto = contrato.decodificar(doc["resultado"])
+    except (TypeError, ValueError, ArithmeticError, KeyError):
+        return guardado, ""
+    ficha, general = adaptador.textos(contexto)
+    if len(guardado) == LIMITE_RESUMEN and len(general) > LIMITE_RESUMEN and general.startswith(guardado):
+        extracto = f"Extracto histórico • {ficha}"
+        if len(extracto) > LIMITE_RESUMEN:
+            extracto = f"Extracto histórico · {VER_COMPLETO}"
+        return extracto, general
+    if guardado == general or guardado == ficha:
+        return ficha, general if general != ficha else ""
+    return guardado, ""
+
+
 def resumen_lectura(doc):
-    """Presenta el resumen guardado o recupera el de Regla Falsa a partir de su resultado."""
-    resumen = doc.get("resumen")
-    if isinstance(resumen, str) and resumen.strip():
-        return resumen
+    """La misma ficha para el cuaderno y las alternativas de lectura del PDF."""
+    return textos_lectura(doc)[0]
+
+
+def _regla_falsa_sin_resumen(doc):
     herramienta = doc["herramienta"]
     if herramienta["ruta"] != "regla-falsa" or not ADAPTADORES["regla-falsa"].lee(herramienta["esquema"]):
         return ""

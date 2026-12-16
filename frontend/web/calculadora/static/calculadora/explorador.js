@@ -20,9 +20,24 @@
         };
         canales.addEventListener("pointerover", sonarCanal);
         canales.addEventListener("focusin", sonarCanal);
+        // Cruzar la puerta de «Otros» suena como entrar a un área y cerrarla, como volver;
+        // sus módulos continúan la escala de los canales.
+        const selector = document.getElementById("selector-modulos");
+        if (selector) {
+            const filas = [...selector.querySelectorAll(".modulo-fila:not(.es-pronto)")];
+            let sonada = null;
+            const sonarFila = (event) => {
+                const fila = event.target.closest?.(".modulo-fila:not(.es-pronto)");
+                if (fila && fila !== sonada) sonar("seleccion", lista.length + filas.indexOf(fila));
+                sonada = fila;
+            };
+            selector.addEventListener("toggle", (event) => { sonar(event.newState === "open" ? "entrar" : "volver"); sonada = null; });
+            selector.addEventListener("pointerover", sonarFila);
+            selector.addEventListener("focusin", sonarFila);
+        }
         // Solo una escena puede viajar entre páginas: la del canal que se abre.
         canales.addEventListener("click", (event) => {
-            const canal = event.target.closest(".canal:not(.es-pronto)");
+            const canal = event.target.closest("a.canal-enlace")?.closest(".canal");
             if (!canal) return;
             canales.querySelectorAll(".canal-escena").forEach((e) => { e.style.viewTransitionName = ""; });
             canal.querySelector(".canal-escena").style.viewTransitionName = "diorama";
@@ -72,16 +87,28 @@
         cuerpos.forEach((c) => { c.hidden = c !== cuerpo; });
         const cambiaTema = escena.dataset.tema !== cuerpo.dataset.tema;
         escena.dataset.tema = cuerpo.dataset.tema;
+        // Antes del gesto: reinsertar el panel bajo otra opción descartaría sus transiciones.
+        colocar();
         if (!inicial) {
-            // El gesto del diorama se repite al cambiar de tema; el texto entra desde el lado
-            // hacia el que se movió la selección.
-            if (cambiaTema) { escena.classList.remove("gesto"); void escena.offsetWidth; }
+            // El texto entra desde el lado hacia el que se movió la selección.
             cuerpo.dataset.dir = anterior && items.indexOf(item) < items.indexOf(anterior) ? "arriba" : "abajo";
             cuerpo.classList.remove("cambia"); void cuerpo.offsetWidth; cuerpo.classList.add("cambia");
             sonar("seleccion", items.indexOf(item));
         }
+        // El gesto del diorama se ve al llegar y se repite al cambiar de tema. Una transición solo
+        // corre desde un estilo ya resuelto, así que el reposo se resuelve antes de poner .gesto. Para
+        // repetirlo, las piezas vuelven al reposo sin recorrido: se completa al instante solo la vuelta
+        // que acaba de empezar, no el reencuadre del tema que empezó antes.
+        if (inicial || cambiaTema) {
+            void escena.offsetWidth;
+            const previas = new Set(escena.getAnimations({ subtree: true }));
+            escena.classList.remove("gesto");
+            void escena.offsetWidth;
+            for (const vuelta of escena.getAnimations({ subtree: true })) {
+                if (vuelta instanceof CSSTransition && !previas.has(vuelta)) vuelta.finish();
+            }
+        }
         escena.classList.add("gesto");
-        colocar();
         guardar(AREA, { ...leer(AREA), ultima: area, [area]: item.dataset.id });
     }
 

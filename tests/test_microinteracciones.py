@@ -46,25 +46,42 @@ class PruebasMicrointeracciones(unittest.TestCase):
     def test_transiciones_declaran_solo_propiedades_visuales(self):
         permitidas = {"background", "background-color", "border-color", "color", "box-shadow", "opacity", "transform", "none"}
         for archivo in funcionales():
-            for valor in re.findall(r"\btransition\s*:\s*([^;{}]+);", leer(archivo.name)):
+            reglas = re.findall(r"([^{}]+)\{[^{}]*?\btransition\s*:\s*([^;{}]+);", leer(archivo.name))
+            for selector, valor in reglas:
                 for parte in valor.split(","):
                     with self.subTest(archivo=archivo.name, transicion=parte):
-                        self.assertIn(parte.strip().split()[0], permitidas)
-                        if parte.strip().split()[0] != "none":
+                        propiedad, *opciones = parte.split()
+                        if propiedad in {"display", "overlay"}:
+                            # El diálogo permanece en la capa superior hasta el final del cierre.
+                            self.assertEqual(archivo.name, "selector-modulos.css")
+                            self.assertIn(selector.strip(), {".selector-modulos", ".selector-modulos::backdrop"})
+                            self.assertIn("allow-discrete", opciones)
+                        else:
+                            self.assertIn(propiedad, permitidas)
+                        if propiedad != "none":
                             self.assertRegex(parte, r"var\(--motion(?:-fast)?\)")
 
     def test_sin_animaciones_infinitas_ni_retardos(self):
-        css = "\n".join(leer(p.name) for p in sin_ambientes())
-        self.assertNotRegex(css, r"\binfinite\b|(?:animation|transition)-delay\s*:")
-        for valor in re.findall(r"\banimation\s*:\s*([^;{}]+);", css):
-            if not valor.startswith("none"):
-                self.assertRegex(valor, r"^[\w-]+ var\(--motion(?:-fast)?\)$")
+        for archivo in sin_ambientes():
+            with self.subTest(archivo=archivo.name):
+                css = leer(archivo.name)
+                if archivo.name == "selector-modulos.css":
+                    # Las opciones aparecen en secuencia con una espera máxima de 140 ms.
+                    demora = "transition-delay: var(--demora), var(--demora), 0s;"
+                    self.assertEqual(css.count(demora), 1)
+                    self.assertIn("--demora: min(0.14s, calc(0.028s * var(--entrada, 0)));", css)
+                    css = css.replace(demora, "")
+                self.assertNotRegex(css, r"\binfinite\b|(?:animation|transition)-delay\s*:")
+                for valor in re.findall(r"\banimation\s*:\s*([^;{}]+);", css):
+                    if not valor.startswith("none"):
+                        self.assertRegex(valor, r"^[\w-]+ var\(--motion(?:-fast)?\)$")
 
     def test_reduced_motion_cancela_animaciones_incluso_pseudoelementos(self):
         reducido = leer("base.css").split("@media (prefers-reduced-motion: reduce)", 1)[1]
         self.assertIn("*::before", reducido)
         self.assertIn("*::after", reducido)
         self.assertIn("::details-content", reducido)
+        self.assertRegex(reducido, r"::backdrop\s*\{[^}]*transition:\s*none\s*!important")
         self.assertRegex(reducido, r"animation:\s*none\s*!important")
         self.assertRegex(reducido, r"transition:\s*none\s*!important")
         # No borrar transforms estructurales (icono del buscador, flecha móvil).
