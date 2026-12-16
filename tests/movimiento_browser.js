@@ -1,7 +1,7 @@
 /* La puerta de «Otros» y los rincones de Cálculo, ED y AV: qué transiciones corren de verdad.
    Con movimiento reducido cada estado llega en el mismo fotograma, sin transición ni retraso;
    con movimiento normal la puerta conserva su rebote (0,6 s al abrir, 0,32 s al cerrar) y el
-   gesto del panel destacado corre al llegar al área. */
+   gesto del panel destacado corre al llegar al área y se repite al cambiar de tema. */
 (async () => {
     "use strict";
     const q = (w, s) => w.document.querySelector(s);
@@ -113,6 +113,28 @@
                 }
                 comprobar(w.getComputedStyle(q(w, selectorPieza))[propiedad]);
             }]),
+        // La cuenta del ábaco vuelve a llevarse mientras la cámara se acerca al pergamino.
+        ["Destacado de sistemas numéricos: el gesto se repite al cambiar de tema", "/areas/sistemas-numericos/", async w => {
+            const piezas = ".destacado-escena :is(.diorama, .d-cuenta)";
+            const leer = () => w.getComputedStyle(q(w, ".destacado-escena .d-cuenta")).transform;
+            if (!reducido) await asentar(w, piezas);
+            const final = leer();
+            const tema = q(w, ".destacado-escena").dataset.tema;
+            const otro = todos(w, ".destacado-cuerpo").find(c => c.dataset.tema !== tema);
+            q(w, `a.indice-item[data-id="${otro.dataset.id}"]`).focus();
+            igual(q(w, ".destacado-escena").dataset.tema, otro.dataset.tema, "el tema no cambió");
+            // getAnimations() resuelve el estilo: se lee en el mismo turno, sin depender de los fotogramas.
+            const corriendo = transiciones(w, piezas);
+            if (reducido) {
+                igual(corriendo.map(a => a.transitionProperty), [], "transiciones con movimiento reducido");
+                igual(leer(), final, "la cuenta no quedó llevada al instante");
+            } else {
+                igual(duraciones(corriendo), [550, 700], "la cuenta o el reencuadre perdieron su transición");
+                if (leer() === final) throw new Error("la cuenta no volvió a su reposo para repetir el gesto");
+                await asentar(w, piezas);
+                igual(leer(), final, "la cuenta no volvió a llevarse");
+            }
+        }],
     ];
 
     localStorage.clear();

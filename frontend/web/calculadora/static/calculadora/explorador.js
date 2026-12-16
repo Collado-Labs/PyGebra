@@ -90,16 +90,24 @@
         // Antes del gesto: reinsertar el panel bajo otra opción descartaría sus transiciones.
         colocar();
         if (!inicial) {
-            // El gesto del diorama se repite al cambiar de tema; el texto entra desde el lado
-            // hacia el que se movió la selección.
-            if (cambiaTema) { escena.classList.remove("gesto"); void escena.offsetWidth; }
+            // El texto entra desde el lado hacia el que se movió la selección.
             cuerpo.dataset.dir = anterior && items.indexOf(item) < items.indexOf(anterior) ? "arriba" : "abajo";
             cuerpo.classList.remove("cambia"); void cuerpo.offsetWidth; cuerpo.classList.add("cambia");
             sonar("seleccion", items.indexOf(item));
         }
-        // Una transición solo corre desde un estilo ya resuelto: al llegar, el reposo se resuelve
-        // antes de poner .gesto para que el gesto se vea.
-        if (inicial) void escena.offsetWidth;
+        // El gesto del diorama se ve al llegar y se repite al cambiar de tema. Una transición solo
+        // corre desde un estilo ya resuelto, así que el reposo se resuelve antes de poner .gesto. Para
+        // repetirlo, las piezas vuelven al reposo sin recorrido: se completa al instante solo la vuelta
+        // que acaba de empezar, no el reencuadre del tema que empezó antes.
+        if (inicial || cambiaTema) {
+            void escena.offsetWidth;
+            const previas = new Set(escena.getAnimations({ subtree: true }));
+            escena.classList.remove("gesto");
+            void escena.offsetWidth;
+            for (const vuelta of escena.getAnimations({ subtree: true })) {
+                if (vuelta instanceof CSSTransition && !previas.has(vuelta)) vuelta.finish();
+            }
+        }
         escena.classList.add("gesto");
         guardar(AREA, { ...leer(AREA), ultima: area, [area]: item.dataset.id });
     }

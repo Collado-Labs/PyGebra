@@ -336,7 +336,8 @@ interfaz: Minimalista usa exactamente la misma estructura sin ilustraciones.
   propio recibe uno «por estrenar» con su notación escrita en las cajas.
   En el panel destacado el rincón se
   reencuadra hacia el objeto de cada tema (ábaco, pergamino; la pizarra pasa de
-  vector a matriz). Su gesto corre al llegar al área, tras 0,35 s.
+  vector a matriz). Su gesto corre al llegar al área, tras 0,35 s, y se repite
+  al cambiar de tema.
 - **Mesa de trabajo**: la herramienta es una hoja cuadriculada; la nota «Para
   curiosos» es un papelito adhesivo, con cinta y la esquina doblada, sobre la hoja.
 - **Transiciones.** View Transitions entre documentos (`@view-transition`): la
