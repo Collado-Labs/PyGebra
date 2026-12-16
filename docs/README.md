@@ -32,6 +32,10 @@
   [guía de exposición](guia-exposicion-biseccion.md) incluye un recorrido de bisección.
 - **Conjuntos.** [Operaciones, intervalos, diagramas de Venn y cardinalidad](conjuntos.md).
 
+Desde **Otros** en el escritorio y la web local de [v0.22.0 en preparación](releases.md#preparación-de-v0220)
+también puedes explorar [Cálculo](calculo.md), [Ecuaciones diferenciales](ecuaciones-diferenciales.md)
+y [Análisis vectorial](analisis-vectorial.md).
+
 ## Contribuir y mantener
 
 - [Mantenimiento](mantenimiento.md): qué hay en cada canal, por dónde empezar, datos

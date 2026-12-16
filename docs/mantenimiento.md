@@ -16,7 +16,9 @@ descarga un usuario es la última release estable, que puede tener menos áreas.
 | Release estable (v0.21.0) | [Instalador de Windows](instalacion-windows.md#instalar-como-usuario) | Álgebra lineal, Sistemas numéricos, Métodos numéricos y Conjuntos. Cálculo aparece como «Próximamente». |
 | Consola (`main.py`) | [Aplicación de terminal](ejecucion.md#aplicación-de-terminal) | 15 comandos en Álgebra lineal, Sistemas numéricos, Métodos numéricos y Conjuntos. Solo publica herramientas con diálogo propio ([integración con la consola](desarrollo.md#integración-posterior-con-la-consola)). |
 
-La tabla se comprobó el 2026-12-12 sobre `e2c2031` y el tag `v0.21.0`. La
+El candidato v0.22.0 parte de `f1e5393` y comparte las 25 herramientas de
+escritorio y web local de esa base. La tabla distingue la versión pública al
+prepararlo (2026-12-15). Consulta la [última publicación](https://github.com/Collado-Labs/PyGebra/releases/latest). La
 disponibilidad deriva del catálogo, así que se comprueba sin abrir el navegador:
 
 ```bash
