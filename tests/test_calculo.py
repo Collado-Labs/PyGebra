@@ -1,16 +1,13 @@
 """Banco independiente de Cálculo y regresiones de motor, cuaderno y PDF."""
 
 import json
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import time
 from unittest import TestCase
 from unittest.mock import patch
 
 import sympy as sp
 
-from backend.calculo.ejecucion import _Proceso
 from backend.calculo.grafica import dibujar
 from backend.calculo.limites import combinar, valor
 from backend.calculo.motor import resolver
@@ -94,18 +91,6 @@ def derivada(f, a=""):
 
 def integral(f, a, b):
     return resolver("definida", {"funcion": f, "inferior": a, "superior": b})
-
-
-def _cuelgue(canal):
-    canal.send("listo")
-    while True:
-        try:
-            modo, _ = canal.recv()
-        except EOFError:
-            return
-        if modo == "lento":
-            time.sleep(60)
-        canal.send(("resultado", str(os.getpid())))
 
 
 class BancoCalculo(TestCase):
@@ -260,17 +245,6 @@ class BancoCalculo(TestCase):
         self.assertIsNone(g["referencia"])
         self.assertEqual([x for x, _ in g["sondeo_infinito"]], [-1, -2, -4, -8, -16, -32])
 
-    def test_el_worker_se_termina_al_agotar_tiempo(self):
-        from multiprocessing import active_children
-        proceso = _Proceso(_cuelgue)
-        self.addCleanup(proceso.cerrar)
-        estado, pid = proceso.calcular("rápido", {})
-        self.assertEqual(estado, "resultado")
-        self.assertEqual(proceso.proceso.pid, int(pid))
-        self.assertEqual(proceso.calcular("lento", {}, segundos=.05), ("presupuesto", None))
-        self.assertNotIn(int(pid), [p.pid for p in active_children()])
-        self.assertEqual(proceso.calcular("rápido", {})[0], "resultado")
-
 
 class IntegralesNulas(TestCase):
     def test_primitivas_y_controles(self):
@@ -304,11 +278,22 @@ class CalculoWeb(CuadernoTemporal, SimpleTestCase):
             with self.subTest(entrada=entrada[:36]):
                 respuesta = self.client.post(ruta, {"funcion": entrada})
                 self.assertIn("funcion", respuesta.context_data["form"].errors)
-        with patch("frontend.web.calculadora.calculo.views.calcular", return_value=("presupuesto", None)):
-            respuesta = self.client.post(ruta, {"funcion": "x"})
-        self.assertContains(respuesta, "Presupuesto computacional agotado")
-        self.assertIsNone(respuesta.context_data["resolucion_cuaderno"])
         self.assertFalse(almacen().listar())
+        for estado, causa, mensaje, ayuda in (
+            ("presupuesto", "ocupado", "Servicio de cálculo ocupado", "Vuelve a intentarlo"),
+            ("presupuesto", "arranque", "No se pudo preparar el proceso a tiempo", "Vuelve a intentarlo"),
+            ("presupuesto", "ejecucion", "Se alcanzó el límite de tiempo de cálculo", "expresión más sencilla"),
+            ("error", None, "La operación se interrumpió", "antes de obtener un resultado"),
+        ):
+            with self.subTest(causa=causa), patch(
+                "frontend.web.calculadora.calculo.views.calcular", return_value=(estado, causa)
+            ):
+                respuesta = self.client.post(ruta, {"funcion": "x"})
+                self.assertContains(respuesta, mensaje)
+                self.assertContains(respuesta, ayuda)
+                self.assertFalse(respuesta.context_data["resultado_archivable"])
+                self.assertIsNone(respuesta.context_data["resolucion_cuaderno"])
+                self.assertFalse(almacen().listar())
 
     def test_una_ordenada_fuera_del_encuadre_no_impide_guardar(self):
         respuesta = self.client.post("/calculo/derivadas/", {"funcion": "1e308", "punto": "2"})

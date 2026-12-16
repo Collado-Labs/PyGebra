@@ -8,6 +8,14 @@ from backend.calculo.ejecucion import calcular
 from ..teclados import perfiles_para
 from .forms import DefinidaForm, DerivadaForm, FuncionForm, LimiteForm
 
+_AVISOS = {
+    "ocupado": ("Servicio de cálculo ocupado", "Vuelve a intentarlo en unos instantes."),
+    "arranque": ("No se pudo preparar el proceso a tiempo",
+                 "El cálculo aún no ha empezado. Vuelve a intentarlo en unos instantes."),
+    "ejecucion": ("Se alcanzó el límite de tiempo de cálculo",
+                  "Prueba una expresión más sencilla o vuelve a intentarlo."),
+}
+
 
 def _resolver(request, formulario, modo):
     post = request.method == "POST"
@@ -20,9 +28,9 @@ def _resolver(request, formulario, modo):
             resultado = datos
         elif estado == "entrada":
             form.add_error("punto" if "punto" in form.fields else None, datos)
-        elif estado == "presupuesto":
-            resultado = {"estado": "presupuesto", "titulo": "Presupuesto computacional agotado",
-                         "razon": "El cálculo se detuvo. Prueba una expresión más corta o vuelve a intentarlo."}
+        elif estado == "presupuesto" and datos in _AVISOS:
+            titulo, razon = _AVISOS[datos]
+            resultado = {"estado": estado, "titulo": titulo, "razon": razon}
         else:
             form.add_error(None, "La operación se interrumpió antes de obtener un resultado.")
     return TemplateResponse(request, "calculadora/modules/calculo/index.html", {
