@@ -1,21 +1,19 @@
-{% load componentes %}{% comment %}Colores de las barras. Sin JavaScript se aplican al enviar; con él, estadistica.js los pinta al elegirlos y los guarda solo. `propio_*` es lo elegido a mano y `antes_*` lo que se pintó: así se sabe si un selector cambió.{% endcomment %}
-<form method="post" action="{% url 'calculadora:tabla-frecuencias' %}#colores" autocomplete="off" data-colores>
-    {% csrf_token %}
-    <input type="hidden" name="accion" value="apariencia"><input type="hidden" name="resolucion" value="{{ id }}">
-    <input type="hidden" name="antes_paleta" value="{{ grafica.paleta }}">
+{% load componentes %}{% comment %}Colores de las barras. Sin JavaScript se aplican al enviar; con él, estadistica.js los pinta al elegirlos y los guarda solo. Sus controles pertenecen a `form-interpretacion` (atributo `form`): así, sin JavaScript, el borrador viaja al aplicar y vuelve a la pantalla sin guardarse. `propio_*` es lo elegido a mano y `antes_*` lo que se pintó: así se sabe si un selector cambió.{% endcomment %}
+<div class="estadistica-colores-controles" data-colores>
+    <input type="hidden" form="form-interpretacion" name="antes_paleta" value="{{ grafica.paleta }}">
     {# Intro en un radio aplica: es el primer botón del formulario, fuera de la vista y del tabulador. #}
-    <button class="sr-only" type="submit" tabindex="-1" aria-hidden="true">Aplicar colores</button>
+    <button class="sr-only" type="submit" form="form-interpretacion" formaction="{% url 'calculadora:tabla-frecuencias' %}#colores" name="aplicar" value="1" tabindex="-1" aria-hidden="true">Aplicar colores</button>
 
     <fieldset class="choice-fieldset">
         <legend>Cómo colorear las barras</legend>
-        <div class="segmented">{% for clave, rotulo in grafica.modos %}<label class="segment"><input type="radio" name="modo" value="{{ clave }}"{% if grafica.modo == clave %} checked{% endif %}><span>{{ rotulo }}</span></label>{% endfor %}</div>
+        <div class="segmented">{% for clave, rotulo in grafica.modos %}<label class="segment"><input type="radio" form="form-interpretacion" name="modo" value="{{ clave }}"{% if grafica.modo == clave %} checked{% endif %}><span>{{ rotulo }}</span></label>{% endfor %}</div>
     </fieldset>
 
     <fieldset class="choice-fieldset">
         <legend>Paleta</legend>
         <div class="estadistica-paletas">
             {% for paleta in grafica.paletas %}
-            <label class="option"><input type="radio" name="paleta" value="{{ paleta.clave }}" data-muestras="{{ paleta.muestras }}"{% if grafica.paleta == paleta.clave %} checked{% endif %}>
+            <label class="option"><input type="radio" form="form-interpretacion" name="paleta" value="{{ paleta.clave }}" data-muestras="{{ paleta.muestras }}"{% if grafica.paleta == paleta.clave %} checked{% endif %}>
                 <span><strong>{{ paleta.nombre }}</strong><small class="option-help">{{ paleta.uso }}</small>
                     <span class="estadistica-muestras" aria-hidden="true">{% for color in paleta.colores %}<i style="--c: {{ color }}"></i>{% endfor %}</span></span></label>
             {% endfor %}
@@ -23,10 +21,10 @@
     </fieldset>
 
     <div class="estadistica-color estadistica-color-unico">
-        <input type="color" id="color-unico" name="color_unico" value="{{ grafica.unico }}">
+        <input type="color" id="color-unico" form="form-interpretacion" name="color_unico" value="{{ grafica.unico }}">
         <label for="color-unico">Color de todas las barras</label>
-        <button class="estadistica-quitar" type="submit" name="quitar" value="unico"{% if not grafica.color %} hidden{% endif %} aria-label="Usar el color de la paleta en todas las barras">Usar el de la paleta</button>
-        <input type="hidden" name="propio_unico" value="{{ grafica.color }}"><input type="hidden" name="antes_unico" value="{{ grafica.unico }}">
+        <button class="estadistica-quitar" type="submit" form="form-interpretacion" formaction="{% url 'calculadora:tabla-frecuencias' %}#colores" name="quitar" value="unico"{% if not grafica.color %} hidden{% endif %} aria-label="Usar el color de la paleta en todas las barras">Usar el de la paleta</button>
+        <input type="hidden" form="form-interpretacion" name="propio_unico" value="{{ grafica.color }}"><input type="hidden" form="form-interpretacion" name="antes_unico" value="{{ grafica.unico }}">
     </div>
 
     {% disclosure titulo="Color de una categoría" clase="disclosure-nested estadistica-categorias" nivel=4 abierto=grafica.propios %}
@@ -34,19 +32,19 @@
         <ul>
             {% for c in grafica.categorias %}
             <li class="estadistica-color">
-                <input type="color" id="color-{{ forloop.counter0 }}" name="color_{{ forloop.counter0 }}" value="{{ c.selector }}">
+                <input type="color" id="color-{{ forloop.counter0 }}" form="form-interpretacion" name="color_{{ forloop.counter0 }}" value="{{ c.selector }}">
                 <label for="color-{{ forloop.counter0 }}">{{ c.fila.rotulo }}</label>
-                <button class="estadistica-quitar" type="submit" name="quitar" value="{{ forloop.counter0 }}"{% if not c.propio %} hidden{% endif %} aria-label="Quitar el color propio de {{ c.fila.rotulo }}">Quitar</button>
-                <input type="hidden" name="propio_{{ forloop.counter0 }}" value="{{ c.propio }}"><input type="hidden" name="antes_{{ forloop.counter0 }}" value="{{ c.selector }}">
+                <button class="estadistica-quitar" type="submit" form="form-interpretacion" formaction="{% url 'calculadora:tabla-frecuencias' %}#colores" name="quitar" value="{{ forloop.counter0 }}"{% if not c.propio %} hidden{% endif %} aria-label="Quitar el color propio de {{ c.fila.rotulo }}">Quitar</button>
+                <input type="hidden" form="form-interpretacion" name="propio_{{ forloop.counter0 }}" value="{{ c.propio }}"><input type="hidden" form="form-interpretacion" name="antes_{{ forloop.counter0 }}" value="{{ c.selector }}">
             </li>
             {% endfor %}
         </ul>
     {% enddisclosure %}
 
     <div class="estadistica-colores-acciones">
-        <button class="btn btn-secondary" type="submit" data-aplicar>Aplicar colores</button>
-        <button class="btn btn-secondary" type="submit" name="restaurar" value="1">Restaurar colores originales</button>
-        <p class="estadistica-colores-estado" role="status" data-colores-estado>{% if guardado == "1" %}Colores guardados con esta tabla.{% elif guardado == "0" %}No se pudieron guardar los colores. Vuelve a intentarlo.{% endif %}</p>
+        <button class="btn btn-secondary" type="submit" form="form-interpretacion" formaction="{% url 'calculadora:tabla-frecuencias' %}#colores" name="aplicar" value="1" data-aplicar>Aplicar colores</button>
+        <button class="btn btn-secondary" type="submit" form="form-interpretacion" formaction="{% url 'calculadora:tabla-frecuencias' %}#colores" name="restaurar" value="1">Restaurar colores originales</button>
+        <p class="estadistica-colores-estado" role="status" data-colores-estado>{% if guardado %}Colores guardados con esta tabla.{% endif %}</p>
     </div>
     <p class="field-help">Cambian solo la apariencia de la gráfica, aquí y en el PDF. Los datos y los cálculos no se modifican.</p>
-</form>
+</div>

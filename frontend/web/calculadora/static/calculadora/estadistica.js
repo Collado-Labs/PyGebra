@@ -62,11 +62,15 @@
     // apariencia_grafica.colores; las paletas llegan del servidor en cada opción.
     const colores = document.querySelector("[data-colores]");
     if (colores) {
-        const campo = nombre => colores.elements.namedItem(nombre);
+        // Los controles viven junto a la gráfica y pertenecen al formulario de la interpretación.
+        const hoja = document.querySelector("#form-interpretacion");
+        const campo = nombre => hoja.elements.namedItem(nombre);
         const barras = [...document.querySelectorAll("#resultado .estadistica-barra")];
         const estado = colores.querySelector("[data-colores-estado]");
         const hex = css => "#" + css.match(/\d+/g).slice(0, 3).map(n => Number(n).toString(16).padStart(2, "0")).join("");
         let cola = Promise.resolve();
+        let pendientes = 0;
+        let fallo = false;
         colores.querySelector("[data-aplicar]").hidden = true;
 
         function pintar() {
@@ -90,17 +94,21 @@
             sincronizar("unico", unico || (brand.startsWith("#") && brand.length === 7 ? brand : "#1a6560"));
         }
         function guardar() {
-            const envio = new FormData(colores);
+            const envio = new FormData(hoja);
+            envio.set("aplicar", "1");
             estado.textContent = "Guardando…";
+            pendientes += 1;
             // En fila: dos cambios seguidos no pueden llegar al cuaderno en orden contrario.
             const turno = cola = cola.then(async () => {
                 let error = "";
                 try {
-                    const respuesta = await fetch(colores.action, {
+                    const respuesta = await fetch(hoja.getAttribute("action"), {
                         method: "POST", body: envio, headers: { "X-Requested-With": "fetch" }, keepalive: true });
                     if (!respuesta.ok) error = respuesta.status === 409 ? await respuesta.text() : "El servidor no respondió.";
                 } catch { error = "No hay conexión con PyGebra."; }
+                pendientes -= 1;
                 if (turno !== cola) return;
+                fallo = Boolean(error);
                 estado.textContent = error ? `Los colores se ven, pero no se guardaron. ${error}` : "Colores guardados con esta tabla.";
                 colores.querySelector("[data-aplicar]").hidden = !error;
             });
@@ -112,8 +120,9 @@
             pintar();
         });
         colores.addEventListener("change", guardar);
-        colores.addEventListener("submit", event => {
+        hoja.addEventListener("submit", event => {
             const boton = event.submitter;
+            if (!colores.contains(boton)) return;
             event.preventDefault();
             if (boton?.name === "restaurar") {
                 colores.querySelector('[name="modo"][value="unico"]').checked = true;
@@ -126,6 +135,35 @@
             pintar();
             guardar();
         });
+        // Ninguna salida se adelanta al último guardado: el PDF se compone con lo archivado. Si no se pudo
+        // guardar, las salidas al PDF se reintentan y, si vuelve a fallar, se quedan aquí con el texto.
+        async function salir(alPdf, seguir) {
+            if (alPdf && fallo && !pendientes) guardar();
+            while (pendientes) await cola;
+            if (!alPdf || !fallo) return seguir();
+            document.querySelector("#colores").open = true;
+            estado.textContent = "Los colores no se guardaron y el PDF saldría con los anteriores. Vuelve a intentarlo; tu texto sigue aquí.";
+            estado.tabIndex = -1;
+            estado.focus();
+        }
+        const retener = alPdf => pendientes || (alPdf && fallo);
+        document.addEventListener("submit", event => {
+            const form = event.target, boton = event.submitter;
+            const alPdf = boton?.value === "pdf";
+            if (colores.contains(boton) || !retener(alPdf)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            salir(alPdf, () => form.requestSubmit(boton));
+        }, true);
+        for (const tipo of ["click", "auxclick"]) document.addEventListener(tipo, event => {
+            const enlace = event.target.closest?.("a[href]");
+            if (!enlace || enlace.getAttribute("href").startsWith("#")) return;
+            const alPdf = enlace.pathname.startsWith("/resoluciones/exportar");
+            if (!retener(alPdf)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            salir(alPdf, () => enlace.click());
+        }, true);
         // El tema y el estilo cambian el color original: se vuelve a leer al abrir el panel.
         document.querySelector("#colores").addEventListener("toggle", pintar);
         window.addEventListener("pageshow", pintar);
@@ -136,7 +174,8 @@
     if (formulario) {
         const texto = formulario.elements.interpretacion;
         let enviado = false;
-        formulario.addEventListener("submit", () => { enviado = true; });
+        // Aplicar colores no envía el texto: la advertencia de salida sigue en pie.
+        formulario.addEventListener("submit", event => { if (!event.defaultPrevented) enviado = true; });
         window.addEventListener("pageshow", () => { enviado = false; });
         window.addEventListener("beforeunload", event => {
             if (!enviado && texto.value !== texto.defaultValue) event.preventDefault();

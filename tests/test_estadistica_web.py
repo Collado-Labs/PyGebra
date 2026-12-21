@@ -379,7 +379,7 @@ class AparienciaTests(HojaTests):
 
     def enviar(self, identificador, **campos):
         """Lo que envía el formulario de colores tal como se pintó, con lo que la persona cambió."""
-        base = {"accion": "apariencia", "resolucion": identificador, "modo": "unico", "paleta": "pygebra",
+        base = {"accion": "interpretar", "resolucion": identificador, "aplicar": "1", "modo": "unico", "paleta": "pygebra",
                 "antes_paleta": "pygebra", "color_unico": "#1a6560", "antes_unico": "#1a6560", "propio_unico": ""}
         for i in range(3):
             base |= {f"color_{i}": "#1a6560", f"antes_{i}": "#1a6560", f"propio_{i}": ""}
@@ -441,16 +441,38 @@ class AparienciaTests(HojaTests):
             "paleta": ["x"], "color": "url(//x)", "propios": {"0": '"><script>', "99": "#000000"}}})
         self.assertEqual(self.pintados(identificador), ["", "", ""])
 
-    def test_sin_fetch_vuelve_a_la_hoja_y_los_fallos_se_dicen(self):
+    def test_sin_fetch_el_borrador_vuelve_a_la_hoja_sin_archivarse(self):
         _, identificador = self.guardada()
-        sin_js = self.cliente.post(RUTA, {"accion": "apariencia", "resolucion": identificador, "modo": "categorias",
-                                          "paleta": "informe", "antes_paleta": "pygebra"})
-        self.assertRedirects(sin_js, f"{RUTA}?resolucion={identificador}&colores=1#colores", fetch_redirect_response=False)
-        self.assertContains(self.cliente.get(sin_js["Location"]), "Colores guardados con esta tabla.")
+        self.cliente.post(RUTA, {"accion": "interpretar", "resolucion": identificador, "interpretacion": "Nota archivada."})
+        borrador = "\r\nBorrador <b>sin guardar</b>.\r\nSegunda línea."
+        envio = {"accion": "interpretar", "resolucion": identificador, "interpretacion": borrador,
+                 "modo": "categorias", "paleta": "informe", "antes_paleta": "pygebra"}
+        for boton, propios in (({"aplicar": "1"}, {"propio_0": "#ff0000"}), ({"quitar": "0"}, {"propio_0": "#ff0000"}),
+                               ({"restaurar": "1"}, {})):
+            with self.subTest(boton=boton), patch(MOTOR, side_effect=AssertionError("se recalculó")):
+                respuesta = self.cliente.post(RUTA, envio | propios | boton)
+                self.assertEqual(respuesta.context["borrador"], "\nBorrador <b>sin guardar</b>.\nSegunda línea.")
+                html = respuesta.content.decode()
+                self.assertIn("\n\nBorrador &lt;b&gt;sin guardar&lt;/b&gt;.\nSegunda línea.</textarea>", html)
+                self.assertIn("todavía no está guardada", html)
+                self.assertIn("Colores guardados con esta tabla.", html)
+                self.assertEqual(self.doc(identificador)["resultado"]["interpretacion"], "Nota archivada.")
+        self.assertEqual(self.doc(identificador)["resultado"]["apariencia"], {})
+        igual = self.cliente.post(RUTA, envio | {"interpretacion": "Nota archivada.", "aplicar": "1"})
+        self.assertNotIn("todavía no está guardada", igual.content.decode())
+        self.assertEqual(len(almacen().listar()), 1)
+
+    def test_los_fallos_se_dicen_y_no_se_llevan_el_texto(self):
+        _, identificador = self.guardada()
         for resolucion in ("", "99999", "9" * 30):
             self.assertEqual(self.enviar(resolucion).status_code, 409)
+            sin_js = self.cliente.post(RUTA, {"aplicar": "1", "resolucion": resolucion, "interpretacion": "mi borrador"})
+            self.assertContains(sin_js, "mi borrador")
+            self.assertContains(sin_js, "No se pudieron aplicar los colores.")
         with patch("frontend.web.calculadora.views_estadistica.almacen", side_effect=AlmacenNoDisponible("bloqueado")):
             self.assertEqual(self.enviar(identificador).status_code, 409)
+            sin_js = self.cliente.post(RUTA, {"aplicar": "1", "resolucion": identificador, "interpretacion": "mi borrador"})
+        self.assertContains(sin_js, "mi borrador")
 
     def test_el_pdf_lleva_los_mismos_colores_que_la_hoja(self):
         _, identificador = self.guardada()

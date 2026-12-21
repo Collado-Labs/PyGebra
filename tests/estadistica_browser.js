@@ -125,6 +125,86 @@
             await abrir(direccion);
             igual(pintados(), original, "restaurado al reabrir");
         }],
+        ["Exportar con el guardado de color demorado o fallido usa la última paleta y conserva el texto", async () => {
+            await abrir(direccion);
+            const w = frame.contentWindow, real = w.fetch.bind(w), orden = [];
+            let falla = true;
+            w.fetch = async (...args) => {
+                await pausa(700);
+                if (falla) return new w.Response("Cuaderno ocupado.", { status: 409 });
+                const respuesta = await real(...args);
+                orden.push("guardado");
+                return respuesta;
+            };
+            const texto = "Texto escrito antes de exportar.";
+            q("#id_interpretacion").value = texto;
+            q("#colores").open = true;
+            q('[name="paleta"][value="informe"]').click();
+            q('[name="paleta"][value="presentacion"]').click();
+            q('[data-interpretacion] [value="pdf"]').click();
+            await pausa(2600);
+            esperar(frame.contentWindow === w && w.location.search.includes("resolucion="), "salió aunque el guardado falló");
+            esperar(q("[data-colores-estado]").textContent.includes("no se guardaron"), "no lo dice");
+            igual(q("#id_interpretacion").value, texto, "se perdió el texto");
+            const enlace = () => todos("a").find(a => a.textContent === "Exportar PDF");
+            enlace().click();
+            await pausa(1200);
+            esperar(w.location.pathname === RUTA, "el enlace salió sin guardar");
+            falla = false;
+            w.addEventListener("submit", () => orden.push("envío"));
+            await pulsar('[data-interpretacion] [value="pdf"]');
+            esperar(orden.indexOf("guardado") >= 0, `no se reintentó: ${orden}`);
+            esperar(frame.contentWindow.location.pathname === "/resoluciones/exportar/", "no llegó al PDF");
+            await abrir(direccion);
+            igual(todos(".estadistica-barra").map(b => getComputedStyle(b).backgroundColor), Array(3).fill("rgb(31, 120, 224)"), "paleta vieja");
+            igual(q("#id_interpretacion").value, texto, "interpretación");
+            // Demorado y sin fallar: el enlace directo también espera.
+            const otra = frame.contentWindow, envio = otra.fetch.bind(otra);
+            let terminado = false;
+            otra.fetch = async (...args) => { await pausa(900); const r = await envio(...args); terminado = true; return r; };
+            q("#colores").open = true;
+            q('[name="paleta"][value="accesible"]').click();
+            await pulsar('#resolucion-aviso a[href*="exportar"]');
+            esperar(terminado, "exportó antes de guardar");
+            await abrir(direccion);
+            q("#colores").open = true;
+            q('[name="restaurar"]').click();
+            await pausa(500);
+        }],
+        ["Sin JavaScript, Aplicar, Quitar y Restaurar conservan el borrador sin archivarlo", async () => {
+            const sinJs = document.createElement("iframe");
+            sinJs.setAttribute("sandbox", "allow-same-origin allow-forms");
+            sinJs.style.cssText = "width:1280px;height:800px";
+            document.body.append(sinJs);
+            const p = s => sinJs.contentDocument.querySelector(s);
+            const navegar = accion => new Promise((resolve, reject) => {
+                const plazo = setTimeout(() => reject(new Error("sin respuesta")), 15000);
+                sinJs.onload = () => { clearTimeout(plazo); resolve(); };
+                accion();
+            });
+            const archivada = async () => {
+                await abrir(direccion);
+                return q("#id_interpretacion").value;
+            };
+            const nota = await archivada(), borrador = "Borrador aún sin guardar.\nSegunda línea.";
+            await navegar(() => { sinJs.src = direccion; });
+            p("#id_interpretacion").value = borrador;
+            p("#colores").open = true;
+            const color = () => getComputedStyle(p(".estadistica-barra")).backgroundColor;
+            const original = color();
+            p('[name="paleta"][value="impresion"]').click();
+            await navegar(() => p("[data-aplicar]").click());
+            igual([p("#id_interpretacion").value, color()], [borrador, "rgb(85, 85, 85)"], "Aplicar");
+            p("#color-0").value = "#ff0000";
+            await navegar(() => p("[data-aplicar]").click());
+            igual(color(), "rgb(255, 0, 0)", "color propio");
+            await navegar(() => p('[name="quitar"][value="0"]').click());
+            igual([p("#id_interpretacion").value, color()], [borrador, "rgb(85, 85, 85)"], "Quitar");
+            await navegar(() => p('[name="restaurar"]').click());
+            igual([p("#id_interpretacion").value, color()], [borrador, original], "Restaurar");
+            sinJs.remove();
+            igual(await archivada(), nota, "se archivó sin pedirlo");
+        }],
         ["La interpretación se guarda, se reabre y avisa si cambian los datos", async () => {
             await abrir(direccion);
             q("#id_interpretacion").value = "Primera línea.\nSegunda línea.";

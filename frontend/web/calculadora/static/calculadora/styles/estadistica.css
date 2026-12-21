@@ -79,7 +79,7 @@ form:not(:has([name="tipo"][value="numerico"]:checked)) .estadistica-decimal { d
 
 /* Colores de la gráfica. */
 .estadistica-colores { margin-top: var(--space-4); scroll-margin-top: calc(var(--header-height) + 1rem); }
-.estadistica-colores form { display: grid; gap: var(--space-3); }
+.estadistica-colores-controles { display: grid; gap: var(--space-3); }
 .estadistica-colores :is(fieldset, .field-help, p) { margin: 0; min-width: 0; }
 .estadistica-paletas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11.5rem, 100%), 1fr)); gap: var(--space-2); }
 .estadistica-paletas .option { align-items: flex-start; border-radius: var(--radius-md); }
@@ -88,9 +88,9 @@ form:not(:has([name="tipo"][value="numerico"]:checked)) .estadistica-decimal { d
 .estadistica-muestras i { flex: 1; max-width: 1.5rem; height: 0.85rem; border-radius: 3px; background: var(--c); }
 .estadistica-paletas input[value="pygebra"] + span i:first-child { background: var(--color-brand); }
 /* Con un solo color cada paleta enseña solo el que aplicará. */
-form[data-colores]:has([name="modo"][value="unico"]:checked) .estadistica-muestras i:not(:first-child),
-form[data-colores]:has([name="modo"][value="categorias"]:checked) .estadistica-color-unico { display: none; }
-form[data-colores]:has([name="modo"][value="categorias"]:checked) .estadistica-paletas input[value="pygebra"] + span i:first-child { background: var(--c); }
+[data-colores]:has([name="modo"][value="unico"]:checked) .estadistica-muestras i:not(:first-child),
+[data-colores]:has([name="modo"][value="categorias"]:checked) .estadistica-color-unico { display: none; }
+[data-colores]:has([name="modo"][value="categorias"]:checked) .estadistica-paletas input[value="pygebra"] + span i:first-child { background: var(--c); }
 .estadistica-color { display: flex; align-items: center; gap: var(--space-2); }
 .estadistica-color label:not(.option, .segment, .sr-only) { flex: 0 1 auto; min-width: 0; margin: 0; font-weight: 400; overflow-wrap: anywhere; }
 .estadistica-color input[type="color"] {

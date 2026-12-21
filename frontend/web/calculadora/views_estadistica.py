@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods
 from .apariencia_grafica import desde_formulario
 from .forms_estadistica import MAX_INTERPRETACION, CsvForm, FrecuenciasForm
 from .resoluciones.almacen import AlmacenNoDisponible, CuadernoLleno, almacen
+from .resoluciones.servicio import abrir
 from .servicios_estadistica import MAX_CSV_KB, CsvInvalido, columna_de, decodificar_csv, leer_csv, presentar_frecuencias, texto_de
 
 # Datos inventados para la hoja; no proceden de ninguna encuesta.
@@ -64,7 +65,11 @@ def _importar(datos, archivo, usar):
 
 
 def _guardar_apariencia(request):
-    """Los colores de una tabla ya archivada: no toca lo contado. A ``fetch`` le basta saber si quedó."""
+    """Los colores de una tabla ya archivada: no toca lo contado. A ``fetch`` le basta saber si quedó.
+
+    Sin JavaScript llega el formulario entero: la interpretación a medio escribir vuelve a la pantalla
+    tal como estaba y solo se archiva cuando la persona la guarda.
+    """
     identificador = request.POST.get("resolucion", "")
     error = "La resolución ya no está en el cuaderno."
     if identificador.isdecimal() and len(identificador) <= 18:
@@ -77,10 +82,17 @@ def _guardar_apariencia(request):
         identificador = ""
     if request.headers.get("X-Requested-With") == "fetch":
         return HttpResponse(error, status=409 if error else 204, content_type="text/plain; charset=utf-8")
-    if not identificador:
-        return redirect(request.path)
-    # Si no quedó, al reabrir se ven los colores anteriores (o el aviso del cuaderno).
-    return redirect(f"{request.path}?resolucion={identificador}&colores={'0' if error else '1'}#colores")
+    borrador = request.POST.get("interpretacion")
+    borrador = None if borrador is None else borrador.replace("\r\n", "\n")
+    if not error:
+        abierta = abrir(identificador, request.resolver_match)
+        if abierta["estado"] == "abierta":
+            # El middleware la repone como en un GET, sin calcular ni volver a guardar.
+            request.resolucion = abierta
+            return _hoja(request, FrecuenciasForm(), borrador=borrador, colores="1")
+        error = "No se pudo volver a abrir la tabla."
+    return _hoja(request, FrecuenciasForm(), interpretacion_pendiente={
+        "error": f"No se pudieron aplicar los colores. {error} Tu texto sigue aquí.", "texto": borrador, "id": identificador})
 
 
 def _interpretar(request):
@@ -111,7 +123,7 @@ def _hoja(request, form, *, csv=None, datos=None, **contexto):
     lector = CsvForm(initial={"encabezado": "si"} if datos is None else {
         clave: datos.get(clave, "") for clave in ("csv", "separador", "columna")} | {"encabezado": datos.get("encabezado") or "si"})
     return TemplateResponse(request, "calculadora/modules/estadistica/index.html", {
-        "form": form, "lector": lector, "csv": csv, "resultado": None, "max_interpretacion": MAX_INTERPRETACION,
+        "form": form, "lector": lector, "csv": csv, "resultado": None, "max_interpretacion": MAX_INTERPRETACION, "borrador": None,
         "ejemplos": [(clave, rotulo) for clave, (rotulo, _) in EJEMPLOS.items()], **contexto})
 
 
@@ -120,12 +132,13 @@ def tabla_frecuencias(request):
     if request.method == "GET":
         _, inicial = EJEMPLOS.get(request.GET.get("ejemplo"), ("", {}))
         return _hoja(request, FrecuenciasForm(initial={"decimal": "punto"} | inicial),
-                     interpretada="interpretada" in request.GET, colores=request.GET.get("colores"))
+                     interpretada="interpretada" in request.GET)
     accion = request.POST.get("accion", "calcular")
+    # Los botones de color envían el formulario de la interpretación, así que se reconocen antes.
+    if {"aplicar", "quitar", "restaurar"} & request.POST.keys():
+        return _guardar_apariencia(request)
     if accion == "interpretar":
         return _interpretar(request)
-    if accion == "apariencia":
-        return _guardar_apariencia(request)
     datos, archivo = request.POST.copy(), request.FILES.get("archivo")
     if archivo is not None or accion in ("previsualizar", "usar"):
         # Un archivo recién elegido se revisa siempre antes de contar: nunca se ignora en silencio.

@@ -73,7 +73,10 @@ Debajo de las barras, «Colores de la gráfica» cambia su aspecto sin volver a 
 | Color de una categoría | Fija el de esa barra y se conserva al cambiar de paleta |
 | Restaurar colores originales | Vuelve al acento del estilo en pantalla y al verde de la marca en el PDF |
 
-Cada cambio se guarda solo con la tabla (sin JavaScript, con «Aplicar colores»). Los colores no
+Cada cambio se guarda solo con la tabla (sin JavaScript, con «Aplicar colores»). Salir de la hoja
+espera al último guardado; si falló, «Exportar PDF» y «Guardar y preparar PDF» lo reintentan y no
+avanzan hasta lograrlo. Sin JavaScript, la interpretación a medio escribir vuelve a la pantalla tal
+como estaba al aplicar, quitar o restaurar, pero no se archiva hasta guardarla. Los colores no
 entran en la huella: recalcular los mismos datos recupera los que había, y cambiar los datos crea
 otra resolución con los originales. Las fichas anteriores se abren con los originales.
 

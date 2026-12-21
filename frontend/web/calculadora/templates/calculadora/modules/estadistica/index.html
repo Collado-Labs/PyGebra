@@ -122,7 +122,8 @@
     <h2 id="titulo-interpretacion" class="section-title">Tu interpretación</h2>
     {% if resolucion_cuaderno.id %}
         {% if interpretada %}<p class="estadistica-estado" role="status">Interpretación guardada con esta tabla.</p>{% endif %}
-        {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=interpretacion id=resolucion_cuaderno.id %}
+        {% if borrador is not None and borrador != interpretacion %}<p class="estadistica-estado" role="status">Tu interpretación sigue como la dejaste, pero todavía no está guardada. Guárdala antes de salir.</p>{% endif %}
+        {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=borrador|default_if_none:interpretacion id=resolucion_cuaderno.id %}
     {% else %}
         <p>La interpretación se guarda junto a la tabla y esta no llegó al cuaderno. Vuelve a crearla para poder escribirla.</p>
     {% endif %}
