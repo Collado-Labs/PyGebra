@@ -1,14 +1,16 @@
 """Hoja de la tabla de frecuencias: escribir o importar, contar e interpretar.
 
-Todo ocurre en una ruta. ``accion`` distingue calcular, previsualizar el CSV, usar una de sus columnas y
-guardar la interpretación, que se escribe después y pertenece a una resolución ya archivada.
+Todo ocurre en una ruta. ``accion`` distingue calcular, previsualizar el CSV, usar una de sus columnas,
+guardar la interpretación y guardar los colores de la gráfica; estas dos pertenecen a una resolución ya archivada.
 """
 
+from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from .apariencia_grafica import desde_formulario
 from .forms_estadistica import MAX_INTERPRETACION, CsvForm, FrecuenciasForm
 from .resoluciones.almacen import AlmacenNoDisponible, CuadernoLleno, almacen
 from .servicios_estadistica import MAX_CSV_KB, CsvInvalido, columna_de, decodificar_csv, leer_csv, presentar_frecuencias, texto_de
@@ -61,6 +63,26 @@ def _importar(datos, archivo, usar):
     return csv, cambios
 
 
+def _guardar_apariencia(request):
+    """Los colores de una tabla ya archivada: no toca lo contado. A ``fetch`` le basta saber si quedó."""
+    identificador = request.POST.get("resolucion", "")
+    error = "La resolución ya no está en el cuaderno."
+    if identificador.isdecimal() and len(identificador) <= 18:
+        try:
+            if almacen().editar_resultado(int(identificador), "tabla-frecuencias", {"apariencia": desde_formulario(request.POST)}):
+                error = ""
+        except (AlmacenNoDisponible, CuadernoLleno):
+            error = "El cuaderno no está disponible en este momento."
+    else:
+        identificador = ""
+    if request.headers.get("X-Requested-With") == "fetch":
+        return HttpResponse(error, status=409 if error else 204, content_type="text/plain; charset=utf-8")
+    if not identificador:
+        return redirect(request.path)
+    # Si no quedó, al reabrir se ven los colores anteriores (o el aviso del cuaderno).
+    return redirect(f"{request.path}?resolucion={identificador}&colores={'0' if error else '1'}#colores")
+
+
 def _interpretar(request):
     """Guarda el texto en la resolución ya archivada; si no se puede, lo devuelve para no perderlo."""
     texto = request.POST.get("interpretacion", "").replace("\r\n", "\n").strip()
@@ -98,10 +120,12 @@ def tabla_frecuencias(request):
     if request.method == "GET":
         _, inicial = EJEMPLOS.get(request.GET.get("ejemplo"), ("", {}))
         return _hoja(request, FrecuenciasForm(initial={"decimal": "punto"} | inicial),
-                     interpretada="interpretada" in request.GET)
+                     interpretada="interpretada" in request.GET, colores=request.GET.get("colores"))
     accion = request.POST.get("accion", "calcular")
     if accion == "interpretar":
         return _interpretar(request)
+    if accion == "apariencia":
+        return _guardar_apariencia(request)
     datos, archivo = request.POST.copy(), request.FILES.get("archivo")
     if archivo is not None or accion in ("previsualizar", "usar"):
         # Un archivo recién elegido se revisa siempre antes de contar: nunca se ignora en silencio.

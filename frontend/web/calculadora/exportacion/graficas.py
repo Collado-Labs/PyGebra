@@ -118,32 +118,36 @@ def recta(filas):
 
 # ---- Barras de frecuencias ----
 
-def barras(filas, maximo, alto_maximo=620):
+def barras(filas, maximo, colores=None, alto_maximo=620):
     """Barras horizontales desde cero: ``filas`` son (rótulo, frecuencia, porcentaje) y ``maximo`` fija la escala.
 
-    Devuelve un SVG o varios si no cabrían en una página; todos comparten la escala."""
+    ``colores`` va en el orden de ``filas``; None deja el acento. Un color elegido lleva borde para que
+    uno claro no desaparezca en el papel. Devuelve un SVG o varios si no cabrían en una página; todos
+    comparten la escala."""
     ancho, caracteres = 560, 28
-    preparadas = [(textwrap.wrap(str(rotulo), caracteres) or [""], f, pct) for rotulo, f, pct in filas]
-    izq = min(190, 24 + 6.2 * max(len(linea) for lineas, _, _ in preparadas for linea in lineas))
+    colores = colores or [None] * len(filas)
+    preparadas = [(textwrap.wrap(str(rotulo), caracteres) or [""], f, pct, color)
+                  for (rotulo, f, pct), color in zip(filas, colores)]
+    izq = min(190, 24 + 6.2 * max(len(linea) for lineas, *_ in preparadas for linea in lineas))
     disponible = ancho - izq - 104
     grupos, actual, suma = [], [], 0
-    for lineas, f, pct in preparadas:
+    for lineas, f, pct, color in preparadas:
         alto = max(26, 14 * len(lineas) + 12)
         if actual and suma + alto > alto_maximo:
             grupos.append((actual, suma))
             actual, suma = [], 0
-        actual.append((lineas, f, pct, suma, alto))
+        actual.append((lineas, f, pct, color, suma, alto))
         suma += alto
     grupos.append((actual, suma))
-    figuras = []
+    figuras, borde = [], f' stroke="{TINTA}" stroke-width="0.6" stroke-opacity="0.55"'
     for grupo, total in grupos:
         partes = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ancho} {total + 8}" width="{ancho}" height="{total + 8}">']
-        for lineas, f, pct, y, alto in grupo:
+        for lineas, f, pct, color, y, alto in grupo:
             centro = y + 4 + alto / 2
             for i, linea in enumerate(lineas):
                 partes.append(f'<text x="{izq - 8:.1f}" y="{centro + 4 + 14 * (i - (len(lineas) - 1) / 2):.1f}" text-anchor="end" font-size="12" fill="{TINTA}" {FUENTE}>{escape(linea)}</text>')
             largo = disponible * f / maximo
-            partes.append(f'<rect x="{izq:.1f}" y="{centro - 8:.1f}" width="{largo:.2f}" height="16" fill="{ACENTO}"/>')
+            partes.append(f'<rect x="{izq:.1f}" y="{centro - 8:.1f}" width="{largo:.2f}" height="16" fill="{color or ACENTO}"{borde if color else ""}/>')
             partes.append(f'<text x="{izq + largo + 7:.1f}" y="{centro + 4:.1f}" font-size="12" fill="{TINTA}" {FUENTE}>{f} ({escape(pct)} %)</text>')
         partes.append(f'<line x1="{izq:.1f}" y1="2" x2="{izq:.1f}" y2="{total + 6}" stroke="{TINTA}" stroke-width="0.9"/>')
         partes.append("</svg>")

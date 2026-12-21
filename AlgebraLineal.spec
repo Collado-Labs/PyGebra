@@ -98,6 +98,7 @@ hiddenimports = [
     "frontend.web.calculadora.templatetags.calculo",
     "frontend.web.calculadora.templatetags.numeros",
     "frontend.web.calculadora.templatetags.raices",
+    "frontend.web.calculadora.templatetags.estadistica",
     "backend.vectores",
     "backend.biseccion",
     "backend.regla_falsa",

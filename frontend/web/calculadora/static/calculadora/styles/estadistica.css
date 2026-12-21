@@ -70,10 +70,46 @@ form:not(:has([name="tipo"][value="numerico"]:checked)) .estadistica-decimal { d
 .estadistica-pista { display: flex; align-items: center; gap: 0.6rem; padding-block: 0.25rem; border-left: 1px solid var(--color-border-strong); }
 .estadistica-barra {
     flex: none; width: calc((100% - 8.5rem) * var(--f) / var(--maximo)); height: 1.35rem;
-    border-radius: 0 4px 4px 0; background: var(--color-brand);
+    border-radius: 0 4px 4px 0; background: var(--color-barra, var(--color-brand));
 }
+/* Un color elegido puede ser casi el del fondo: el borde mantiene visible la barra en cualquier tema. */
+.estadistica-barra[style*="--color-barra"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 40%, transparent); }
 .estadistica-valor { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .estadistica-valor small { color: var(--color-muted); font-size: var(--text-sm); font-weight: 400; }
+
+/* Colores de la gráfica. */
+.estadistica-colores { margin-top: var(--space-4); scroll-margin-top: calc(var(--header-height) + 1rem); }
+.estadistica-colores form { display: grid; gap: var(--space-3); }
+.estadistica-colores :is(fieldset, .field-help, p) { margin: 0; min-width: 0; }
+.estadistica-paletas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11.5rem, 100%), 1fr)); gap: var(--space-2); }
+.estadistica-paletas .option { align-items: flex-start; border-radius: var(--radius-md); }
+.estadistica-paletas .option > span { flex: 1; min-width: 0; }
+.estadistica-muestras { display: flex; gap: 2px; margin-top: var(--space-1); }
+.estadistica-muestras i { flex: 1; max-width: 1.5rem; height: 0.85rem; border-radius: 3px; background: var(--c); }
+.estadistica-paletas input[value="pygebra"] + span i:first-child { background: var(--color-brand); }
+/* Con un solo color cada paleta enseña solo el que aplicará. */
+form[data-colores]:has([name="modo"][value="unico"]:checked) .estadistica-muestras i:not(:first-child),
+form[data-colores]:has([name="modo"][value="categorias"]:checked) .estadistica-color-unico { display: none; }
+form[data-colores]:has([name="modo"][value="categorias"]:checked) .estadistica-paletas input[value="pygebra"] + span i:first-child { background: var(--c); }
+.estadistica-color { display: flex; align-items: center; gap: var(--space-2); }
+.estadistica-color label:not(.option, .segment, .sr-only) { flex: 0 1 auto; min-width: 0; margin: 0; font-weight: 400; overflow-wrap: anywhere; }
+.estadistica-color input[type="color"] {
+    flex: none; width: 2.75rem; height: 2.75rem; padding: 0.25rem; border: 1px solid var(--color-border-input);
+    border-radius: var(--radius-sm); background: var(--color-surface-raised); cursor: pointer;
+}
+.estadistica-color input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.estadistica-color input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 4px; }
+.estadistica-quitar {
+    flex: none; min-height: 2.25rem; padding: 0.3rem 0.7rem; border: 0; background: none;
+    color: var(--color-brand); font: inherit; font-size: var(--text-sm); text-decoration: underline; cursor: pointer;
+}
+.estadistica-quitar[hidden], .estadistica-colores [data-aplicar][hidden] { display: none; }
+.estadistica-categorias ul {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: var(--space-2) var(--space-4);
+    max-height: 19rem; overflow-y: auto; margin: var(--space-2) 0 0; padding: 0.25rem; list-style: none;
+}
+.estadistica-colores-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.estadistica-colores-estado { color: var(--color-muted); font-size: var(--text-sm); }
 
 .estadistica-interpretacion { margin-top: var(--space-4); scroll-margin-top: calc(var(--header-height) + 1rem); }
 .estadistica-texto { font: inherit; line-height: 1.6; }
@@ -89,8 +125,12 @@ form:not(:has([name="tipo"][value="numerico"]:checked)) .estadistica-decimal { d
     .estadistica-fila { grid-template-columns: minmax(0, 1fr); margin-bottom: 0.35rem; }
     .estadistica-rotulo { padding: 0; text-align: left; }
     .estadistica-acciones .btn { flex: 1 1 100%; }
+    /* Dos plegables dentro de la tarjeta: menos sangría para que las etiquetas largas respiren. */
+    .estadistica-colores > .disclosure-body, .estadistica-categorias > .disclosure-body { padding-inline: 0.45rem; }
+    .estadistica-categorias ul { padding-inline: 0; }
 }
 
 @media (forced-colors: active) {
     .estadistica-barra { background: CanvasText; forced-color-adjust: none; }
+    .estadistica-muestras, .estadistica-color input[type="color"] { forced-color-adjust: none; }
 }

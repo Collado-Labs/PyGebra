@@ -92,6 +92,39 @@
             await pulsar("[data-calculo]");
             igual(todos(".estadistica-tabla tbody th").map(e => e.textContent), ["Bajo", "Medio", "Alto"], "filas en orden");
         }],
+        ["Los colores se pintan sin contar, se guardan, se reabren y se restauran", async () => {
+            await abrir(direccion);
+            const pintados = () => todos(".estadistica-barra").map(b => getComputedStyle(b).backgroundColor);
+            const guardado = async () => {
+                for (let i = 0; i < 50 && !q("[data-colores-estado]").textContent.startsWith("Colores guardados"); i++) await pausa(60);
+                igual(q("[data-colores-estado]").textContent, "Colores guardados con esta tabla.", "no se guardó");
+            };
+            const elegir = (s, valor) => { escribir(s, valor); q(s).dispatchEvent(new frame.contentWindow.Event("change", { bubbles: true })); };
+            const original = pintados(), tabla = lectura().tabla, pagina = frame.contentDocument;
+            q("#colores").open = true;
+            esperar(q("[data-aplicar]").hidden, "con JavaScript no hace falta «Aplicar»");
+            q('[name="paleta"][value="accesible"]').click();
+            igual(pintados(), Array(3).fill("rgb(0, 114, 178)"), "un solo color de la paleta");
+            q('[name="modo"][value="categorias"]').click();
+            igual(pintados(), ["rgb(0, 114, 178)", "rgb(230, 159, 0)", "rgb(0, 158, 115)"], "uno por categoría");
+            elegir("#color-1", "#ff0000");
+            igual(pintados()[1], "rgb(255, 0, 0)", "color propio");
+            esperar(!q('[name="quitar"][value="1"]').hidden, "no se puede quitar");
+            await guardado();
+            esperar(pagina === frame.contentDocument, "la página se recargó");
+            igual(lectura().tabla, tabla, "la tabla cambió");
+            await abrir(direccion);
+            igual(pintados(), ["rgb(0, 114, 178)", "rgb(255, 0, 0)", "rgb(0, 158, 115)"], "reapertura");
+            q("#colores").open = true;
+            q('[name="quitar"][value="1"]').click();
+            igual(pintados()[1], "rgb(230, 159, 0)", "vuelve al de la paleta");
+            igual(frame.contentDocument.activeElement.id, "color-1", "el foco no se pierde");
+            q('[name="restaurar"]').click();
+            igual(pintados(), original, "restaurar");
+            await guardado();
+            await abrir(direccion);
+            igual(pintados(), original, "restaurado al reabrir");
+        }],
         ["La interpretación se guarda, se reabre y avisa si cambian los datos", async () => {
             await abrir(direccion);
             q("#id_interpretacion").value = "Primera línea.\nSegunda línea.";
