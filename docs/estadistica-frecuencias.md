@@ -61,6 +61,27 @@ de la variable, si no escribiste uno): desde ahí, escribir e importar siguen el
 
 Un CSV con errores no cambia lo que ya había en la hoja.
 
+## Colores de la gráfica
+
+Debajo de las barras, «Colores de la gráfica» cambia su aspecto sin volver a contar.
+
+| Control | Qué hace |
+| --- | --- |
+| Un solo color / Un color por categoría | El mismo para todas las barras o la secuencia de la paleta |
+| Paleta | PyGebra (la original), Informe, Presentación, Impresión (grises) o Daltonismo (Okabe-Ito) |
+| Color de todas las barras | Uno elegido a mano; elegir otra paleta lo reemplaza |
+| Color de una categoría | Fija el de esa barra y se conserva al cambiar de paleta |
+| Restaurar colores originales | Vuelve al acento del estilo en pantalla y al verde de la marca en el PDF |
+
+Cada cambio se guarda solo con la tabla (sin JavaScript, con «Aplicar colores»). Los colores no
+entran en la huella: recalcular los mismos datos recupera los que había, y cambiar los datos crea
+otra resolución con los originales. Las fichas anteriores se abren con los originales.
+
+El color nunca es la única señal: cada barra lleva su categoría y su valor. Las paletas se repiten
+cuando hay más categorías que colores, y un color elegido lleva un borde para que no desaparezca si
+se parece al fondo. La regla está en
+[`apariencia_grafica.py`](../frontend/web/calculadora/apariencia_grafica.py), que usan la hoja y el PDF.
+
 ## Límites
 
 | Entrada | Máximo |
@@ -78,7 +99,7 @@ CSV más largo se propone como nombre recortado a 80 caracteres.
 ## Cuaderno y PDF
 
 Cada cálculo se guarda solo. Se archivan las observaciones una por una, incluidas las
-ausentes, la escala, la tabla con sus fracciones exactas y la interpretación. Del CSV solo queda
+ausentes, la escala, la tabla con sus fracciones exactas, los colores elegidos y la interpretación. Del CSV solo queda
 la columna usada. Al reabrir se muestra lo guardado, sin volver a contar.
 
 La interpretación pertenece a su resolución. Repetir el mismo cálculo recupera la que ya

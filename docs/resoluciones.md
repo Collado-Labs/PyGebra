@@ -326,9 +326,10 @@ Dos campos opcionales cubren lo que no es un cálculo puro:
 
 - `entrada(contexto, entrada)` sustituye la entrada archivada cuando el POST lleva más de lo
   necesario. La tabla de frecuencias guarda la columna usada y no el CSV completo.
-- `editables` nombra las claves del resultado que la persona escribe **después** de calcular, como
-  su interpretación. `Almacen.editar_resultado(id, ruta, cambios)` las cambia en la misma
-  resolución sin tocar lo calculado ni la huella. Repetir el cálculo recupera el texto.
+- `editables` nombra las claves del resultado que la persona decide **después** de calcular, como
+  su interpretación o los colores de una gráfica. `Almacen.editar_resultado(id, ruta, cambios)`
+  las cambia en la misma resolución sin tocar lo calculado ni la huella. Repetir el cálculo las
+  recupera.
 
 Si cambia la forma o el significado del resultado archivado, sube el `esquema` de la
 herramienta. Los documentos anteriores sin lector se abren con su entrada y ofrecen
