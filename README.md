@@ -36,6 +36,10 @@ primeras áreas de esta lista.
 - **[Ecuaciones diferenciales](docs/ecuaciones-diferenciales.md).** Clasifica ecuaciones ordinarias, comprueba soluciones y aplica condiciones iniciales.
 - **[Análisis vectorial](docs/analisis-vectorial.md).** Explora productos, curvas, gradientes, campos e integrales de línea.
 
+En desarrollo, después de ese candidato: **[Estadística](docs/estadistica-frecuencias.md)**, con
+una tabla de frecuencias que lee datos escritos o un CSV, los grafica y lleva tu
+interpretación al PDF.
+
 ## Cinco estilos de interfaz
 
 **Estudio** acompaña el procedimiento paso a paso. **Minimalista** reduce la

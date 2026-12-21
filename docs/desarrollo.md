@@ -103,10 +103,10 @@ Django `calculadora:area` y queda en `/areas/<id>/`.
 3. **Regístrala en el catálogo.** Asocia una `Categoria` al área, inclúyela en
    `CATEGORIAS` y registra cada `Herramienta` en `HERRAMIENTAS` con su
    `route_name="calculadora:estadistica-media"` y `estado="disponible"` cuando
-   la ruta ya esté operativa. Por ejemplo, Estadística ya tiene
-   el ID `estadistica`. Su primera herramienta con ruta activa automáticamente
-   su opción en «Otros» y `/areas/estadistica/`. Hasta entonces la opción dice
-   «Próximamente» y esa URL devuelve 404.
+   la ruta ya esté operativa. La primera herramienta con ruta de un área activa
+   automáticamente su opción en «Otros» y su `/areas/<id>/`. Hasta entonces la
+   opción dice «Próximamente» y esa URL devuelve 404. Estadística ya tiene la
+   [tabla de frecuencias](estadistica-frecuencias.md).
 4. **Conecta el cuaderno y PDF.** Registra un `Adaptador` en `ADAPTADORES`
    de [resoluciones/registro.py](../frontend/web/calculadora/resoluciones/registro.py)
    y un presentador en `PRESENTADORES` de

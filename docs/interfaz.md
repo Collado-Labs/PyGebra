@@ -327,7 +327,8 @@ interfaz: Minimalista usa exactamente la misma estructura sin ilustraciones.
   rusa rueda hasta la cima, donde la pendiente se anula; en Ecuaciones
   diferenciales, el péndulo de un reloj de pie oscila amortiguado (la curva de su
   movimiento es la solución de su ecuación) mientras avanza el minutero; en
-  Análisis vectorial, un molinete gira con el rotacional. El de «Otros» es una
+  Análisis vectorial, un molinete gira con el rotacional; en Estadística, una canica
+  cae por un tablero de Galton hasta su columna. El de «Otros» es una
   puerta entornada a otra habitación, con cajas de mudanza delante: al acercarse
   se abre un poco y, mientras el selector está abierto, del todo. Al otro lado
   asoman el ábaco de Sistemas numéricos y el molinete de Análisis vectorial, salas

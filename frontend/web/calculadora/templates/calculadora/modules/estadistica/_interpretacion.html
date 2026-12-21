@@ -1,0 +1,14 @@
+<form method="post" action="{% url 'calculadora:tabla-frecuencias' %}" autocomplete="off" data-interpretacion>
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="interpretar"><input type="hidden" name="resolucion" value="{{ id }}">
+    <div class="field-group">
+        <label for="id_interpretacion">Qué muestran estos datos</label>
+        <p class="field-help" id="ayuda-interpretacion">La escribes tú. Di qué categoría destaca, sobre cuántas observaciones y qué no se puede concluir. Saldrá debajo de la gráfica en el PDF; cada línea nueva es un párrafo.</p>
+        <textarea class="field-input estadistica-texto" id="id_interpretacion" name="interpretacion" rows="7" aria-describedby="ayuda-interpretacion">
+{{ texto }}</textarea>
+    </div>
+    <div class="workspace-actions estadistica-acciones">
+        <button class="btn btn-secondary" type="submit">Guardar interpretación</button>
+        <button class="btn btn-primary" type="submit" name="seguir" value="pdf">Guardar y preparar PDF</button>
+    </div>
+</form>

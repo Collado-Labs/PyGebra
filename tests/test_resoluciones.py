@@ -46,6 +46,8 @@ CASOS = {
     "derivadas-funciones": ("/calculo/derivadas/", {"funcion": "x²", "punto": "2"}),
     "integrales-indefinidas": ("/calculo/integrales/indefinidas/", {"funcion": "1/x"}),
     "integrales-definidas": ("/calculo/integrales/definidas/", {"funcion": "x", "inferior": "-1", "superior": "1"}),
+    "tabla-frecuencias": ("/estadistica/frecuencias/", {
+        "variable": "Acuerdo", "tipo": "ordinal", "decimal": "punto", "escala": "Poco\nAlgo\nMucho", "datos": "Algo\n\nPoco\nAlgo\n"}),
     "ecuaciones-ordinarias": ("/ecuaciones-diferenciales/ordinarias/", {"metodo": "auto", "expresion": "y′ = 2x", "inicial": "0; 1"}),
     "reduccion-filas": ("/matrices/reduccion/", datos_matriz([[1, 2, 3], [4, 5, 6]], "gauss")),
     "ecuaciones-matriciales": ("/matrices/ecuaciones/", datos_ecuacion()),

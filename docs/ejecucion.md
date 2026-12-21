@@ -49,9 +49,9 @@ uv run --locked python manage.py runserver
 Abre [http://127.0.0.1:8000/](http://127.0.0.1:8000/) en un navegador moderno.
 En Inicio, Métodos numéricos y Álgebra lineal tienen accesos destacados.
 En «Otros» puedes abrir Sistemas numéricos, Conjuntos, [Cálculo](calculo.md),
-[Ecuaciones diferenciales](ecuaciones-diferenciales.md) y
-[Análisis vectorial](analisis-vectorial.md). Estadística aparece como
-«Próximamente» y `/areas/estadistica/` responde 404. La versión publicada tiene
+[Ecuaciones diferenciales](ecuaciones-diferenciales.md),
+[Análisis vectorial](analisis-vectorial.md) y
+[Estadística](estadistica-frecuencias.md). La versión publicada tiene
 menos áreas: consulta [qué hay en cada canal](mantenimiento.md#qué-hay-en-cada-canal).
 Detén el servidor con `Ctrl+C`.
 

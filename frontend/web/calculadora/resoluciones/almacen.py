@@ -369,6 +369,25 @@ class Almacen:
             return db.execute("UPDATE resoluciones SET nombre = ? WHERE id = ?",
                               (nombre[:MAX_NOMBRE], identificador)).rowcount
 
+    def editar_resultado(self, identificador, ruta, cambios):
+        """Cambia claves del resultado que escribe la persona (``Adaptador.editables``); lo calculado y la
+        huella no se tocan. False si la resolución no existe o es de otra ruta."""
+        with self.conexion() as db:
+            db.execute("BEGIN IMMEDIATE")
+            fila = db.execute("SELECT documento FROM resoluciones WHERE id = ? AND ruta = ?", (identificador, ruta)).fetchone()
+            if fila is None:
+                return False
+            try:
+                doc = contrato.leer(fila["documento"])
+            except (contrato.DocumentoInvalido, contrato.DocumentoFuturo):
+                return False
+            doc["resultado"].update(contrato.codificar(cambios))
+            texto = contrato.serializar(doc)
+            if len(texto.encode("utf-8")) > MAX_DOCUMENTO:
+                raise CuadernoLleno("Esta resolución es demasiado grande para guardarla.")
+            db.execute("UPDATE resoluciones SET documento = ?, usado = ? WHERE id = ?", (texto, ahora(), identificador))
+            return True
+
     def eliminar(self, identificadores):
         with self.conexion() as db:
             return db.executemany("DELETE FROM resoluciones WHERE id = ?", [(i,) for i in identificadores]).rowcount

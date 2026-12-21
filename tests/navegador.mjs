@@ -26,6 +26,7 @@ const SELECCION = [
     "calculo",     // derivadas, límites, integrales y recuperación de la gráfica
     "medidas",     // resultados de ED y AV: sin desborde ni recorte en cinco estilos y cuatro anchos
     "cuaderno_raices", // muestras de SQLite hasta Plotly y zoom histórico sin nuevas peticiones
+    "estadistica",  // frecuencias: escribir = importar, CSV ambiguo, interpretación y cinco estilos
     "iterativos",   // Jacobi y Gauss-Seidel
     "conjuntos",
     "independencia",

@@ -45,6 +45,8 @@ def nombre_por_defecto(herramienta, entrada):
         detalle = valor("sistema")
     elif valor("numero"):
         detalle = valor("numero")
+    elif valor("variable"):
+        detalle = valor("variable")
     elif valor("orden"):
         detalle = f"{valor('orden')}×{valor('orden')}"
     else:
@@ -87,6 +89,8 @@ def guardar(request, adaptador, contexto):
     herramienta = catalogo.herramienta_por_ruta(request.resolver_match)
     ruta = registro.ruta_canonica(request.resolver_match)
     entrada = contrato.entrada_de(request.POST)
+    if adaptador.entrada is not None:
+        entrada = adaptador.entrada(contexto, entrada)
     nombre = nombre_por_defecto(adaptador.nombre or herramienta.nombre, entrada)
     try:
         grafica = adaptador.graficar(contexto)
@@ -103,6 +107,10 @@ def guardar(request, adaptador, contexto):
             ignorar=adaptador.ignorar,
             ruta=ruta, herramienta=herramienta.id, nombre=nombre, documento=contrato.serializar(doc),
         )
+        if adaptador.editables and not nueva:
+            # Lo que la persona escribió sobre este mismo resultado se conserva y se muestra.
+            guardado = contrato.leer(almacen().obtener(identificador)[1])["resultado"]
+            contexto.update({clave: contrato.decodificar(guardado.get(clave)) for clave in adaptador.editables})
     except contrato.NoCodificable:
         LOG.exception("La resolución de %s no se pudo codificar.", ruta)
         return {"estado": "no_guardada", "motivo": "Esta resolución todavía no se puede guardar en el cuaderno."}

@@ -12,7 +12,7 @@ descarga un usuario es la última release estable, que puede tener menos áreas.
 
 | Canal | Cómo se obtiene | Áreas disponibles |
 | --- | --- | --- |
-| `develop` | `git switch develop` y [ejecución desde el código](ejecucion.md) | Álgebra lineal, Sistemas numéricos, Métodos numéricos, Conjuntos, Cálculo, Ecuaciones diferenciales y Análisis vectorial. Estadística está reservada: «Próximamente» y `/areas/estadistica/` responde 404. |
+| `develop` | `git switch develop` y [ejecución desde el código](ejecucion.md) | Álgebra lineal, Sistemas numéricos, Métodos numéricos, Conjuntos, Cálculo, Ecuaciones diferenciales, Análisis vectorial y Estadística (tabla de frecuencias). |
 | Release estable (v0.21.0) | [Instalador de Windows](instalacion-windows.md#instalar-como-usuario) | Álgebra lineal, Sistemas numéricos, Métodos numéricos y Conjuntos. Cálculo aparece como «Próximamente». |
 | Consola (`main.py`) | [Aplicación de terminal](ejecucion.md#aplicación-de-terminal) | 15 comandos en Álgebra lineal, Sistemas numéricos, Métodos numéricos y Conjuntos. Solo publica herramientas con diálogo propio ([integración con la consola](desarrollo.md#integración-posterior-con-la-consola)). |
 

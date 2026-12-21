@@ -21,6 +21,10 @@ Para incorporar una herramienta basta con añadir su ``Adaptador``:
 - ``por_consulta``: la vista sabe rellenar su editor desde la consulta GET (Conjuntos).
 - ``resumen(contexto)``: respuesta general sin recortar, también para buscar.
 - ``destacar(resultado, general)``: respuesta preferente de la ficha cuando hay varias.
+- ``entrada(contexto, entrada)``: la entrada que se archiva cuando el POST lleva más de lo que hace
+  falta (el texto completo de un CSV) o conviene guardarla por elementos.
+- ``editables``: claves del resultado que la persona escribe después de calcular (su interpretación).
+  Se cambian en la misma resolución con ``Almacen.editar_resultado`` y no cuentan en la huella.
 - ``grafica(contexto)``: muestras que la página pide aparte y la exportación necesitará.
 
 ``docs/resoluciones.md`` explica cómo registrar una herramienta nueva.
@@ -72,6 +76,8 @@ class Adaptador:
     errores_parciales: bool = False
     anteriores: dict = field(default_factory=dict)
     destacar: Callable | None = None
+    entrada: Callable | None = None
+    editables: tuple[str, ...] = ()
 
     def es_valida(self, contexto):
         """Hubo resultado, no espera una confirmación de costo y el formulario no tiene errores."""
@@ -334,6 +340,20 @@ def _redondeo_anterior(datos):
     return datos
 
 
+def _entrada_frecuencias(contexto, entrada):
+    """Una celda por elemento, con las vacías; del CSV solo queda la columna que se usó."""
+    datos = contexto["form"].cleaned_data
+    return {"variable": [datos["variable"]], "definicion": [datos["definicion"]], "datos": datos["datos"],
+            "tipo": [datos["tipo"]], "escala": ["\n".join(datos["escala"])],
+            "decimal": [datos["decimal"] if datos["tipo"] == "numerico" else "punto"]}
+
+
+def _frecuencias(form, datos, resultado):
+    datos = datos.copy()
+    datos["datos"] = "".join(f"{celda}\n" for celda in datos.getlist("datos"))
+    return type(form)(datos)
+
+
 _CALCULO = Adaptador(("resultado",), principal="resultado_archivable", resumen=_resumen_calculo,
                      destacar=_destacar_calculo,
                      esquema=2, anteriores={1: _redondeo_anterior})
@@ -347,6 +367,9 @@ ADAPTADORES = {
     "ecuaciones-ordinarias": Adaptador(("resultado",), esquema=5,
                                       anteriores={1: _edo_v1, 2: _muestreo_anterior, 3: _factor_anterior, 4: lambda r: r},
                                       resumen=lambda c: c["resultado"]["respuesta"]),
+    "tabla-frecuencias": Adaptador(
+        ("resultado", "interpretacion"), entrada=_entrada_frecuencias, editables=("interpretacion",), formulario=_frecuencias,
+        resumen=lambda c: f"{c['resultado']['variable']} · {c['resultado']['tipo_nombre'].lower()} · n = {c['resultado']['validos']}"),
     # Una o varias expresiones; las filas con error se guardan con su mensaje, como se ven.
     "operaciones-matrices": Adaptador(
         ("resultados", "resultado", "hay_resultados"), principal="hay_resultados", errores_parciales=True,
