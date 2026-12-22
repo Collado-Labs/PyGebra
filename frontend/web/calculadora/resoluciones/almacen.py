@@ -209,6 +209,10 @@ def clave_numero(numero):
                      for parte in re.findall(r"\d+|\D+", numero)))
 
 
+def _marca(fila):
+    return f"{fila['creado']} {fila['huella']}"
+
+
 def ahora():
     """Fecha local con zona: la del ajuste TIME_ZONE de Django, como el resto de la app."""
     return timezone.localtime().isoformat(timespec="seconds")
@@ -369,13 +373,21 @@ class Almacen:
             return db.execute("UPDATE resoluciones SET nombre = ? WHERE id = ?",
                               (nombre[:MAX_NOMBRE], identificador)).rowcount
 
-    def editar_resultado(self, identificador, ruta, cambios):
+    def marca(self, identificador):
+        """Distingue esta ficha de otra que reciba después su mismo número: al borrar la última, SQLite
+        lo reutiliza. No cambia en la vida de la ficha; None si no existe."""
+        with self.conexion() as db:
+            fila = db.execute("SELECT creado, huella FROM resoluciones WHERE id = ?", (identificador,)).fetchone()
+        return fila and _marca(fila)
+
+    def editar_resultado(self, identificador, ruta, cambios, marca=None):
         """Cambia claves del resultado que escribe la persona (``Adaptador.editables``); lo calculado y la
-        huella no se tocan. False si la resolución no existe o es de otra ruta."""
+        huella no se tocan. False si la resolución no existe, es de otra ruta o ya no es la de ``marca``."""
         with self.conexion() as db:
             db.execute("BEGIN IMMEDIATE")
-            fila = db.execute("SELECT documento FROM resoluciones WHERE id = ? AND ruta = ?", (identificador, ruta)).fetchone()
-            if fila is None:
+            fila = db.execute("SELECT documento, creado, huella FROM resoluciones WHERE id = ? AND ruta = ?",
+                              (identificador, ruta)).fetchone()
+            if fila is None or marca is not None and marca != _marca(fila):
                 return False
             try:
                 doc = contrato.leer(fila["documento"])

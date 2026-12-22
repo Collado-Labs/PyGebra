@@ -11,6 +11,7 @@ from django.test import Client, SimpleTestCase
 from frontend.web.calculadora import catalogo
 from frontend.web.calculadora.exportacion import fuente, modelo, motor, servicio
 from frontend.web.calculadora.resoluciones.almacen import AlmacenNoDisponible, almacen
+from frontend.web.calculadora.resoluciones.registro import abreviar_en_medio
 from frontend.web.calculadora.servicios_estadistica import (
     MAX_COLUMNAS, MAX_CSV_KB, MAX_DISTINTOS, MAX_OBSERVACIONES, MAX_VARIABLE, CsvAmbiguo, CsvInvalido, celdas_de, columna_de, decodificar_csv,
     leer_csv, rotulo_numero, texto_de)
@@ -49,6 +50,12 @@ class HojaTests(CuadernoTemporal, SimpleTestCase):
         self.assertEqual(previa.context["csv"]["error"], "")
         texto = previa.context["lector"]["csv"].value()
         return self.cliente.post(RUTA, {"accion": "usar", "csv": texto, "columna": columna, **campos})
+
+
+def envio(resolucion, texto, **otros):
+    """Lo que manda el formulario de la interpretación de esa ficha."""
+    marca = almacen().marca(resolucion) if str(resolucion).isdecimal() and len(str(resolucion)) <= 18 else None
+    return {"accion": "interpretar", "resolucion": resolucion, "marca": marca or "", "interpretacion": texto, **otros}
 
 
 class EquivalenciaTests(HojaTests):
@@ -138,7 +145,7 @@ class EquivalenciaTests(HojaTests):
                     respuesta = recorrer(str(i))
                     self.assertEqual(respuesta.context["resultado"]["variable"], preguntas[i])
                     ids[i] = respuesta.context["resolucion_cuaderno"]["id"]
-                    self.cliente.post(RUTA, {"accion": "interpretar", "resolucion": ids[i], "interpretacion": f"Nota {i}"})
+                    self.cliente.post(RUTA, envio(ids[i], f"Nota {i}"))
                 self.assertNotEqual(ids[0], ids[1])
                 for i in reversed(orden):
                     repetida = recorrer(str(i))
@@ -151,7 +158,7 @@ class EquivalenciaTests(HojaTests):
     def test_una_ficha_antigua_con_el_nombre_recortado_se_lee_y_no_presta_su_nota(self):
         larga = "¿Con qué frecuencia utilizas los siguientes servicios universitarios durante el semestre en la biblioteca?"
         antigua = self.calcular(variable=larga[:80].strip()).context["resolucion_cuaderno"]["id"]
-        self.cliente.post(RUTA, {"accion": "interpretar", "resolucion": antigua, "interpretacion": "Nota histórica"})
+        self.cliente.post(RUTA, envio(antigua, "Nota histórica"))
         nueva = self.calcular(variable=larga)
         self.assertNotEqual(nueva.context["resolucion_cuaderno"]["id"], antigua)
         self.assertNotContains(nueva, "Nota histórica")
@@ -333,9 +340,9 @@ class CuadernoTests(HojaTests):
     def test_la_interpretacion_vive_en_la_misma_resolucion(self):
         _, identificador = self.guardada()
         antes = json.loads(almacen().obtener(identificador)[1])
-        envio = {"accion": "interpretar", "resolucion": identificador, "interpretacion": "Domina el autobús.\r\n<b>n = 6</b>"}
+        enviado = envio(identificador, "Domina el autobús.\r\n<b>n = 6</b>")
         with patch(MOTOR, side_effect=AssertionError("se recalculó")):
-            respuesta = self.cliente.post(RUTA, envio)
+            respuesta = self.cliente.post(RUTA, enviado)
             self.assertRedirects(respuesta, f"{RUTA}?resolucion={identificador}&interpretada=1#interpretacion", fetch_redirect_response=False)
             pagina = self.cliente.get(respuesta["Location"])
         self.assertContains(pagina, "Domina el autobús.\n&lt;b&gt;n = 6&lt;/b&gt;")
@@ -349,9 +356,35 @@ class CuadernoTests(HojaTests):
         self.assertEqual(otro, identificador)
         self.assertContains(repetida, "Domina el autobús.")
 
+    def test_una_ficha_que_hereda_el_numero_no_hereda_el_texto(self):
+        _, vieja = self.guardada(variable="Biblioteca")
+        # El formulario cargado antes del borrado: mismo número y la marca de entonces.
+        atrasado = envio(vieja, "Sobre los libros", seguir="pdf")
+        almacen().eliminar([vieja])
+        _, nueva = self.guardada(variable="Cafetería")
+        self.assertEqual(nueva, vieja)  # SQLite reutiliza el número de la última ficha borrada
+        self.assertNotEqual(almacen().marca(nueva), atrasado["marca"])
+        for campos in (atrasado, {c: v for c, v in atrasado.items() if c != "marca"}):
+            with self.subTest(marca=campos.get("marca")):
+                respuesta = self.cliente.post(RUTA, campos)
+                self.assertContains(respuesta, "Sobre los libros")
+                self.assertContains(respuesta, "ya no está en el cuaderno")
+                self.assertNotContains(respuesta, f"?resolucion={nueva}#resultado")
+                self.assertContains(respuesta, 'name="marca" value=""')
+                self.assertEqual(json.loads(almacen().obtener(nueva)[1])["resultado"]["interpretacion"], "")
+
+    def test_la_marca_acompana_a_la_ficha_mientras_existe(self):
+        respuesta, identificador = self.guardada()
+        marca = respuesta.context["resolucion_cuaderno"]["marca"]
+        self.assertContains(respuesta, f'name="marca" value="{marca}"')
+        self.cliente.post(RUTA, envio(identificador, "Nota"))
+        repetida, _ = self.guardada()
+        reabierta = self.cliente.get(f"{RUTA}?resolucion={identificador}")
+        self.assertEqual([r.context["resolucion_cuaderno"]["marca"] for r in (repetida, reabierta)], [marca, marca])
+
     def test_el_camino_al_pdf(self):
         _, identificador = self.guardada()
-        respuesta = self.cliente.post(RUTA, {"accion": "interpretar", "resolucion": identificador, "interpretacion": "T", "seguir": "pdf"})
+        respuesta = self.cliente.post(RUTA, envio(identificador, "T", seguir="pdf"))
         self.assertRedirects(respuesta, f"/resoluciones/exportar/?resolucion={identificador}")
 
     def test_si_la_interpretacion_no_se_guarda_el_texto_no_se_pierde(self):
@@ -359,11 +392,11 @@ class CuadernoTests(HojaTests):
         ajena = self.cliente.post("/romanos/conversion/", {"direccion": "decimal_a_romano", "numero": "4"}).context["resolucion_cuaderno"]["id"]
         for resolucion, texto in (("", "mío"), ("9" * 30, "mío"), ("99999", "mío"), (ajena, "mío"), (identificador, "m" * 4001)):
             with self.subTest(resolucion=resolucion):
-                respuesta = self.cliente.post(RUTA, {"accion": "interpretar", "resolucion": resolucion, "interpretacion": texto})
+                respuesta = self.cliente.post(RUTA, envio(resolucion, texto))
                 self.assertContains(respuesta, texto)
                 self.assertContains(respuesta, 'role="alert"')
         with patch("frontend.web.calculadora.views_estadistica.almacen", side_effect=AlmacenNoDisponible("bloqueado")):
-            respuesta = self.cliente.post(RUTA, {"accion": "interpretar", "resolucion": identificador, "interpretacion": "mío"})
+            respuesta = self.cliente.post(RUTA, envio(identificador, "mío"))
         self.assertContains(respuesta, "mío")
         self.assertEqual(json.loads(almacen().obtener(identificador)[1])["resultado"]["interpretacion"], "")
 
@@ -389,6 +422,16 @@ class NombresTests(SimpleTestCase):
         uno, dos, tres = [c["nombre"] for c in lectura["columnas"]]
         self.assertNotEqual(uno, dos)
         self.assertEqual((len(uno) <= MAX_VARIABLE, tres), (True, "dos líneas"))
+
+
+class AbreviaturaTests(SimpleTestCase):
+    def test_dos_preguntas_que_solo_difieren_en_el_centro_se_distinguen(self):
+        una, otra = (f"{'a' * 100} {centro} {'z' * 100}" for centro in ("biblioteca", "cafetería"))
+        for limite in (56, 100):
+            cortas = [abreviar_en_medio(t, limite) for t in (una, otra)]
+            self.assertNotEqual(*cortas)
+            self.assertLessEqual(max(map(len, cortas)), limite)
+        self.assertEqual(abreviar_en_medio("corta", 56), "corta")
 
 
 class PdfTests(HojaTests):

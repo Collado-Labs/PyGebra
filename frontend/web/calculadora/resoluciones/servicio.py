@@ -73,7 +73,7 @@ def _aviso(identificador, estado, **extra):
     if ficha:
         nombres = {p["id"]: p["nombre"] for p in proyectos}
         lugares = [e for e in ejercicios if e["id"] in {r["ejercicio"] for r in referencias}]
-        datos.update(nombre=ficha["nombre"], resumen=ficha["resumen"],
+        datos.update(nombre=ficha["nombre"], resumen=ficha["resumen"], marca=cuaderno.marca(identificador),
                      creado=ficha["creado"], fecha=organizacion.fecha(ficha["creado"]),
                      ubicaciones=[e | {"corta": organizacion.corta(e), "etiqueta": organizacion.etiqueta(e),
                                        "proyecto_nombre": nombres.get(e["proyecto"])} for e in lugares],

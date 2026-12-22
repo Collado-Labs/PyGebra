@@ -64,7 +64,7 @@ def _importar(datos, archivo, usar):
 def _interpretar(request):
     """Guarda el texto en la resolución ya archivada; si no se puede, lo devuelve para no perderlo."""
     texto = request.POST.get("interpretacion", "").replace("\r\n", "\n").strip()
-    identificador = request.POST.get("resolucion", "")
+    identificador, marca = request.POST.get("resolucion", ""), request.POST.get("marca", "")
     error = ""
     # SQLite guarda enteros de 64 bits: un número más largo no es de ninguna resolución.
     if not (identificador.isdecimal() and len(identificador) <= 18):
@@ -74,15 +74,16 @@ def _interpretar(request):
         error = f"La interpretación tiene {len(texto)} caracteres y se admiten hasta {MAX_INTERPRETACION}."
     else:
         try:
-            if almacen().editar_resultado(int(identificador), "tabla-frecuencias", {"interpretacion": texto}):
+            if almacen().editar_resultado(int(identificador), "tabla-frecuencias", {"interpretacion": texto}, marca=marca):
                 if request.POST.get("seguir") == "pdf":
                     return redirect(f"{reverse('calculadora:exportar')}?resolucion={identificador}")
                 return redirect(f"{request.path}?resolucion={identificador}&interpretada=1#interpretacion")
             error = "La resolución ya no está en el cuaderno. Copia tu texto y vuelve a crear la tabla."
+            identificador = marca = ""  # ese número puede ser hoy de otra ficha: ni se enlaza ni se reintenta
         except (AlmacenNoDisponible, CuadernoLleno):
             error = "El cuaderno no está disponible en este momento. Tu texto sigue aquí: vuelve a intentarlo."
     return _hoja(request, FrecuenciasForm(), interpretacion_pendiente={
-        "error": error, "texto": texto, "id": identificador})
+        "error": error, "texto": texto, "id": identificador, "marca": marca})
 
 
 def _hoja(request, form, *, csv=None, datos=None, sugerido="", **contexto):

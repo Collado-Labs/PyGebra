@@ -30,6 +30,10 @@ local y el escritorio. La consola todavía no la incluye.
    en ella; sin JavaScript, el enlace abre otra pestaña y la hoja queda como estaba. Cerrar la
    pestaña (o la app) descarta el borrador.
 
+   El borrador y «Guardar interpretación» pertenecen a una ficha concreta, no a su número. Si la
+   borras, una ficha nueva no hereda su texto aunque reciba el mismo número, y un envío desde una
+   página abierta antes del borrado se rechaza conservando lo escrito.
+
 ### Qué cuenta como dato
 
 - Un tabulador indica un rango de varias columnas, aunque las celdas vecinas estén vacías: la
@@ -85,7 +89,8 @@ no recorta los datos. Los cuadros de nombre y definición no admiten más texto,
 CSV de más de 500 se propone recortado y con una marca calculada a partir del texto completo,
 para que dos preguntas que empiezan igual no compartan ficha. En la columna de la tabla, un
 nombre de más de 80 caracteres se sustituye por «Valor» (el título lo muestra entero) y en el
-cuaderno se abrevia por el medio.
+cuaderno se abrevia por el medio, con una marca corta que distingue dos preguntas que solo
+cambian en la parte omitida.
 
 ## Cuaderno y PDF
 

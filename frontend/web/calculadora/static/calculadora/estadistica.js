@@ -65,8 +65,11 @@
         window.addEventListener("pageshow", () => { enviado = false; });
 
         // El borrador vive solo en esta pestaña: sobrevive a ir a exportar y volver, sin guardarse en el cuaderno.
-        const clave = `pygebra-borrador-${formulario.elements.resolucion.value}`;
+        // La marca, no el número: el número de una ficha borrada vuelve a usarse.
+        const marca = formulario.elements.marca.value;
+        const clave = `pygebra-borrador-${marca}`;
         const recordar = () => {
+            if (!marca) return;
             try {
                 if (texto.value.trim() === texto.defaultValue.trim()) sessionStorage.removeItem(clave);
                 else sessionStorage.setItem(clave, texto.value);
@@ -74,7 +77,7 @@
         };
         texto.addEventListener("input", recordar);
         try {
-            const borrador = sessionStorage.getItem(clave);
+            const borrador = marca ? sessionStorage.getItem(clave) : null;
             if (borrador !== null && borrador.trim() !== texto.defaultValue.trim()) {
                 texto.value = borrador;
                 formulario.querySelector("[data-borrador]").hidden = false;
