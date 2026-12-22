@@ -9,7 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase
 
 from frontend.web.calculadora import catalogo
-from frontend.web.calculadora.exportacion import fuente, modelo, motor
+from frontend.web.calculadora.exportacion import fuente, modelo, motor, servicio
 from frontend.web.calculadora.resoluciones.almacen import AlmacenNoDisponible, almacen
 from frontend.web.calculadora.servicios_estadistica import (
     MAX_COLUMNAS, MAX_CSV_KB, MAX_DISTINTOS, MAX_OBSERVACIONES, CsvAmbiguo, CsvInvalido, celdas_de, columna_de, decodificar_csv,
@@ -339,6 +339,12 @@ class PdfTests(HojaTests):
         respuestas = self.bloques(identificador, "respuestas")
         self.assertEqual(respuestas["recursos"], {})
         self.assertNotIn("(en blanco)", json.dumps(respuestas["bloques"], ensure_ascii=False))
+
+    def test_solo_una_tabla_larga_puede_pasar_de_pagina(self):
+        for cuantas, partir in ((12, "false"), (13, "true")):
+            identificador = self.calcular([f"A{i}" for i in range(cuantas)]).context["resolucion_cuaderno"]["id"]
+            fuente_typst = servicio.preparar(fuente.resolucion(identificador), opciones()).fuente
+            self.assertIn(f"#resultado(partir: {partir}", fuente_typst)
 
     @CON_MOTOR
     def test_se_compone_sin_desbordes(self):
