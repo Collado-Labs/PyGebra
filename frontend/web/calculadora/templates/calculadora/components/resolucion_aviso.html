@@ -16,8 +16,8 @@
         {% if aviso.id and aviso.estado in "guardada existente abierta antiguo anadida" %}
             <div class="resolucion-aviso-acciones">
                 {% if activo and not aviso.en_activo %}
-                    <form class="resolucion-anadir" method="post" action="{% url 'calculadora:resoluciones' %}">
-                        {% csrf_token %}
+                    <form class="resolucion-anadir" method="post" action="{% url 'calculadora:resoluciones' %}"{% if herramienta_actual.id == "tabla-frecuencias" %} data-anadir-ficha target="_blank"{% endif %}>
+                        {% csrf_token %}{% if herramienta_actual.id == "tabla-frecuencias" %}<input type="hidden" name="marca" value="{{ aviso.marca }}">{% endif %}
                         <input type="hidden" name="accion" value="anadir"><input type="hidden" name="ids" value="{{ aviso.id }}">
                         <input type="hidden" name="ejercicio" value="{{ activo.id }}"><input type="hidden" name="volver_a" value="herramienta">
                         <button class="btn btn-primary" type="submit">Añadir a {{ activo.corta }}</button>
@@ -26,8 +26,8 @@
                 {% if aviso.disponible %}
                     <details class="resolucion-agrupar">
                         <summary>{% if activo %}Otro ejercicio{% else %}Añadir a un ejercicio{% endif %}</summary>
-                        <form class="resolucion-agrupar-form" method="post" action="{% url 'calculadora:resoluciones' %}">
-                            {% csrf_token %}
+                        <form class="resolucion-agrupar-form" method="post" action="{% url 'calculadora:resoluciones' %}"{% if herramienta_actual.id == "tabla-frecuencias" %} data-anadir-ficha target="_blank"{% endif %}>
+                            {% csrf_token %}{% if herramienta_actual.id == "tabla-frecuencias" %}<input type="hidden" name="marca" value="{{ aviso.marca }}">{% endif %}
                             <input type="hidden" name="accion" value="anadir"><input type="hidden" name="ids" value="{{ aviso.id }}">
                             <input type="hidden" name="volver_a" value="herramienta">
                             {% include "calculadora/components/destino.html" with nuevo=True actual=activo.id actual_p=destino.id %}
@@ -43,7 +43,7 @@
                 {% else %}
                     <a class="resolucion-aviso-enlace" href="{% url 'calculadora:resoluciones' %}#resolucion-{{ aviso.id }}">Ver en el cuaderno</a>
                 {% endif %}
-                {% if aviso.id and aviso.estado in "guardada existente anadida abierta" %}<a class="resolucion-aviso-enlace" href="{% url 'calculadora:exportar' %}?resolucion={{ aviso.id }}"{% if herramienta_actual.id == "tabla-frecuencias" %} data-exportar-guardado target="_blank"{% endif %}>Exportar PDF{% if herramienta_actual.id == "tabla-frecuencias" %}<noscript> (se abre en otra pestaña)</noscript>{% endif %}</a>{% endif %}
+                {% if aviso.id and aviso.estado in "guardada existente anadida abierta" %}<a class="resolucion-aviso-enlace" href="{% url 'calculadora:exportar' %}?resolucion={{ aviso.id }}{% if herramienta_actual.id == "tabla-frecuencias" %}&marca={{ aviso.marca|urlencode }}{% endif %}"{% if herramienta_actual.id == "tabla-frecuencias" %} data-exportar-guardado target="_blank"{% endif %}>Exportar PDF{% if herramienta_actual.id == "tabla-frecuencias" %}<noscript> (se abre en otra pestaña)</noscript>{% endif %}</a>{% endif %}
             </div>
             {% if aviso.estado == "abierta" %}<p class="resolucion-aviso-nota">Si cambias los datos y calculas, se guardará como una resolución nueva.</p>{% endif %}
         {% elif aviso.estado != "no_guardada" %}

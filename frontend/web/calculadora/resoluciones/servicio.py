@@ -6,6 +6,7 @@ no calculan nada. Un fallo del cuaderno nunca impide mostrar el resultado.
 
 import logging
 import re
+import uuid
 
 from django.http import QueryDict
 from django.urls import NoReverseMatch, reverse
@@ -101,6 +102,9 @@ def guardar(request, adaptador, contexto):
             entrada=entrada, resultado=adaptador.datos(contexto),
             creado=ahora(), resumen=adaptador.resumir(contexto), grafica=grafica,
         )
+        if adaptador.editables:
+            # Identidad de esta alta, no de sus datos: solo se guarda si la ficha es nueva.
+            doc["instancia"] = uuid.uuid4().hex
         identificador, nueva = almacen().guardar(
             huella=contrato.huella(herramienta.id, adaptador.esquema, entrada, adaptador.ignorar, ruta=ruta),
             huella_anterior=contrato.huella(herramienta.id, adaptador.esquema, entrada, adaptador.ignorar),

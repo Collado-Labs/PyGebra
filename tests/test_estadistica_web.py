@@ -4,6 +4,7 @@ import json
 import re
 from fractions import Fraction
 from unittest.mock import patch
+from urllib.parse import urlencode
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase
@@ -373,6 +374,72 @@ class CuadernoTests(HojaTests):
                 self.assertContains(respuesta, 'name="marca" value=""')
                 self.assertEqual(json.loads(almacen().obtener(nueva)[1])["resultado"]["interpretacion"], "")
 
+    def reemplazar(self):
+        """Borra una ficha y da de alta la misma pregunta con los mismos datos en el mismo segundo."""
+        with patch("frontend.web.calculadora.resoluciones.servicio.ahora", return_value="2026-12-21T10:00:00-06:00"), \
+             patch("frontend.web.calculadora.resoluciones.almacen.ahora", return_value="2026-12-21T10:00:00-06:00"):
+            _, vieja = self.guardada()
+            marca = almacen().marca(vieja)
+            self.assertEqual(self.guardada()[1], vieja)  # repetir la ficha viva la recupera
+            self.assertEqual(almacen().marca(vieja), marca)
+            almacen().eliminar([vieja])
+            _, nueva = self.guardada()
+        self.assertEqual(nueva, vieja)
+        self.assertNotEqual(almacen().marca(nueva), marca)
+        return nueva, marca
+
+    def test_la_misma_pregunta_en_el_mismo_segundo_es_otra_ficha(self):
+        nueva, marca = self.reemplazar()
+        respuesta = self.cliente.post(RUTA, envio(nueva, "Texto viejo", marca=marca))
+        self.assertContains(respuesta, "Texto viejo")
+        self.assertContains(respuesta, "ya no está en el cuaderno")
+        self.assertEqual(json.loads(almacen().obtener(nueva)[1])["resultado"]["interpretacion"], "")
+
+    def test_una_pagina_vieja_no_exporta_la_ficha_que_heredo_el_numero(self):
+        nueva, marca = self.reemplazar()
+        for consulta in ({"resolucion": nueva, "marca": marca}, {"resolucion": nueva, "marca": marca, "componer": "1"}):
+            with self.subTest(consulta=consulta):
+                self.assertContains(self.cliente.get("/resoluciones/exportar/", consulta), "desactualizada", status_code=409)
+        compuesta = self.cliente.post("/resoluciones/exportar/componer/", self.opciones_de(nueva) | {"marca": marca})
+        self.assertEqual((compuesta.status_code, compuesta.json()["estado"]), (409, "error"))
+        # La marca vigente y las direcciones sin marca (cuaderno, otras herramientas) siguen igual.
+        vigente = {"resolucion": nueva, "marca": almacen().marca(nueva)}
+        pagina = self.cliente.get("/resoluciones/exportar/", vigente)
+        self.assertContains(pagina, f'<input type="hidden" name="marca" value="{vigente["marca"]}">')
+        self.assertEqual(self.cliente.get("/resoluciones/exportar/", {"resolucion": nueva}).status_code, 200)
+
+    def test_una_pagina_vieja_no_anade_la_ficha_que_heredo_el_numero(self):
+        nueva, marca = self.reemplazar()
+        envio_anadir = {"accion": "anadir", "ids": nueva, "ejercicio": "nuevo", "nombre_ejercicio": "Viejo",
+                        "volver_a": "herramienta", "marca": marca}
+        respuesta = self.cliente.post("/resoluciones/", envio_anadir, follow=True)
+        self.assertContains(respuesta, "No se añadió nada")
+        self.assertEqual((almacen().ejercicios(), almacen().referencias()), ([], []))
+        self.cliente.post("/resoluciones/", envio_anadir | {"marca": almacen().marca(nueva)})
+        self.assertEqual([r["id"] for r in almacen().referencias()], [nueva])
+
+    def test_la_hoja_ata_sus_salidas_a_la_ficha_y_las_demas_no_cambian(self):
+        respuesta, identificador = self.guardada()
+        html = respuesta.content.decode()
+        self.assertIn(f"?resolucion={identificador}&marca=", html)
+        self.assertIn('data-anadir-ficha target="_blank"', html)
+        otra = self.cliente.post("/romanos/conversion/", {"direccion": "decimal_a_romano", "numero": "4"}).content.decode()
+        self.assertNotIn('name="marca"', otra)
+        self.assertNotIn("data-anadir-ficha", otra)
+
+    def test_una_ficha_sin_instancia_se_reconoce_por_fecha_y_huella(self):
+        _, identificador = self.guardada()
+        with almacen().conexion() as db:  # como la guardó la versión anterior
+            db.execute("UPDATE resoluciones SET documento = json_remove(documento, '$.instancia')")
+        self.assertIn(" ", almacen().marca(identificador))
+        self.cliente.post(RUTA, envio(identificador, "Nota"))
+        self.assertEqual(json.loads(almacen().obtener(identificador)[1])["resultado"]["interpretacion"], "Nota")
+
+    def opciones_de(self, identificador):
+        formulario = self.cliente.get("/resoluciones/exportar/", {"resolucion": identificador}).context["form"]
+        return {nombre: formulario[nombre].value() for nombre in formulario.fields
+                if formulario[nombre].value() not in (None, False)} | {"resolucion": identificador}
+
     def test_la_marca_acompana_a_la_ficha_mientras_existe(self):
         respuesta, identificador = self.guardada()
         marca = respuesta.context["resolucion_cuaderno"]["marca"]
@@ -385,7 +452,8 @@ class CuadernoTests(HojaTests):
     def test_el_camino_al_pdf(self):
         _, identificador = self.guardada()
         respuesta = self.cliente.post(RUTA, envio(identificador, "T", seguir="pdf"))
-        self.assertRedirects(respuesta, f"/resoluciones/exportar/?resolucion={identificador}")
+        consulta = urlencode({"resolucion": identificador, "marca": almacen().marca(identificador)})
+        self.assertRedirects(respuesta, f"/resoluciones/exportar/?{consulta}")
 
     def test_si_la_interpretacion_no_se_guarda_el_texto_no_se_pierde(self):
         _, identificador = self.guardada()

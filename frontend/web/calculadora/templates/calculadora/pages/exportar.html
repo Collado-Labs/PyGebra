@@ -14,6 +14,8 @@
 <div class="exportar" data-exportar data-componer="{% url 'calculadora:exportar-componer' %}" data-escritorio="{% if escritorio %}1{% else %}0{% endif %}"{% if trabajo %} data-trabajo="{{ trabajo.huella }}"{% endif %}>
     {% if no_disponible %}
         <section class="confirmation exportar-problema" role="alert"><div class="confirmation-body"><h1 class="confirmation-title">El cuaderno no está disponible</h1><p>{{ no_disponible }}</p></div></section>
+    {% elif reemplazada %}
+        <section class="confirmation exportar-problema" role="alert"><div class="confirmation-body"><h1 class="confirmation-title">Esta página quedó desactualizada</h1><p>{{ reemplazada }}</p><a class="btn btn-primary" href="{% url 'calculadora:resoluciones' %}">Ir al cuaderno</a></div></section>
     {% elif sin_alcance %}
         <section class="exportar-vacio exportar-sin-alcance">
             <h1 class="tool-title">Exportar PDF</h1>

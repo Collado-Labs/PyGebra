@@ -209,8 +209,12 @@ def clave_numero(numero):
                      for parte in re.findall(r"\d+|\D+", numero)))
 
 
+_PARA_MARCA = ("creado, huella, CASE WHEN json_valid(documento) THEN json_extract(documento, '$.instancia') END AS instancia")
+
+
 def _marca(fila):
-    return f"{fila['creado']} {fila['huella']}"
+    # Una ficha anterior a «instancia» se reconoce por fecha y huella; ninguna nueva puede igualarla.
+    return fila["instancia"] or f"{fila['creado']} {fila['huella']}"
 
 
 def ahora():
@@ -374,10 +378,10 @@ class Almacen:
                               (nombre[:MAX_NOMBRE], identificador)).rowcount
 
     def marca(self, identificador):
-        """Distingue esta ficha de otra que reciba después su mismo número: al borrar la última, SQLite
-        lo reutiliza. No cambia en la vida de la ficha; None si no existe."""
+        """Distingue esta ficha de cualquier otra que reciba después su mismo número: al borrar la última,
+        SQLite lo reutiliza. No cambia en la vida de la ficha; None si no existe."""
         with self.conexion() as db:
-            fila = db.execute("SELECT creado, huella FROM resoluciones WHERE id = ?", (identificador,)).fetchone()
+            fila = db.execute(f"SELECT {_PARA_MARCA} FROM resoluciones WHERE id = ?", (identificador,)).fetchone()
         return fila and _marca(fila)
 
     def editar_resultado(self, identificador, ruta, cambios, marca=None):
@@ -385,7 +389,7 @@ class Almacen:
         huella no se tocan. False si la resolución no existe, es de otra ruta o ya no es la de ``marca``."""
         with self.conexion() as db:
             db.execute("BEGIN IMMEDIATE")
-            fila = db.execute("SELECT documento, creado, huella FROM resoluciones WHERE id = ? AND ruta = ?",
+            fila = db.execute(f"SELECT documento, {_PARA_MARCA} FROM resoluciones WHERE id = ? AND ruta = ?",
                               (identificador, ruta)).fetchone()
             if fila is None or marca is not None and marca != _marca(fila):
                 return False

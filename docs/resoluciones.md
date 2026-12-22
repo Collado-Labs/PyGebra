@@ -551,3 +551,13 @@ con el cliente de Django. Para comparar con la base, ejecútalo con
 - «Comparar ambos» de Reducción por filas es una sola resolución con los dos métodos.
 - La búsqueda filtra los metadatos en Python: sencilla y suficiente con el límite de
   256 MB; si el cuaderno creciera mucho, convendría un índice en SQLite.
+
+## Identidad de una ficha
+
+El número de una ficha no la identifica para siempre: al borrar la última, SQLite lo vuelve a usar.
+Las herramientas con texto de la persona (`Adaptador.editables`, hoy la tabla de frecuencias)
+guardan en el documento una `instancia` aleatoria al dar el alta; repetir el cálculo conserva la
+ficha y su `instancia`. Las anteriores no la tienen y se reconocen por fecha de creación y huella.
+No cambia el esquema de la base ni el contrato: las versiones anteriores ignoran la clave.
+`Almacen.marca` la devuelve, y el borrador, el guardado, la exportación y «Añadir a un
+ejercicio» que salen de esa hoja la comprueban. Las direcciones sin `marca` funcionan como antes.

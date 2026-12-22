@@ -32,7 +32,9 @@ local y el escritorio. La consola todavía no la incluye.
 
    El borrador y «Guardar interpretación» pertenecen a una ficha concreta, no a su número. Si la
    borras, una ficha nueva no hereda su texto aunque reciba el mismo número, y un envío desde una
-   página abierta antes del borrado se rechaza conservando lo escrito.
+   página abierta antes del borrado se rechaza conservando lo escrito. Tampoco exporta ni añade
+   a un ejercicio desde esa página: «Exportar PDF», «Guardar y preparar PDF» y «Añadir» avisan
+   de que está desactualizada.
 
 ### Qué cuenta como dato
 

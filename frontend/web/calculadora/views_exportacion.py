@@ -19,10 +19,12 @@ from . import catalogo
 from .exportacion import escritorio, fuente, servicio, trabajos
 from .exportacion.motor import MotorNoDisponible
 from .forms_exportacion import DESCRIPCIONES, ExportarForm, datos_iniciales
-from .resoluciones.almacen import AlmacenFuturo, AlmacenNoDisponible
+from .resoluciones.almacen import AlmacenFuturo, AlmacenNoDisponible, almacen
 from .resoluciones.servicio import NO_DISPONIBLE
 
 ESPERA_SIN_JS = 150
+FICHA_REEMPLAZADA = ("La página desde la que exportas ya no es de una ficha del cuaderno: se eliminó, y su número "
+                     "puede pertenecer ahora a otra. No se compuso nada. Abre la ficha que quieras desde el cuaderno.")
 # Autor e institución de la última exportación, solo mientras la app sigue abierta (WebView2 es privado).
 _RECORDADAS, _CANDADO = {}, threading.Lock()
 
@@ -51,6 +53,11 @@ def _consulta_alcance(alcance, identificador, ids):
     if alcance == "resolucion":
         return {"resolucion": identificador}
     return {"ids": list(ids)}
+
+
+def _reemplazada(datos, alcance, identificador):
+    """Solo las salidas que dicen qué ficha esperan («marca»); las demás direcciones no cambian."""
+    return alcance == "resolucion" and "marca" in datos and datos["marca"] != almacen().marca(identificador)
 
 
 def _cifras(arbol):
@@ -101,10 +108,20 @@ def exportar(request):
             "migas": _migas(None, None)})
     contexto = {"alcance": alcance, "escritorio": escritorio.disponible(), "descripciones": DESCRIPCIONES,
                 "canal": f"pagina-{secrets.token_hex(8)}", "consulta": _consulta_alcance(alcance, identificador, ids)}
+    if "marca" in request.GET:
+        contexto["consulta"]["marca"] = request.GET["marca"]  # viaja con el formulario a «componer»
     try:
-        arbol = servicio.arbol(alcance, identificador, ids)
-    except fuente.SinContenido as error:
-        raise Http404(str(error)) from error
+        # Se comprueba después de leer: una marca no vuelve, así que lo leído es de esa ficha.
+        arbol, error_lectura = None, None
+        try:
+            arbol = servicio.arbol(alcance, identificador, ids)
+        except fuente.SinContenido as error:
+            error_lectura = error
+        if _reemplazada(request.GET, alcance, identificador):
+            contexto["reemplazada"] = FICHA_REEMPLAZADA
+            return TemplateResponse(request, "calculadora/pages/exportar.html", contexto, status=409)
+        if error_lectura:
+            raise Http404(str(error_lectura)) from error_lectura
     except AlmacenNoDisponible as error:
         contexto["no_disponible"] = str(error) if isinstance(error, AlmacenFuturo) else NO_DISPONIBLE
         return TemplateResponse(request, "calculadora/pages/exportar.html", contexto, status=503)
@@ -137,6 +154,8 @@ def componer(request):
         return JsonResponse({"estado": "invalido", "errores": form.errors.get_json_data()}, status=400)
     try:
         arbol = servicio.arbol(alcance, identificador, ids)
+        if _reemplazada(request.POST, alcance, identificador):
+            return JsonResponse({"estado": "error", "motivo": FICHA_REEMPLAZADA, "error": FICHA_REEMPLAZADA}, status=409)
         _recordar(form)
         canal = (request.POST.get("canal") or "anonimo")[:64]
         trabajo, preparado = servicio.exportar(canal, arbol, form.opciones(arbol["titulo"], fuente.hoy()))

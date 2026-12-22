@@ -4,6 +4,8 @@ Todo ocurre en una ruta. ``accion`` distingue calcular, previsualizar el CSV, us
 guardar la interpretación, que se escribe después y pertenece a una resolución ya archivada.
 """
 
+from urllib.parse import urlencode
+
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -76,7 +78,7 @@ def _interpretar(request):
         try:
             if almacen().editar_resultado(int(identificador), "tabla-frecuencias", {"interpretacion": texto}, marca=marca):
                 if request.POST.get("seguir") == "pdf":
-                    return redirect(f"{reverse('calculadora:exportar')}?resolucion={identificador}")
+                    return redirect(f"{reverse('calculadora:exportar')}?{urlencode({'resolucion': identificador, 'marca': marca})}")
                 return redirect(f"{request.path}?resolucion={identificador}&interpretada=1#interpretacion")
             error = "La resolución ya no está en el cuaderno. Copia tu texto y vuelve a crear la tabla."
             identificador = marca = ""  # ese número puede ser hoy de otra ficha: ni se enlaza ni se reintenta

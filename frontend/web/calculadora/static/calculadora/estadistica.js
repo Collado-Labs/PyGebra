@@ -57,6 +57,33 @@
         actualizar();
     }
 
+    // Añadir a un ejercicio: con JavaScript se envía sin salir de la hoja, para que un rechazo (la ficha
+    // de esta página se eliminó) no se lleve el texto escrito. Sin JavaScript, el formulario abre otra pestaña.
+    document.addEventListener("submit", async event => {
+        const envio = event.target;
+        if (!envio.matches?.("[data-anadir-ficha]") || event.defaultPrevented) return;
+        event.preventDefault();
+        const datos = new FormData(envio, event.submitter || undefined);
+        try {
+            const respuesta = await fetch(envio.action, { method: "POST", body: datos, credentials: "same-origin" });
+            const destino = new URL(respuesta.url);
+            if (!respuesta.ok) throw new Error(respuesta.status);
+            if (destino.searchParams.get("hecho") !== "ficha_reemplazada") {
+                location.assign(destino.href + (destino.searchParams.has("tras") ? "#resultado" : ""));
+                return;
+            }
+        } catch {
+            envio.removeAttribute("data-anadir-ficha");
+            envio.removeAttribute("target");
+            envio.requestSubmit();
+            return;
+        }
+        const aviso = Object.assign(document.createElement("p"), { className: "alert error", textContent:
+            "No se añadió nada: la ficha de esta página se eliminó. Lo que escribiste sigue aquí; cópialo si lo necesitas." });
+        aviso.setAttribute("role", "alert");
+        envio.closest(".resolucion-aviso-cuerpo").append(aviso);
+    });
+
     const formulario = document.querySelector("[data-interpretacion]");
     if (formulario) {
         const texto = formulario.elements.interpretacion;

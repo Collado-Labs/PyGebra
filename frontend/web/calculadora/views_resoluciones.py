@@ -41,6 +41,7 @@ LOTE = {
     "excluir": "Excluir del documento", "eliminar": "Eliminar ejercicios",
 }
 HECHOS = {
+    "ficha_reemplazada": "No se añadió nada: la ficha de esa página se eliminó y su número puede ser hoy de otra.",
     "anadidas": "Añadiste {n} a «{ejercicio}».",
     "ya_estaban": "«{ejercicio}» ya tenía {n}; no se repite.",
     "movida": "Moviste la resolución a «{ejercicio}».",
@@ -446,6 +447,9 @@ def _aplicar(request):
     if accion in ("anadir", "eliminar", "eliminar_confirmado") and not ids:
         return _destino(request, volver_cuaderno, hecho="sin_seleccion")
     if accion == "anadir":
+        # Antes de crear ningún ejercicio: una página vieja no puede añadir la ficha que heredó su número.
+        if "marca" in datos and (len(ids) != 1 or cuaderno.marca(ids[0]) != datos["marca"]):
+            return _destino(request, volver_cuaderno, hecho="ficha_reemplazada")
         destino = _ejercicio_destino(cuaderno, datos)
         nuevas = cuaderno.anadir(ids, destino)
         if datos.get("volver_a") == "herramienta" and len(ids) == 1:
