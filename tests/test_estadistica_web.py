@@ -104,6 +104,12 @@ class EquivalenciaTests(HojaTests):
                 self.assertEqual(self.cliente.post(RUTA, base | {"variable": escrito}).context["form"]["variable"].value(), esperado)
 
 
+    def test_el_enlace_al_pdf_no_abandona_la_hoja_sin_javascript(self):
+        respuesta = self.calcular()
+        self.assertContains(respuesta, 'data-exportar-guardado target="_blank">Exportar PDF<noscript> (se abre en otra pestaña)</noscript>')
+        self.assertContains(respuesta, "usa la última interpretación guardada")
+
+
 class CsvTests(SimpleTestCase):
     def columnas(self, texto, *args, **opciones):
         return [c["celdas"] for c in leer_csv(texto, *args, **opciones)["columnas"]]

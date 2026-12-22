@@ -1,5 +1,5 @@
-/* Ayudas de la tabla de frecuencias: números de línea, recuento, fichas para ordenar y aviso antes de
-   perder una interpretación. Nada de esto es necesario para calcular ni para guardar. */
+/* Ayudas de la tabla de frecuencias: números de línea, recuento, fichas para ordenar y borrador de la
+   interpretación. Nada de esto es necesario para calcular ni para guardar. */
 (() => {
     "use strict";
     const datos = document.querySelector("#id_datos");
@@ -63,6 +63,31 @@
         let enviado = false;
         formulario.addEventListener("submit", () => { enviado = true; });
         window.addEventListener("pageshow", () => { enviado = false; });
+
+        // El borrador vive solo en esta pestaña: sobrevive a ir a exportar y volver, sin guardarse en el cuaderno.
+        const clave = `pygebra-borrador-${formulario.elements.resolucion.value}`;
+        const recordar = () => {
+            try {
+                if (texto.value.trim() === texto.defaultValue.trim()) sessionStorage.removeItem(clave);
+                else sessionStorage.setItem(clave, texto.value);
+            } catch { /* sin almacenamiento, queda el aviso al salir */ }
+        };
+        texto.addEventListener("input", recordar);
+        try {
+            const borrador = sessionStorage.getItem(clave);
+            if (borrador !== null && borrador.trim() !== texto.defaultValue.trim()) {
+                texto.value = borrador;
+                formulario.querySelector("[data-borrador]").hidden = false;
+            } else sessionStorage.removeItem(clave);
+        } catch { /* ídem */ }
+        // Sin JavaScript el enlace abre otra pestaña para no perder el texto; con borrador guardado no hace falta.
+        document.addEventListener("click", event => {
+            const enlace = event.target.closest?.("[data-exportar-guardado]");
+            if (!enlace) return;
+            try { sessionStorage.length; } catch { return; }
+            enlace.removeAttribute("target");
+            enviado = true;
+        });
         window.addEventListener("beforeunload", event => {
             if (!enviado && texto.value !== texto.defaultValue) event.preventDefault();
         });

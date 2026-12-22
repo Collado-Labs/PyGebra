@@ -4,8 +4,10 @@
     <div class="field-group">
         <label for="id_interpretacion">Qué muestran estos datos</label>
         <p class="field-help" id="ayuda-interpretacion">La escribes tú. Di qué categoría destaca, sobre cuántas observaciones y qué no se puede concluir. Saldrá debajo de la gráfica en el PDF; cada línea nueva es un párrafo.</p>
-        <textarea class="field-input estadistica-texto" id="id_interpretacion" name="interpretacion" rows="7" aria-describedby="ayuda-interpretacion">
+        <textarea class="field-input estadistica-texto" id="id_interpretacion" name="interpretacion" rows="7" aria-describedby="ayuda-interpretacion ayuda-guardada">
 {{ texto }}</textarea>
+        <p class="field-help" id="ayuda-guardada">«Exportar PDF» usa la última interpretación guardada. «Guardar y preparar PDF» guarda primero lo que hay en este cuadro.</p>
+        <p class="estadistica-estado" role="status" data-borrador hidden>Se recuperó lo que habías escrito sin guardar. Todavía no está en tu cuaderno ni en el PDF.</p>
     </div>
     <div class="workspace-actions estadistica-acciones">
         <button class="btn btn-secondary" type="submit">Guardar interpretación</button>
