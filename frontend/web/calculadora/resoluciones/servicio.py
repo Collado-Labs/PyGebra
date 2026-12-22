@@ -46,7 +46,7 @@ def nombre_por_defecto(herramienta, entrada):
     elif valor("numero"):
         detalle = valor("numero")
     elif valor("variable"):
-        detalle = valor("variable")
+        detalle = registro.abreviar_en_medio(valor("variable"), max(20, 79 - len(herramienta) - 3))
     elif valor("orden"):
         detalle = f"{valor('orden')}×{valor('orden')}"
     else:

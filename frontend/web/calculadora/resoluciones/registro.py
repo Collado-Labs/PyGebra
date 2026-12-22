@@ -42,6 +42,14 @@ LIMITE_RESUMEN = 160
 VER_COMPLETO = "Ver resultado completo"
 
 
+def abreviar_en_medio(texto, limite):
+    """Dos preguntas largas suelen empezar igual y distinguirse al final: se ven las dos puntas."""
+    if len(texto) <= limite:
+        return texto
+    inicio = (limite - 1) // 2
+    return f"{texto[:inicio].rstrip()}…{texto[-(limite - 1 - inicio):].lstrip()}"
+
+
 def _abreviar(texto, resultado):
     """Una fórmula cabe entera o se remite a la hoja, sin adivinar dónde termina un término."""
     if len(texto) <= LIMITE_RESUMEN:
@@ -369,7 +377,7 @@ ADAPTADORES = {
                                       resumen=lambda c: c["resultado"]["respuesta"]),
     "tabla-frecuencias": Adaptador(
         ("resultado", "interpretacion"), entrada=_entrada_frecuencias, editables=("interpretacion",), formulario=_frecuencias,
-        resumen=lambda c: f"{c['resultado']['variable']} · {c['resultado']['tipo_nombre'].lower()} · n = {c['resultado']['validos']}"),
+        resumen=lambda c: f"{abreviar_en_medio(c['resultado']['variable'], 100)} · {c['resultado']['tipo_nombre'].lower()} · n = {c['resultado']['validos']}"),
     # Una o varias expresiones; las filas con error se guardan con su mensaje, como se ven.
     "operaciones-matrices": Adaptador(
         ("resultados", "resultado", "hay_resultados"), principal="hay_resultados", errores_parciales=True,

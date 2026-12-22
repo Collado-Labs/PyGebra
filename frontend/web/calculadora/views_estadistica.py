@@ -52,9 +52,9 @@ def _importar(datos, archivo, usar):
                 raise CsvInvalido("Elige una columna de la vista previa.")
             columna = csv["usada"] = columna_de(lectura, elegida)
             cambios["datos"] = texto_de(columna["celdas"])
-            # No se pisa un nombre escrito a mano; sí el de otra columna de este archivo.
-            if columna["nombre"] and datos.get("variable", "").strip() in {"", *(c["nombre"] for c in lectura["columnas"])}:
-                cambios["variable"] = columna["nombre"]
+            # No se pisa un nombre escrito a mano; sí el que puso la aplicación, venga del archivo que venga.
+            if datos.get("variable", "").strip() in {"", datos.get("sugerido", "").strip()}:
+                cambios["variable"] = datos["sugerido"] = columna["nombre"]
     except CsvInvalido as error:
         csv["error"] = str(error)
     csv["abierto"] = csv["usada"] is None or bool(csv["error"])
@@ -85,9 +85,9 @@ def _interpretar(request):
         "error": error, "texto": texto, "id": identificador})
 
 
-def _hoja(request, form, *, csv=None, datos=None, **contexto):
-    lector = CsvForm(initial={"encabezado": "si"} if datos is None else {
-        clave: datos.get(clave, "") for clave in ("csv", "separador", "columna")} | {"encabezado": datos.get("encabezado") or "si"})
+def _hoja(request, form, *, csv=None, datos=None, sugerido="", **contexto):
+    lector = CsvForm(initial={"encabezado": "si", "sugerido": sugerido} if datos is None else {
+        clave: datos.get(clave, "") for clave in ("csv", "separador", "columna", "sugerido")} | {"encabezado": datos.get("encabezado") or "si"})
     return TemplateResponse(request, "calculadora/modules/estadistica/index.html", {
         "form": form, "lector": lector, "csv": csv, "resultado": None, "max_interpretacion": MAX_INTERPRETACION,
         "ejemplos": [(clave, rotulo) for clave, (rotulo, _) in EJEMPLOS.items()], **contexto})
@@ -97,7 +97,7 @@ def _hoja(request, form, *, csv=None, datos=None, **contexto):
 def tabla_frecuencias(request):
     if request.method == "GET":
         _, inicial = EJEMPLOS.get(request.GET.get("ejemplo"), ("", {}))
-        return _hoja(request, FrecuenciasForm(initial={"decimal": "punto"} | inicial),
+        return _hoja(request, FrecuenciasForm(initial={"decimal": "punto"} | inicial), sugerido=inicial.get("variable", ""),
                      interpretada="interpretada" in request.GET)
     accion = request.POST.get("accion", "calcular")
     if accion == "interpretar":

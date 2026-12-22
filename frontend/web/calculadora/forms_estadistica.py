@@ -5,7 +5,7 @@ import unicodedata
 from django import forms
 
 from .forms_feedback import FormularioDeHoja
-from .servicios_estadistica import MAX_CSV_KB, MAX_ETIQUETA, MAX_OBSERVACIONES, TIPOS, celdas_de
+from .servicios_estadistica import MAX_CSV_KB, MAX_ETIQUETA, MAX_OBSERVACIONES, MAX_VARIABLE, TIPOS, celdas_de, lineas_de
 
 MAX_INTERPRETACION = 4000
 
@@ -17,7 +17,7 @@ def _nombrar(valores, limite=12):
 
 
 class FrecuenciasForm(FormularioDeHoja):
-    variable = forms.CharField(label="Nombre de la variable", max_length=MAX_ETIQUETA,
+    variable = forms.CharField(label="Nombre de la variable", max_length=MAX_VARIABLE,
                                error_messages={"required": "Ponle nombre a la variable: encabeza la tabla y la gráfica."},
                                widget=forms.TextInput(attrs={"placeholder": "Por ejemplo, medio de transporte"}))
     definicion = forms.CharField(label="Definición (opcional)", max_length=400, required=False, widget=forms.Textarea(attrs={"rows": 2}),
@@ -35,13 +35,17 @@ class FrecuenciasForm(FormularioDeHoja):
                                 initial="punto", required=False, widget=forms.RadioSelect)
 
     def clean_datos(self):
+        # Se mira antes de recortar: strip() se llevaría el tabulador que delata una celda vecina vacía.
+        for i, linea in enumerate(lineas_de(self.cleaned_data["datos"]), 1):
+            if "\t" in linea:
+                raise forms.ValidationError(
+                    f"La observación {i} tiene tabuladores: parece que pegaste más de una columna y no se contó nada. "
+                    "Tu texto sigue aquí. Copia solo las celdas de una columna y pégalas de nuevo, "
+                    "o usa «Importar un CSV» y elige la columna.")
         celdas = celdas_de(self.cleaned_data["datos"])
         if len(celdas) > MAX_OBSERVACIONES:
             raise forms.ValidationError(f"Hay {len(celdas)} observaciones y se admiten hasta {MAX_OBSERVACIONES}.")
         for i, celda in enumerate(celdas, 1):
-            if "\t" in celda:
-                raise forms.ValidationError(f"La observación {i} tiene tabuladores: parece que pegaste más de una columna. "
-                                            "Pega una sola o usa «Importar un CSV».")
             if len(celda) > MAX_ETIQUETA:
                 raise forms.ValidationError(f"La observación {i} tiene {len(celda)} caracteres y se admiten hasta {MAX_ETIQUETA}.")
             if any(unicodedata.category(c) == "Cc" for c in celda):
@@ -96,3 +100,5 @@ class CsvForm(FormularioDeHoja):
     encabezado = forms.ChoiceField(label="Primera fila", required=False, initial="si", widget=forms.RadioSelect,
                                    choices=(("si", "Nombres de las columnas"), ("no", "Ya son datos")))
     columna = forms.IntegerField(required=False, min_value=0)
+    # El último nombre que puso la aplicación: mientras la casilla lo conserve, se puede reemplazar.
+    sugerido = forms.CharField(required=False, widget=forms.HiddenInput)

@@ -88,7 +88,7 @@
         <div class="table-wrap" role="region" aria-labelledby="titulo-tabla" tabindex="0">
             <table class="procedure-table estadistica-tabla" aria-labelledby="titulo-tabla">
                 <thead><tr>
-                    <th scope="col">{{ resultado.variable }}</th>
+                    <th scope="col">{% if resultado.variable|length > 80 %}Valor{% else %}{{ resultado.variable }}{% endif %}</th>
                     <th scope="col">Frecuencia <span class="estadistica-simbolo">fᵢ</span></th>
                     <th scope="col">Proporción <span class="estadistica-simbolo">hᵢ = fᵢ/n</span></th>
                     <th scope="col">Porcentaje</th>

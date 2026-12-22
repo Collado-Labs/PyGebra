@@ -12,7 +12,7 @@ from frontend.web.calculadora import catalogo
 from frontend.web.calculadora.exportacion import fuente, modelo, motor, servicio
 from frontend.web.calculadora.resoluciones.almacen import AlmacenNoDisponible, almacen
 from frontend.web.calculadora.servicios_estadistica import (
-    MAX_COLUMNAS, MAX_CSV_KB, MAX_DISTINTOS, MAX_OBSERVACIONES, CsvAmbiguo, CsvInvalido, celdas_de, columna_de, decodificar_csv,
+    MAX_COLUMNAS, MAX_CSV_KB, MAX_DISTINTOS, MAX_OBSERVACIONES, MAX_VARIABLE, CsvAmbiguo, CsvInvalido, celdas_de, columna_de, decodificar_csv,
     leer_csv, rotulo_numero, texto_de)
 from tests.test_exportacion import CON_MOTOR, componer, opciones
 from tests.test_resoluciones import CuadernoTemporal, principal
@@ -99,10 +99,74 @@ class EquivalenciaTests(HojaTests):
 
     def test_usar_otra_columna_cambia_el_nombre_importado_pero_no_el_escrito(self):
         base = {"accion": "usar", "csv": "X;Y\na;b\n", "columna": "1"}
-        for escrito, esperado in (("", "Y"), ("X", "Y"), ("Mi variable", "Mi variable")):
-            with self.subTest(escrito=escrito):
-                self.assertEqual(self.cliente.post(RUTA, base | {"variable": escrito}).context["form"]["variable"].value(), esperado)
+        for escrito, sugerido, esperado in (("", "", "Y"), ("X", "X", "Y"), ("Mi variable", "X", "Mi variable"), ("X", "", "X")):
+            with self.subTest(escrito=escrito, sugerido=sugerido):
+                respuesta = self.cliente.post(RUTA, base | {"variable": escrito, "sugerido": sugerido})
+                self.assertEqual(respuesta.context["form"]["variable"].value(), esperado)
 
+    def test_al_cambiar_de_archivo_el_nombre_sigue_solo_si_era_automatico(self):
+        def usar(contenido, hoja):
+            previa = self.cliente.post(RUTA, hoja | {"accion": "previsualizar", "archivo": archivo(contenido)})
+            envio = hoja | {"accion": "usar", "csv": previa.context["lector"]["csv"].value(), "columna": "0",
+                            "sugerido": previa.context["lector"]["sugerido"].value() or ""}
+            usada = self.cliente.post(RUTA, envio)
+            return {"variable": usada.context["form"]["variable"].value(), "sugerido": usada.context["lector"]["sugerido"].value()}
+
+        hoja = usar("Transporte\nBus\n", {})
+        self.assertEqual(usar("Comida\nSopa\n", hoja)["variable"], "Comida")
+        self.assertEqual(usar("Comida\nSopa\n", hoja | {"variable": "Mi título"})["variable"], "Mi título")
+        # Un archivo sin nombre de columna no hereda el del anterior.
+        self.assertEqual(usar(";X\n1;2\n", hoja)["variable"], "")
+        # El nombre que trae un ejemplo también lo puso la aplicación.
+        ejemplo = self.cliente.get(f"{RUTA}?ejemplo=transporte")
+        self.assertEqual(ejemplo.context["lector"]["sugerido"].value(), "Medio de transporte")
+
+    def test_preguntas_que_empiezan_igual_tienen_fichas_y_notas_propias(self):
+        prefijo = "¿Con qué frecuencia utilizas los siguientes servicios universitarios durante el semestre en la "
+        preguntas = [prefijo + "biblioteca?", prefijo + "cafetería?"]
+        contenido = ";".join(preguntas) + "\nSí;Sí\nNo;No\nSí;Sí\n"
+
+        def recorrer(columna, contenido=contenido):
+            formulario = self.importar(contenido, columna=columna).context["form"]
+            return self.cliente.post(RUTA, datos(["Sí", "No", "Sí"], variable=formulario["variable"].value()))
+
+        for orden in ((0, 1), (1, 0)):
+            almacen().eliminar([f["id"] for f in almacen().listar()])
+            with self.subTest(orden=orden):
+                ids = {}
+                for i in orden:
+                    respuesta = recorrer(str(i))
+                    self.assertEqual(respuesta.context["resultado"]["variable"], preguntas[i])
+                    ids[i] = respuesta.context["resolucion_cuaderno"]["id"]
+                    self.cliente.post(RUTA, {"accion": "interpretar", "resolucion": ids[i], "interpretacion": f"Nota {i}"})
+                self.assertNotEqual(ids[0], ids[1])
+                for i in reversed(orden):
+                    repetida = recorrer(str(i))
+                    self.assertEqual((repetida.context["resolucion_cuaderno"]["id"], repetida.context["interpretacion"]), (ids[i], f"Nota {i}"))
+                    reabierta = self.cliente.get(f"{RUTA}?resolucion={ids[i]}")
+                    self.assertEqual((reabierta.context["resultado"]["variable"], reabierta.context["interpretacion"]), (preguntas[i], f"Nota {i}"))
+                nombres = [f["nombre"] for f in almacen().listar()]
+                self.assertEqual(len(set(nombres)), 2, nombres)
+
+    def test_una_ficha_antigua_con_el_nombre_recortado_se_lee_y_no_presta_su_nota(self):
+        larga = "¿Con qué frecuencia utilizas los siguientes servicios universitarios durante el semestre en la biblioteca?"
+        antigua = self.calcular(variable=larga[:80].strip()).context["resolucion_cuaderno"]["id"]
+        self.cliente.post(RUTA, {"accion": "interpretar", "resolucion": antigua, "interpretacion": "Nota histórica"})
+        nueva = self.calcular(variable=larga)
+        self.assertNotEqual(nueva.context["resolucion_cuaderno"]["id"], antigua)
+        self.assertNotContains(nueva, "Nota histórica")
+        self.assertContains(self.cliente.get(f"{RUTA}?resolucion={antigua}"), "Nota histórica")
+
+    def test_un_rango_de_dos_columnas_con_huecos_no_se_cuenta_como_una(self):
+        for texto in ("NORTE\t\n\tB\n", "NORTE\t\r\nSUR\t\r\n\tB\r\n", "\tB\n", "a\t\n"):
+            with self.subTest(texto=texto):
+                respuesta = self.cliente.post(RUTA, datos() | {"datos": texto})
+                self.assertIn("más de una columna", errores(respuesta)["datos"])
+                self.assertEqual(respuesta.context["form"]["datos"].value(), texto)
+                self.assertIsNone(respuesta.context["resultado"])
+        self.assertEqual(almacen().listar(), [])
+        columna = self.calcular(["NORTE", "", "SUR", ""]).context["resultado"]
+        self.assertEqual((columna["validos"], columna["ausentes"]), (2, 2))
 
     def test_el_enlace_al_pdf_no_abandona_la_hoja_sin_javascript(self):
         respuesta = self.calcular()
@@ -316,6 +380,15 @@ class CuadernoTests(HojaTests):
         html = cliente.post(RUTA, datos() | {"csrfmiddlewaretoken": token}).content.decode()
         for formulario in re.findall(r'<form[^>]*action="/estadistica.*?</form>', html, re.S):
             self.assertRegex(formulario, r'name="csrfmiddlewaretoken" value="\w+"')
+
+
+class NombresTests(SimpleTestCase):
+    def test_el_encabezado_entero_identifica_la_columna(self):
+        base = "p" * MAX_VARIABLE
+        lectura = leer_csv(f'{base}a;{base}b;"dos\nlíneas"\n1;2;3\n')
+        uno, dos, tres = [c["nombre"] for c in lectura["columnas"]]
+        self.assertNotEqual(uno, dos)
+        self.assertEqual((len(uno) <= MAX_VARIABLE, tres), (True, "dos líneas"))
 
 
 class PdfTests(HojaTests):

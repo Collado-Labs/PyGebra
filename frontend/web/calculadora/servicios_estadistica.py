@@ -5,6 +5,7 @@ cuenta nada; el motor recibe esa lista y este módulo le pone rótulos, porcenta
 """
 
 import csv
+import hashlib
 import io
 import re
 
@@ -14,6 +15,8 @@ from backend.sistemas_numericos.conversion import escribir_decimal_exacto
 
 MAX_OBSERVACIONES = 5000
 MAX_ETIQUETA = 80
+# El nombre identifica la pregunta, así que admite el encabezado entero; MAX_ETIQUETA es para los valores.
+MAX_VARIABLE = 500
 MAX_DISTINTOS = 60
 MAX_CSV_KB = 512
 MAX_COLUMNAS = 60
@@ -28,12 +31,26 @@ _COMA_ENTRE_CIFRAS = re.compile(r"(?<=\d),(?=\d)")
 
 # ---- Celdas ----
 
-def celdas_de(texto):
-    """Una observación por línea. El último salto termina la última línea; no añade otra en blanco."""
+def lineas_de(texto):
+    """Las líneas tal como llegaron. El último salto termina la última línea; no añade otra en blanco."""
     lineas = texto.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     if lineas[-1] == "":
         lineas.pop()
-    return [linea.strip() for linea in lineas]
+    return lineas
+
+
+def celdas_de(texto):
+    """Una observación por línea, sin los espacios de los lados."""
+    return [linea.strip() for linea in lineas_de(texto)]
+
+
+def nombre_de_columna(encabezado):
+    """El encabezado completo, en una línea. Si ni así cabe, una huella lo distingue de otro que empiece igual."""
+    nombre = re.sub(r"\s*[\r\n\t]+\s*", " ", encabezado).strip()
+    if len(nombre) <= MAX_VARIABLE:
+        return nombre
+    huella = hashlib.sha256(nombre.encode("utf-8")).hexdigest()[:8]
+    return f"{nombre[:MAX_VARIABLE - 11].rstrip()} [{huella}]"
 
 
 def texto_de(celdas):
@@ -194,7 +211,7 @@ def leer_csv(texto, separador=None, con_encabezado=True):
     # Con varias columnas, una línea vacía no es una fila; con una sola, es una observación en blanco.
     omitidas = sum(1 for _, fila in filas if not fila) if ancho > 1 else 0
     filas = [fila or [""] for _, fila in filas if fila or ancho == 1]
-    encabezado = [nombre.strip() for nombre in filas.pop(0)] if con_encabezado else [""] * ancho
+    encabezado = [nombre_de_columna(nombre) for nombre in filas.pop(0)] if con_encabezado else [""] * ancho
     if not filas:
         raise CsvInvalido("Solo hay una fila. Si no es un encabezado, indica que la primera fila ya son datos.")
     if len(filas) > MAX_OBSERVACIONES:
@@ -202,8 +219,8 @@ def leer_csv(texto, separador=None, con_encabezado=True):
     columnas = []
     for i in range(ancho):
         celdas = [fila[i].strip() for fila in filas]
-        nombre = encabezado[i][:MAX_ETIQUETA]
-        repetido = nombre and encabezado.count(encabezado[i]) > 1
+        nombre = encabezado[i]
+        repetido = nombre and encabezado.count(nombre) > 1
         columnas.append({
             "indice": i, "nombre": nombre, "celdas": celdas, "blancos": celdas.count(""), "distintos": len(set(celdas) - {""}),
             "rotulo": f"{nombre} (columna {i + 1})" if repetido else nombre or f"Columna {i + 1}",
