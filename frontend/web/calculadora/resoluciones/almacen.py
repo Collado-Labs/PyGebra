@@ -231,6 +231,8 @@ class Almacen:
         self.apartado = None
         self._verificado = False
         self._candado = threading.Lock()
+        # La conexión de la «transaccion» abierta en este hilo, si la hay.
+        self._hilo = threading.local()
 
     # ---- Conexión y recuperación ----
 
@@ -291,6 +293,9 @@ class Almacen:
     @contextmanager
     def conexion(self):
         """Transacción sobre el cuaderno; traduce los errores de SQLite a los de este módulo."""
+        if abierta := getattr(self._hilo, "db", None):
+            yield abierta  # la confirma o la revierte «transaccion»
+            return
         for intento in (1, 2):
             try:
                 db = self._abrir()
@@ -318,6 +323,18 @@ class Almacen:
             raise AlmacenNoDisponible(str(error)) from error
 
     # ---- Resoluciones ----
+
+    @contextmanager
+    def transaccion(self):
+        """Lo que este hilo haga dentro es una sola escritura, que se confirma entera o nada: ninguna
+        otra ventana puede cambiar el cuaderno entre una comprobación y lo que depende de ella."""
+        with self.conexion() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._hilo.db = db
+            try:
+                yield
+            finally:
+                self._hilo.db = None
 
     def guardar(self, *, huella, ruta, herramienta, nombre, documento, huella_anterior=None, ignorar=frozenset()):
         """(id, nueva). Una huella repetida no duplica ni sobrescribe: solo se marca como usada."""

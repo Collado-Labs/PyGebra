@@ -2,6 +2,7 @@
 
 import json
 import re
+import threading
 from fractions import Fraction
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -11,7 +12,7 @@ from django.test import Client, SimpleTestCase
 
 from frontend.web.calculadora import catalogo
 from frontend.web.calculadora.exportacion import fuente, modelo, motor, servicio
-from frontend.web.calculadora.resoluciones.almacen import AlmacenNoDisponible, almacen
+from frontend.web.calculadora.resoluciones.almacen import Almacen, AlmacenNoDisponible, Conflicto, almacen
 from frontend.web.calculadora.resoluciones.registro import abreviar_en_medio
 from frontend.web.calculadora.servicios_estadistica import (
     MAX_COLUMNAS, MAX_CSV_KB, MAX_DISTINTOS, MAX_OBSERVACIONES, MAX_VARIABLE, CsvAmbiguo, CsvInvalido, celdas_de, columna_de, decodificar_csv,
@@ -417,6 +418,49 @@ class CuadernoTests(HojaTests):
         self.assertEqual((almacen().ejercicios(), almacen().referencias()), ([], []))
         self.cliente.post("/resoluciones/", envio_anadir | {"marca": almacen().marca(nueva)})
         self.assertEqual([r["id"] for r in almacen().referencias()], [nueva])
+
+    def anadir_mientras_otra_ventana_reemplaza(self, ejercicio):
+        """«Añadir» se detiene justo tras validar la marca y otra ventana borra la ficha y crea otra."""
+        _, otra = self.guardada(variable="Cafetería")
+        ficha, documento = almacen().obtener(otra)
+        almacen().eliminar([otra])
+        _, identificador = self.guardada(variable="Biblioteca")
+        marca_real, intrusos = Almacen.marca, []
+
+        def reemplazar():
+            almacen().eliminar([identificador])
+            intrusos.append(almacen().guardar(huella="cafeteria", ruta=ficha["ruta"], herramienta=ficha["herramienta"],
+                                              nombre=ficha["nombre"], documento=documento)[0])
+
+        def marca_y_pausa(cuaderno, numero):
+            marca = marca_real(cuaderno, numero)
+            if not intrusos:
+                intrusos.append(threading.Thread(target=reemplazar))
+                intrusos[0].start()
+                intrusos[0].join(1)  # sin atomicidad termina aquí; con ella espera su turno
+            return marca
+
+        marca = marca_real(almacen(), identificador)
+        with patch.object(Almacen, "marca", marca_y_pausa):
+            self.cliente.post("/resoluciones/", {"accion": "anadir", "ids": identificador, "marca": marca,
+                                                 "volver_a": "herramienta", **ejercicio})
+            intrusos[0].join(10)
+        self.assertEqual(intrusos[1], identificador)  # la otra ficha heredó el número
+        self.assertEqual(almacen().referencias(), [])
+
+    def test_anadir_a_un_ejercicio_existente_no_alcanza_a_la_ficha_que_llega_despues(self):
+        existente = almacen().crear_ejercicio("Actividad Biblioteca")
+        self.anadir_mientras_otra_ventana_reemplaza({"ejercicio": existente})
+
+    def test_anadir_a_un_ejercicio_nuevo_no_alcanza_a_la_ficha_que_llega_despues(self):
+        self.anadir_mientras_otra_ventana_reemplaza({"ejercicio": "nuevo", "nombre_ejercicio": "Actividad Biblioteca"})
+
+    def test_si_la_asociacion_falla_no_queda_un_ejercicio_huerfano(self):
+        _, identificador = self.guardada()
+        with patch.object(Almacen, "anadir", side_effect=Conflicto("fallo")):
+            self.cliente.post("/resoluciones/", {"accion": "anadir", "ids": identificador, "ejercicio": "nuevo",
+                                                 "marca": almacen().marca(identificador)})
+        self.assertEqual(almacen().ejercicios(), [])
 
     def test_la_hoja_ata_sus_salidas_a_la_ficha_y_las_demas_no_cambian(self):
         respuesta, identificador = self.guardada()
