@@ -750,3 +750,276 @@ class NavegacionTests(SimpleTestCase):
             with self.subTest(ejemplo=clave):
                 formulario = self.client.get(f"{RUTA}?ejemplo={clave}").context["form"]
                 self.assertEqual({c: formulario[c].value() for c in campos}, campos)
+
+
+class AparienciaTests(HojaTests):
+    """Los colores son presentación: se guardan con la tabla sin tocar lo contado."""
+
+    def guardada(self, **otros):
+        respuesta = self.calcular(**otros)
+        return respuesta, respuesta.context["resolucion_cuaderno"]["id"]
+
+    reemplazar = CuadernoTests.reemplazar
+
+    def enviar(self, identificador, **campos):
+        """Lo que envía el formulario de colores tal como se pintó, con lo que la persona cambió."""
+        base = {**envio(identificador, ""), "aplicar": "1", "modo": "unico", "paleta": "pygebra",
+                "antes_paleta": "pygebra", "color_unico": "#1a6560", "antes_unico": "#1a6560", "propio_unico": ""}
+        for i in range(3):
+            base |= {f"color_{i}": "#1a6560", f"antes_{i}": "#1a6560", f"propio_{i}": ""}
+        return self.cliente.post(RUTA, base | campos, headers={"x-requested-with": "fetch"})
+
+    def doc(self, identificador):
+        return json.loads(almacen().obtener(identificador)[1])
+
+    def pintados(self, identificador):
+        html = self.cliente.get(f"{RUTA}?resolucion={identificador}").content.decode()
+        return re.findall(r'style="--f: \d+(?:; --color-barra: (#\w+))?"', html)
+
+    def test_se_guardan_sin_tocar_el_resultado_ni_la_huella_y_se_reabren_sin_recalcular(self):
+        _, identificador = self.guardada()
+        antes = self.doc(identificador)
+        with patch(MOTOR, side_effect=AssertionError("se recalculó")):
+            self.assertEqual(self.enviar(identificador, modo="categorias", paleta="accesible", color_1="#ff0000").status_code, 204)
+            self.assertEqual(self.pintados(identificador), ["#0072b2", "#ff0000", "#009e73"])
+        despues = self.doc(identificador)
+        self.assertEqual(despues["resultado"].pop("apariencia"),
+                         {"modo": "categorias", "paleta": "accesible", "color": "", "propios": {"1": "#ff0000"}})
+        antes["resultado"].pop("apariencia")
+        self.assertEqual(antes, despues)
+        repetida, otro = self.guardada()
+        self.assertEqual(otro, identificador)
+        self.assertContains(repetida, "--color-barra: #ff0000")
+
+    def test_unico_quitar_cambiar_de_paleta_y_restaurar(self):
+        _, identificador = self.guardada()
+        self.enviar(identificador, color_unico="#123456", color_0="#abcdef")
+        self.assertEqual(self.pintados(identificador), ["#abcdef", "#123456", "#123456"])
+        elegido = {"color_unico": "#123456", "antes_unico": "#123456", "propio_unico": "#123456",
+                   "color_0": "#abcdef", "antes_0": "#abcdef", "propio_0": "#abcdef"}
+        self.enviar(identificador, quitar="0", **elegido)
+        self.assertEqual(self.pintados(identificador), ["#123456"] * 3)
+        # Otra paleta reemplaza el color único, pero no el de una categoría concreta.
+        self.enviar(identificador, paleta="informe", **elegido)
+        self.assertEqual(self.pintados(identificador), ["#abcdef", "#4478a8", "#4478a8"])
+        self.enviar(identificador, restaurar="1", **elegido)
+        self.assertEqual(self.doc(identificador)["resultado"]["apariencia"], {})
+        self.assertEqual(self.pintados(identificador), ["", "", ""])
+
+    def test_una_ficha_anterior_sin_apariencia_se_abre_con_la_original_y_la_admite(self):
+        _, identificador = self.guardada()
+        viejo = self.doc(identificador)
+        del viejo["resultado"]["apariencia"]
+        with almacen().conexion() as db:
+            db.execute("UPDATE resoluciones SET documento = ? WHERE id = ?", (json.dumps(viejo), identificador))
+        self.assertEqual(self.pintados(identificador), ["", "", ""])
+        self.assertEqual(self.guardada()[1], identificador)
+        self.assertEqual(self.enviar(identificador, modo="categorias").status_code, 204)
+        self.assertEqual(self.pintados(identificador)[0], "#2a8c83")
+
+    def test_nada_ajeno_a_un_color_llega_a_la_pagina_ni_al_cuaderno(self):
+        _, identificador = self.guardada()
+        self.enviar(identificador, paleta="x", modo="<b>", color_unico='red;}<script>', propio_0="#12345")
+        self.assertEqual(self.doc(identificador)["resultado"]["apariencia"], {})
+        almacen().editar_resultado(identificador, "tabla-frecuencias", {"apariencia": {
+            "paleta": ["x"], "color": "url(//x)", "propios": {"0": '"><script>', "99": "#000000"}}})
+        self.assertEqual(self.pintados(identificador), ["", "", ""])
+
+    def test_sin_fetch_el_borrador_vuelve_a_la_hoja_sin_archivarse(self):
+        _, identificador = self.guardada()
+        self.cliente.post(RUTA, envio(identificador, "Nota archivada."))
+        borrador = "\r\nBorrador <b>sin guardar</b>.\r\nSegunda línea."
+        hoja = envio(identificador, borrador, modo="categorias", paleta="informe", antes_paleta="pygebra")
+        for boton, propios in (({"aplicar": "1"}, {"propio_0": "#ff0000"}), ({"quitar": "0"}, {"propio_0": "#ff0000"}),
+                               ({"restaurar": "1"}, {})):
+            with self.subTest(boton=boton), patch(MOTOR, side_effect=AssertionError("se recalculó")):
+                respuesta = self.cliente.post(RUTA, hoja | propios | boton)
+                self.assertEqual(respuesta.context["borrador"], "\nBorrador <b>sin guardar</b>.\nSegunda línea.")
+                html = respuesta.content.decode()
+                self.assertIn("\n\nBorrador &lt;b&gt;sin guardar&lt;/b&gt;.\nSegunda línea.</textarea>", html)
+                self.assertIn("todavía no está guardada", html)
+                self.assertIn("Colores guardados con esta tabla.", html)
+                self.assertEqual(self.doc(identificador)["resultado"]["interpretacion"], "Nota archivada.")
+        self.assertEqual(self.doc(identificador)["resultado"]["apariencia"], {})
+        igual = self.cliente.post(RUTA, hoja | {"interpretacion": "Nota archivada.", "aplicar": "1"})
+        self.assertNotIn("todavía no está guardada", igual.content.decode())
+        self.assertEqual(len(almacen().listar()), 1)
+
+    def test_los_fallos_se_dicen_y_no_se_llevan_el_texto(self):
+        _, identificador = self.guardada()
+        for resolucion in ("", "99999", "9" * 30):
+            self.assertEqual(self.enviar(resolucion).status_code, 409)
+            sin_js = self.cliente.post(RUTA, {"aplicar": "1", "resolucion": resolucion, "interpretacion": "mi borrador"})
+            self.assertContains(sin_js, "mi borrador")
+            self.assertContains(sin_js, "No se pudieron aplicar los colores.")
+        with patch("frontend.web.calculadora.views_estadistica.almacen", side_effect=AlmacenNoDisponible("bloqueado")):
+            self.assertEqual(self.enviar(identificador).status_code, 409)
+            sin_js = self.cliente.post(RUTA, {"aplicar": "1", "resolucion": identificador, "interpretacion": "mi borrador"})
+        self.assertContains(sin_js, "mi borrador")
+
+    def test_una_pagina_vieja_no_pinta_la_ficha_que_heredo_el_numero(self):
+        nueva, marca = self.reemplazar()
+        self.cliente.post(RUTA, envio(nueva, "Nota vigente."))
+        antes = self.doc(nueva)
+        for boton in ("aplicar", "quitar", "restaurar"):
+            for marca_vieja in (marca, ""):
+                campos = envio(nueva, "Borrador viejo", marca=marca_vieja, modo="categorias", paleta="informe",
+                               **{boton: "0"})
+                with self.subTest(boton=boton, marca=marca_vieja):
+                    por_fetch = self.cliente.post(RUTA, campos, headers={"x-requested-with": "fetch"})
+                    self.assertContains(por_fetch, "ya no está en el cuaderno", status_code=409)
+                    sin_js = self.cliente.post(RUTA, campos)
+                    self.assertContains(sin_js, "Borrador viejo")
+                    self.assertContains(sin_js, 'name="marca" value=""')
+                    self.assertNotContains(sin_js, f"?resolucion={nueva}#resultado")
+                    self.assertEqual(self.doc(nueva), antes)
+
+    def repintar_con_reemplazo(self, punto, variable):
+        """Aplica colores sin JavaScript y, en ``punto``, otra ventana borra la ficha y crea otra que
+        recibe su número en el mismo segundo. Devuelve la respuesta y la ficha nueva, tal como quedó."""
+        reloj = "2026-12-23T14:15:00-06:00"
+        with patch("frontend.web.calculadora.resoluciones.servicio.ahora", return_value=reloj), \
+             patch("frontend.web.calculadora.resoluciones.almacen.ahora", return_value=reloj):
+            _, otra = self.guardada(variable=variable)
+            self.cliente.post(RUTA, envio(otra, "Vigente 963"))
+            ficha, documento = almacen().obtener(otra)
+            almacen().eliminar([otra])
+            _, identificador = self.guardada(variable="Biblioteca")
+            self.cliente.post(RUTA, envio(identificador, "Original 713"))
+            campos = envio(identificador, "Borrador 814", aplicar="1", paleta="informe", antes_paleta="pygebra")
+            nuevas = []
+
+            def reemplazar():
+                if not nuevas:
+                    almacen().eliminar([identificador])
+                    nuevas.append(almacen().guardar(huella="vigente", ruta=ficha["ruta"], herramienta=ficha["herramienta"],
+                                                    nombre=ficha["nombre"], documento=documento)[0])
+
+            objetivo, nombre = {"tras el commit": (Almacen, "editar_resultado"), "al reabrir": (cuaderno, "reabrir"),
+                                "tras el aviso": (cuaderno, "reabrir")}[punto]
+            real = getattr(objetivo, nombre)
+
+            def interrumpida(*args, **kwargs):
+                if punto == "al reabrir":
+                    reemplazar()
+                respuesta = real(*args, **kwargs)
+                if punto != "al reabrir":
+                    reemplazar()
+                return respuesta
+
+            with patch.object(objetivo, nombre, interrumpida):
+                respuesta = self.cliente.post(RUTA, campos)
+        self.assertEqual(nuevas, [identificador])  # la otra ficha heredó el número
+        self.assertNotEqual(almacen().marca(identificador), campos["marca"])
+        return respuesta, identificador, (ficha, documento)
+
+    def test_si_la_ficha_cambia_al_repintar_solo_vuelve_el_texto(self):
+        for punto in ("tras el commit", "al reabrir", "tras el aviso"):
+            for variable in ("Biblioteca", "Cafetería"):
+                with self.subTest(punto=punto, variable=variable):
+                    almacen().eliminar([f["id"] for f in almacen().listar()])
+                    respuesta, nueva, (ficha, documento) = self.repintar_con_reemplazo(punto, variable)
+                    html = respuesta.content.decode()
+                    self.assertIn("Borrador 814</textarea>", html)
+                    self.assertIn("se eliminó", html)
+                    self.assertIn("readonly", html)
+                    for prohibido in ("data-interpretacion", 'name="resolucion"', 'name="marca"', 'id="resolucion-aviso"', "?resolucion=", f"#resolucion-{nueva}", "data-anadir-ficha",
+                                      'name="ids"', "data-exportar-guardado", "data-colores", "963", "Cafetería"):
+                        self.assertNotIn(prohibido, html)
+                    self.assertEqual(almacen().obtener(nueva), (almacen().obtener(nueva)[0], documento))
+                    self.assertEqual(almacen().obtener(nueva)[0]["nombre"], ficha["nombre"])
+                    self.assertEqual((almacen().ejercicios(), almacen().referencias()), ([], []))
+
+    def test_las_salidas_de_la_hoja_repintada_no_alcanzan_a_una_ficha_posterior(self):
+        _, identificador = self.guardada()
+        marca = almacen().marca(identificador)
+        with patch(MOTOR, side_effect=AssertionError("se recalculó")):
+            html = self.cliente.post(RUTA, envio(identificador, "Borrador 814", aplicar="1")).content.decode()
+        self.assertIn('id="resolucion-aviso"', html)
+        # Aviso, colores e interpretación llevan la misma identidad: la que envió la página.
+        self.assertEqual(set(re.findall(r'name="marca" value="(\w*)"', html)), {marca})
+        self.assertEqual(set(re.findall(r"[?&]marca=(\w*)", html)), {marca})
+        almacen().eliminar([identificador])
+        self.assertEqual(self.guardada(variable="Cafetería")[1], identificador)
+        salida = self.cliente.get("/resoluciones/exportar/", {"resolucion": identificador, "marca": marca})
+        self.assertEqual(salida.status_code, 409)
+        self.cliente.post("/resoluciones/", {"accion": "anadir", "ids": identificador, "marca": marca,
+                                             "ejercicio": "nuevo", "nombre_ejercicio": "Actividad Biblioteca"})
+        self.assertEqual((almacen().ejercicios(), almacen().referencias()), ([], []))
+
+    def test_sin_poder_confirmar_la_ficha_al_repintar_solo_vuelve_el_texto(self):
+        _, identificador = self.guardada()
+        self.cliente.post(RUTA, envio(identificador, "Original 713"))
+        marca = almacen().marca(identificador)
+        campos = envio(identificador, "Borrador 814", aplicar="1")
+
+        def comprobar():
+            html = self.cliente.post(RUTA, campos).content.decode()
+            self.assertIn("Borrador 814</textarea>", html)
+            self.assertIn("readonly", html)
+            for prohibido in ("data-interpretacion", 'name="resolucion"', 'name="marca"', 'id="resolucion-aviso"', "?resolucion=",
+                              "data-anadir-ficha", 'name="ids"', "data-exportar-guardado", "data-colores"):
+                self.assertNotIn(prohibido, html)
+
+        # La lectura de la ficha falla: el cuaderno lo devuelve como «no disponible», sin excepción.
+        with patch.object(Almacen, "marca", side_effect=AlmacenNoDisponible("bloqueado")):
+            comprobar()
+        # Un fallo inesperado al armar la hoja deja además rastro en el registro.
+        with patch.object(cuaderno, "reabrir", side_effect=RuntimeError("al armar")), \
+             self.assertLogs("frontend.web.calculadora.views_estadistica", "ERROR"):
+            comprobar()
+        documento = almacen().obtener(identificador)[1]
+        self.assertIn("Original 713", documento)
+        self.assertNotIn("Borrador 814", documento)
+        self.assertEqual(almacen().marca(identificador), marca)
+        self.assertEqual((almacen().ejercicios(), almacen().referencias()), ([], []))
+
+    def test_dos_preguntas_largas_conservan_sus_notas_y_colores_al_reimportar(self):
+        prefijo = "¿Con qué frecuencia utilizas los siguientes servicios universitarios durante el semestre en la "
+        preguntas = [prefijo + "biblioteca?", prefijo + "cafetería?"]
+        contenido = ";".join(preguntas) + "\nSí;Sí\nNo;No\nSí;Sí\n"
+        colores = ["#aa0000", "#0000aa"]
+
+        def recorrer(columna):
+            formulario = self.importar(contenido, columna=str(columna)).context["form"]
+            return self.cliente.post(RUTA, datos(["Sí", "No", "Sí"], variable=formulario["variable"].value()))
+
+        ids = [recorrer(i).context["resolucion_cuaderno"]["id"] for i in (0, 1)]
+        self.assertNotEqual(*ids)
+        for i, identificador in enumerate(ids):
+            self.cliente.post(RUTA, envio(identificador, f"Nota {i}"))
+            self.assertEqual(self.enviar(identificador, color_unico=colores[i]).status_code, 204)
+        for i in (1, 0, 0, 1):
+            repetida = recorrer(i)
+            self.assertEqual(repetida.context["resolucion_cuaderno"]["id"], ids[i])
+            self.assertEqual(repetida.context["interpretacion"], f"Nota {i}")
+            self.assertEqual(self.pintados(ids[i]), [colores[i]] * 2)
+        self.assertEqual(len(almacen().listar()), 2)
+
+    def test_una_ficha_sin_instancia_admite_colores_sin_cambiar_de_marca(self):
+        _, identificador = self.guardada()
+        with almacen().conexion() as db:  # como la guardó la versión anterior
+            db.execute("UPDATE resoluciones SET documento = json_remove(documento, '$.instancia', '$.resultado.apariencia')")
+        marca = almacen().marca(identificador)
+        self.assertEqual(self.enviar(identificador, modo="categorias").status_code, 204)
+        self.assertEqual((almacen().marca(identificador), self.guardada()[1]), (marca, identificador))
+        self.assertEqual(self.pintados(identificador)[0], "#2a8c83")
+
+    def test_el_pdf_lleva_los_mismos_colores_que_la_hoja(self):
+        _, identificador = self.guardada()
+        relleno = lambda: re.findall(r'<rect [^>]*fill="(#\w+)"', "".join(  # noqa: E731
+            modelo.documento(fuente.resolucion(identificador), opciones())["recursos"].values()))
+        self.assertEqual(relleno(), ["#1A6560"] * 3)
+        self.enviar(identificador, modo="categorias", paleta="presentacion", color_2="#000000")
+        self.assertEqual(relleno(), ["#1f78e0", "#e8590c", "#000000"])
+        self.assertEqual(relleno(), self.pintados(identificador))
+
+    @CON_MOTOR
+    def test_con_60_categorias_largas_se_compone_sin_desbordes(self):
+        celdas = [f"Respuesta número {i:02d} con una etiqueta deliberadamente muy larga para partirse" for i in range(60)]
+        _, identificador = self.guardada(celdas=celdas)
+        self.enviar(identificador, modo="categorias", paleta="impresion")
+        self.assertEqual(len(self.pintados(identificador)), 60)
+        _, pdf = componer(fuente.resolucion(identificador), self.carpeta / "colores")
+        self.assertEqual(motor.consultar(self.carpeta / "colores", "<desborde>"), [])
+        self.assertTrue(pdf.read_bytes().startswith(b"%PDF"))

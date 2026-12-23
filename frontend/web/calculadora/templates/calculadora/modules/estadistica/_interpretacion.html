@@ -1,4 +1,4 @@
-<form method="post" action="{% url 'calculadora:tabla-frecuencias' %}" autocomplete="off" data-interpretacion>
+<form method="post" action="{% url 'calculadora:tabla-frecuencias' %}" autocomplete="off" id="form-interpretacion" data-interpretacion>
     {% csrf_token %}
     <input type="hidden" name="accion" value="interpretar"><input type="hidden" name="resolucion" value="{{ id }}"><input type="hidden" name="marca" value="{{ marca }}">
     <div class="field-group">

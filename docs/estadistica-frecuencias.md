@@ -30,8 +30,8 @@ local y el escritorio. La consola todavía no la incluye.
    en ella; sin JavaScript, el enlace abre otra pestaña y la hoja queda como estaba. Cerrar la
    pestaña (o la app) descarta el borrador.
 
-   El borrador y «Guardar interpretación» pertenecen a una ficha concreta, no a su número. Si la
-   borras, una ficha nueva no hereda su texto aunque reciba el mismo número, y un envío desde una
+   El borrador, «Guardar interpretación» y los colores de la gráfica pertenecen a una ficha
+   concreta, no a su número. Si la borras, una ficha nueva no hereda su texto aunque reciba el mismo número, y un envío desde una
    página abierta antes del borrado se rechaza conservando lo escrito. Tampoco exporta ni añade
    a un ejercicio desde esa página: «Exportar PDF», «Guardar y preparar PDF» y «Añadir» avisan
    de que está desactualizada.
@@ -75,6 +75,32 @@ ti no se toca): desde ahí, escribir e importar siguen el mismo camino.
 
 Un CSV con errores no cambia lo que ya había en la hoja.
 
+## Colores de la gráfica
+
+Debajo de las barras, «Colores de la gráfica» cambia su aspecto sin volver a contar.
+
+| Control | Qué hace |
+| --- | --- |
+| Un solo color / Un color por categoría | El mismo para todas las barras o la secuencia de la paleta |
+| Paleta | PyGebra (la original), Informe, Presentación, Impresión (grises) o Daltonismo (Okabe-Ito) |
+| Color de todas las barras | Uno elegido a mano; elegir otra paleta lo reemplaza |
+| Color de una categoría | Fija el de esa barra y se conserva al cambiar de paleta |
+| Restaurar colores originales | Vuelve al acento del estilo en pantalla y al verde de la marca en el PDF |
+
+Cada cambio se guarda solo con la tabla (sin JavaScript, con «Aplicar colores»). Salir de la hoja
+espera al último guardado; si falló, «Exportar PDF» y «Guardar y preparar PDF» lo reintentan y no
+avanzan hasta lograrlo. Sin JavaScript, la interpretación a medio escribir vuelve a la pantalla tal
+como estaba al aplicar, quitar o restaurar, pero no se archiva hasta guardarla. Si la ficha se
+eliminó o sustituyó mientras la hoja se volvía a mostrar, solo vuelve ese texto, para copiarlo:
+sin tabla, sin «Exportar PDF» y sin «Añadir a un ejercicio». Los colores no
+entran en la huella: recalcular los mismos datos recupera los que había, y cambiar los datos crea
+otra resolución con los originales. Las fichas anteriores se abren con los originales.
+
+El color nunca es la única señal: cada barra lleva su categoría y su valor. Las paletas se repiten
+cuando hay más categorías que colores, y un color elegido lleva un borde para que no desaparezca si
+se parece al fondo. La regla está en
+[`apariencia_grafica.py`](../frontend/web/calculadora/apariencia_grafica.py), que usan la hoja y el PDF.
+
 ## Límites
 
 | Entrada | Máximo |
@@ -97,7 +123,7 @@ cambian en la parte omitida.
 ## Cuaderno y PDF
 
 Cada cálculo se guarda solo. Se archivan las observaciones una por una, incluidas las
-ausentes, la escala, la tabla con sus fracciones exactas y la interpretación. Del CSV solo queda
+ausentes, la escala, la tabla con sus fracciones exactas, los colores elegidos y la interpretación. Del CSV solo queda
 la columna usada. Al reabrir se muestra lo guardado, sin volver a contar.
 
 La interpretación pertenece a su resolución. Repetir el mismo cálculo recupera la que ya

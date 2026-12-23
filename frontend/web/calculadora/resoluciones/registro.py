@@ -23,7 +23,8 @@ Para incorporar una herramienta basta con añadir su ``Adaptador``:
 - ``destacar(resultado, general)``: respuesta preferente de la ficha cuando hay varias.
 - ``entrada(contexto, entrada)``: la entrada que se archiva cuando el POST lleva más de lo que hace
   falta (el texto completo de un CSV) o conviene guardarla por elementos.
-- ``editables``: claves del resultado que la persona escribe después de calcular (su interpretación).
+- ``editables``: claves del resultado que la persona decide después de calcular (su interpretación,
+  los colores de una gráfica).
   Se cambian en la misma resolución con ``Almacen.editar_resultado`` y no cuentan en la huella.
 - ``grafica(contexto)``: muestras que la página pide aparte y la exportación necesitará.
 
@@ -380,7 +381,8 @@ ADAPTADORES = {
                                       anteriores={1: _edo_v1, 2: _muestreo_anterior, 3: _factor_anterior, 4: lambda r: r},
                                       resumen=lambda c: c["resultado"]["respuesta"]),
     "tabla-frecuencias": Adaptador(
-        ("resultado", "interpretacion"), entrada=_entrada_frecuencias, editables=("interpretacion",), formulario=_frecuencias,
+        ("resultado", "interpretacion", "apariencia"), entrada=_entrada_frecuencias,
+        editables=("interpretacion", "apariencia"), formulario=_frecuencias,
         resumen=lambda c: f"{abreviar_en_medio(c['resultado']['variable'], 100)} · {c['resultado']['tipo_nombre'].lower()} · n = {c['resultado']['validos']}"),
     # Una o varias expresiones; las filas con error se guardan con su mensaje, como se ven.
     "operaciones-matrices": Adaptador(

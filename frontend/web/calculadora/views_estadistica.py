@@ -1,19 +1,25 @@
 """Hoja de la tabla de frecuencias: escribir o importar, contar e interpretar.
 
-Todo ocurre en una ruta. ``accion`` distingue calcular, previsualizar el CSV, usar una de sus columnas y
-guardar la interpretación, que se escribe después y pertenece a una resolución ya archivada.
+Todo ocurre en una ruta. ``accion`` distingue calcular, previsualizar el CSV, usar una de sus columnas,
+guardar la interpretación y guardar los colores de la gráfica; estas dos pertenecen a una resolución ya archivada.
 """
 
+import logging
 from urllib.parse import urlencode
 
+from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from .apariencia_grafica import desde_formulario
 from .forms_estadistica import MAX_INTERPRETACION, CsvForm, FrecuenciasForm
+from .resoluciones import registro, servicio
 from .resoluciones.almacen import AlmacenNoDisponible, CuadernoLleno, almacen
 from .servicios_estadistica import MAX_CSV_KB, CsvInvalido, columna_de, decodificar_csv, leer_csv, presentar_frecuencias, texto_de
+
+LOG = logging.getLogger(__name__)
 
 # Datos inventados para la hoja; no proceden de ninguna encuesta.
 EJEMPLOS = {
@@ -63,6 +69,67 @@ def _importar(datos, archivo, usar):
     return csv, cambios
 
 
+def _repintar_colores(request, identificador, marca, borrador):
+    """La hoja tras guardar los colores sin JavaScript; None si no se puede asegurar que sea la ficha
+    desde la que se envió.
+
+    La ficha y su aviso se leen por número, y otra ventana puede reemplazarla entre una lectura y otra.
+    Por eso la marca se confirma al final, con la página ya construida: una marca no vuelve, así que si
+    sigue siendo la enviada todo lo leído era de esa ficha y todas las acciones la llevan. Si el
+    reemplazo llega después, cada acción la rechaza.
+    """
+    abierta = servicio.abrir(identificador, request.resolver_match)
+    if abierta["estado"] != "abierta" or abierta["documento"].get("instancia", marca) != marca:
+        return None
+    hoja = _hoja(request, FrecuenciasForm(), borrador=borrador, colores="1")
+    aviso = servicio.reabrir(abierta, registro.adaptador(request.resolver_match), hoja.context_data)
+    hoja.context_data["resolucion_cuaderno"] = aviso
+    pagina = hoja.render().content
+    if aviso.get("marca") != marca or almacen().marca(int(identificador)) != marca:
+        return None
+    # Una respuesta corriente: el middleware del cuaderno no debe volver a abrir ni a guardar nada.
+    return HttpResponse(pagina)
+
+
+def _guardar_apariencia(request):
+    """Los colores de una tabla ya archivada: no toca lo contado. A ``fetch`` le basta saber si quedó.
+
+    Sin JavaScript llega el formulario entero: la interpretación a medio escribir vuelve a la pantalla
+    tal como estaba y solo se archiva cuando la persona la guarda.
+    """
+    identificador, marca = request.POST.get("resolucion", ""), request.POST.get("marca", "")
+    error = "La resolución ya no está en el cuaderno."
+    if identificador.isdecimal() and len(identificador) <= 18:
+        try:
+            if almacen().editar_resultado(int(identificador), "tabla-frecuencias",
+                                          {"apariencia": desde_formulario(request.POST)}, marca=marca):
+                error = ""
+            else:
+                identificador = marca = ""  # ese número puede ser hoy de otra ficha: ni se enlaza ni se reintenta
+        except (AlmacenNoDisponible, CuadernoLleno):
+            error = "El cuaderno no está disponible en este momento."
+    else:
+        identificador = marca = ""
+    if request.headers.get("X-Requested-With") == "fetch":
+        return HttpResponse(error, status=409 if error else 204, content_type="text/plain; charset=utf-8")
+    borrador = request.POST.get("interpretacion", "").replace("\r\n", "\n")
+    solo_texto = False
+    if error:
+        error = f"No se pudieron aplicar los colores. {error} Tu texto sigue aquí."
+    else:
+        try:
+            if respuesta := _repintar_colores(request, identificador, marca, borrador):
+                return respuesta
+        except Exception:
+            LOG.exception("La resolución %s no se pudo volver a mostrar.", identificador)
+        # Solo el texto: sin número que se pueda reutilizar, sin enlaces y sin acciones sobre la ficha.
+        identificador, marca, solo_texto = "", "", True
+        error = ("No se vuelve a mostrar la tabla: su ficha se eliminó o no se pudo abrir. "
+                 "Tu texto sigue aquí; cópialo si lo necesitas.")
+    return _hoja(request, FrecuenciasForm(), interpretacion_pendiente={
+        "error": error, "texto": borrador, "id": identificador, "marca": marca, "solo_texto": solo_texto})
+
+
 def _interpretar(request):
     """Guarda el texto en la resolución ya archivada; si no se puede, lo devuelve para no perderlo."""
     texto = request.POST.get("interpretacion", "").replace("\r\n", "\n").strip()
@@ -92,7 +159,7 @@ def _hoja(request, form, *, csv=None, datos=None, sugerido="", **contexto):
     lector = CsvForm(initial={"encabezado": "si", "sugerido": sugerido} if datos is None else {
         clave: datos.get(clave, "") for clave in ("csv", "separador", "columna", "sugerido")} | {"encabezado": datos.get("encabezado") or "si"})
     return TemplateResponse(request, "calculadora/modules/estadistica/index.html", {
-        "form": form, "lector": lector, "csv": csv, "resultado": None, "max_interpretacion": MAX_INTERPRETACION,
+        "form": form, "lector": lector, "csv": csv, "resultado": None, "max_interpretacion": MAX_INTERPRETACION, "borrador": None,
         "ejemplos": [(clave, rotulo) for clave, (rotulo, _) in EJEMPLOS.items()], **contexto})
 
 
@@ -103,6 +170,9 @@ def tabla_frecuencias(request):
         return _hoja(request, FrecuenciasForm(initial={"decimal": "punto"} | inicial), sugerido=inicial.get("variable", ""),
                      interpretada="interpretada" in request.GET)
     accion = request.POST.get("accion", "calcular")
+    # Los botones de color envían el formulario de la interpretación, así que se reconocen antes.
+    if {"aplicar", "quitar", "restaurar"} & request.POST.keys():
+        return _guardar_apariencia(request)
     if accion == "interpretar":
         return _interpretar(request)
     datos, archivo = request.POST.copy(), request.FILES.get("archivo")

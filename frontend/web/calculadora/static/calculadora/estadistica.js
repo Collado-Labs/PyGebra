@@ -1,5 +1,6 @@
 /* Ayudas de la tabla de frecuencias: números de línea, recuento, fichas para ordenar y borrador de la
-   interpretación. Nada de esto es necesario para calcular ni para guardar. */
+   interpretación, y vista inmediata de los colores de la gráfica. Nada de esto es necesario para
+   calcular ni para guardar. */
 (() => {
     "use strict";
     const datos = document.querySelector("#id_datos");
@@ -57,6 +58,118 @@
         actualizar();
     }
 
+    // Colores: se pintan al elegirlos, sin volver a contar, y se guardan con la tabla. La regla es la de
+    // apariencia_grafica.colores; las paletas llegan del servidor en cada opción.
+    const colores = document.querySelector("[data-colores]");
+    if (colores) {
+        // Los controles viven junto a la gráfica y pertenecen al formulario de la interpretación.
+        const hoja = document.querySelector("#form-interpretacion");
+        const campo = nombre => hoja.elements.namedItem(nombre);
+        const barras = [...document.querySelectorAll("#resultado .estadistica-barra")];
+        const estado = colores.querySelector("[data-colores-estado]");
+        const hex = css => "#" + css.match(/\d+/g).slice(0, 3).map(n => Number(n).toString(16).padStart(2, "0")).join("");
+        let cola = Promise.resolve();
+        let pendientes = 0;
+        let fallo = "";
+        colores.querySelector("[data-aplicar]").hidden = true;
+
+        function pintar() {
+            const paleta = campo("paleta").value;
+            const secuencia = colores.querySelector('[name="paleta"]:checked').dataset.muestras.split(" ");
+            const porCategoria = campo("modo").value === "categorias";
+            const unico = campo("propio_unico").value || (paleta === "pygebra" ? "" : secuencia[0]);
+            // Con el color original, el selector enseña el que el tema está dando a la barra.
+            const sincronizar = (nombre, color) => { campo(`color_${nombre}`).value = campo(`antes_${nombre}`).value = color; };
+            barras.forEach((barra, i) => {
+                const propio = campo(`propio_${i}`).value;
+                const color = propio || (porCategoria ? secuencia[i % secuencia.length] : unico);
+                if (color) barra.style.setProperty("--color-barra", color);
+                else barra.style.removeProperty("--color-barra");
+                sincronizar(i, color || hex(getComputedStyle(barra).backgroundColor));
+                colores.querySelector(`[name="quitar"][value="${i}"]`).hidden = !propio;
+            });
+            campo("antes_paleta").value = paleta;
+            colores.querySelector('[name="quitar"][value="unico"]').hidden = !campo("propio_unico").value;
+            const brand = getComputedStyle(colores).getPropertyValue("--color-brand").trim();
+            sincronizar("unico", unico || (brand.startsWith("#") && brand.length === 7 ? brand : "#1a6560"));
+        }
+        function guardar() {
+            const envio = new FormData(hoja);
+            envio.set("aplicar", "1");
+            estado.textContent = "Guardando…";
+            pendientes += 1;
+            // En fila: dos cambios seguidos no pueden llegar al cuaderno en orden contrario.
+            const turno = cola = cola.then(async () => {
+                let error = "";
+                try {
+                    const respuesta = await fetch(hoja.getAttribute("action"), {
+                        method: "POST", body: envio, headers: { "X-Requested-With": "fetch" }, keepalive: true });
+                    if (!respuesta.ok) error = respuesta.status === 409 ? await respuesta.text() : "El servidor no respondió.";
+                } catch { error = "No hay conexión con PyGebra."; }
+                pendientes -= 1;
+                if (turno !== cola) return;
+                fallo = error;
+                estado.textContent = error ? `Los colores se ven, pero no se guardaron. ${error}` : "Colores guardados con esta tabla.";
+                colores.querySelector("[data-aplicar]").hidden = !error;
+            });
+        }
+        colores.addEventListener("input", event => {
+            const nombre = event.target.name;
+            if (event.target.type === "color") campo(nombre.replace("color_", "propio_")).value = event.target.value;
+            else if (nombre === "paleta") campo("propio_unico").value = "";
+            pintar();
+        });
+        colores.addEventListener("change", guardar);
+        hoja.addEventListener("submit", event => {
+            const boton = event.submitter;
+            if (!colores.contains(boton)) return;
+            event.preventDefault();
+            if (boton?.name === "restaurar") {
+                colores.querySelector('[name="modo"][value="unico"]').checked = true;
+                colores.querySelector('[name="paleta"][value="pygebra"]').checked = true;
+                colores.querySelectorAll('[name^="propio_"]').forEach(oculto => { oculto.value = ""; });
+            } else if (boton?.name === "quitar") {
+                campo(`propio_${boton.value}`).value = "";
+                campo(`color_${boton.value}`).focus();
+            }
+            pintar();
+            guardar();
+        });
+        // Ninguna salida se adelanta al último guardado: el PDF se compone con lo archivado. Si no se pudo
+        // guardar, las salidas al PDF se reintentan y, si vuelve a fallar, se quedan aquí con el texto.
+        async function salir(alPdf, seguir) {
+            if (alPdf && fallo && !pendientes) guardar();
+            while (pendientes) await cola;
+            if (!alPdf || !fallo) return seguir();
+            document.querySelector("#colores").open = true;
+            estado.textContent = `Los colores no se guardaron y el PDF saldría con los anteriores. ${fallo} Tu texto sigue aquí.`;
+            estado.tabIndex = -1;
+            estado.focus();
+        }
+        const retener = alPdf => pendientes || (alPdf && fallo);
+        document.addEventListener("submit", event => {
+            const form = event.target, boton = event.submitter;
+            const alPdf = boton?.value === "pdf";
+            if (colores.contains(boton) || !retener(alPdf)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            salir(alPdf, () => form.requestSubmit(boton));
+        }, true);
+        for (const tipo of ["click", "auxclick"]) document.addEventListener(tipo, event => {
+            const enlace = event.target.closest?.("a[href]");
+            if (!enlace || enlace.getAttribute("href").startsWith("#")) return;
+            const alPdf = enlace.pathname.startsWith("/resoluciones/exportar");
+            if (!retener(alPdf)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            salir(alPdf, () => enlace.click());
+        }, true);
+        // El tema y el estilo cambian el color original: se vuelve a leer al abrir el panel.
+        document.querySelector("#colores").addEventListener("toggle", pintar);
+        window.addEventListener("pageshow", pintar);
+        pintar();
+    }
+
     // Añadir a un ejercicio: con JavaScript se envía sin salir de la hoja, para que un rechazo (la ficha
     // de esta página se eliminó) no se lleve el texto escrito. Sin JavaScript, el formulario abre otra pestaña.
     document.addEventListener("submit", async event => {
@@ -88,7 +201,8 @@
     if (formulario) {
         const texto = formulario.elements.interpretacion;
         let enviado = false;
-        formulario.addEventListener("submit", () => { enviado = true; });
+        // Aplicar colores no envía el texto: la advertencia de salida sigue en pie.
+        formulario.addEventListener("submit", event => { if (!event.defaultPrevented) enviado = true; });
         window.addEventListener("pageshow", () => { enviado = false; });
 
         // El borrador vive solo en esta pestaña: sobrevive a ir a exportar y volver, sin guardarse en el cuaderno.

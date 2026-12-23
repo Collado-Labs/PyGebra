@@ -2,6 +2,7 @@
 
 import re
 
+from ...apariencia_grafica import colores
 from ..graficas import barras
 from ..modelo import COMPLETO, RESPUESTAS, etiqueta, grafica, p, resultado
 
@@ -59,7 +60,8 @@ def frecuencias(datos, documento, ctx):
     if r["sin_observaciones"]:
         bloques.append(p(f"Sin observaciones: {_texto(', '.join(r['sin_observaciones']))}."))
     if ctx.graficas and ctx.nivel != RESPUESTAS:
-        figuras = barras([(f["rotulo"], f["absoluta"], f["porcentaje"]) for f in r["filas"]], r["maximo"])
+        figuras = barras([(f["rotulo"], f["absoluta"], f["porcentaje"]) for f in r["filas"]], r["maximo"],
+                         colores(datos.get("apariencia"), len(r["filas"])))
         for i, svg in enumerate(figuras, 1):
             parte = f" (parte {i} de {len(figuras)})" if len(figuras) > 1 else ""
             bloques.append(grafica(ctx.recurso(svg), f"{_texto(r['variable'])}{parte}. Frecuencia y porcentaje sobre n = {r['validos']}."))

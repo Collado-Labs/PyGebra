@@ -326,9 +326,10 @@ Dos campos opcionales cubren lo que no es un cálculo puro:
 
 - `entrada(contexto, entrada)` sustituye la entrada archivada cuando el POST lleva más de lo
   necesario. La tabla de frecuencias guarda la columna usada y no el CSV completo.
-- `editables` nombra las claves del resultado que la persona escribe **después** de calcular, como
-  su interpretación. `Almacen.editar_resultado(id, ruta, cambios)` las cambia en la misma
-  resolución sin tocar lo calculado ni la huella. Repetir el cálculo recupera el texto.
+- `editables` nombra las claves del resultado que la persona decide **después** de calcular, como
+  su interpretación o los colores de una gráfica. `Almacen.editar_resultado(id, ruta, cambios)`
+  las cambia en la misma resolución sin tocar lo calculado ni la huella. Repetir el cálculo las
+  recupera.
 
 Si cambia la forma o el significado del resultado archivado, sube el `esquema` de la
 herramienta. Los documentos anteriores sin lector se abren con su entrada y ofrecen
@@ -559,7 +560,7 @@ Las herramientas con texto de la persona (`Adaptador.editables`, hoy la tabla de
 guardan en el documento una `instancia` aleatoria al dar el alta; repetir el cálculo conserva la
 ficha y su `instancia`. Las anteriores no la tienen y se reconocen por fecha de creación y huella.
 No cambia el esquema de la base ni el contrato: las versiones anteriores ignoran la clave.
-`Almacen.marca` la devuelve, y el borrador, el guardado, la exportación y «Añadir a un
+`Almacen.marca` la devuelve, y el borrador, el guardado (también el de colores), la exportación y «Añadir a un
 ejercicio» que salen de esa hoja la comprueban. Las direcciones sin `marca` funcionan como antes.
 
 La propia hoja se arma con la identidad de lo que leyó o guardó: el alta, la repetición y la
