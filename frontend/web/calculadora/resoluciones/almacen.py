@@ -344,7 +344,8 @@ class Almacen:
         momento = ahora()
         with self.conexion() as db:
             # Reserva la escritura antes de comprobar: otra ventana no puede colar la misma huella.
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:  # quien llama puede haber abierto ya la suya con «transaccion»
+                db.execute("BEGIN IMMEDIATE")
             existente = db.execute("SELECT id FROM resoluciones WHERE huella = ?", (huella,)).fetchone()
             if existente is None and huella_anterior is not None:
                 # Una huella antigua pudo pertenecer a otro método de la misma familia.

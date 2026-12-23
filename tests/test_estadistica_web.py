@@ -2,6 +2,7 @@
 
 import json
 import re
+import sqlite3
 import threading
 from fractions import Fraction
 from unittest.mock import patch
@@ -12,6 +13,7 @@ from django.test import Client, SimpleTestCase
 
 from frontend.web.calculadora import catalogo
 from frontend.web.calculadora.exportacion import fuente, modelo, motor, servicio
+from frontend.web.calculadora.resoluciones import servicio as cuaderno
 from frontend.web.calculadora.resoluciones.almacen import Almacen, AlmacenNoDisponible, Conflicto, almacen
 from frontend.web.calculadora.resoluciones.registro import abreviar_en_medio
 from frontend.web.calculadora.servicios_estadistica import (
@@ -525,6 +527,146 @@ class CuadernoTests(HojaTests):
         html = cliente.post(RUTA, datos() | {"csrfmiddlewaretoken": token}).content.decode()
         for formulario in re.findall(r'<form[^>]*action="/estadistica.*?</form>', html, re.S):
             self.assertRegex(formulario, r'name="csrfmiddlewaretoken" value="\w+"')
+
+
+class IdentidadTests(HojaTests):
+    """La hoja se arma mientras otra ventana borra la ficha y crea otra que recibe su número y su segundo."""
+
+    ACCIONES = ('name="marca"', 'name="resolucion"', 'name="ids"', "?resolucion=", "data-interpretacion",
+                "data-anadir-ficha", "data-exportar-guardado")
+
+    def setUp(self):
+        super().setUp()
+        for destino in ("servicio.ahora", "almacen.ahora"):
+            self.enterContext(patch(f"frontend.web.calculadora.resoluciones.{destino}", return_value="2026-12-23T14:15:00-06:00"))
+
+    def ficha(self, variable, nota, historica=False):
+        respuesta = self.calcular(variable=variable)
+        identificador = respuesta.context["resolucion_cuaderno"]["id"]
+        self.cliente.post(RUTA, envio(identificador, nota))
+        if historica:  # como la guardó la versión anterior
+            with almacen().conexion() as db:
+                db.execute("UPDATE resoluciones SET documento = json_remove(documento, '$.instancia')")
+        return identificador, almacen().obtener(identificador)
+
+    def vaciar(self):
+        almacen().eliminar([f["id"] for f in almacen().listar()])
+
+    def interrumpida(self, camino, punto, variable, historica=False):
+        """Recorre ``camino`` («get», «alta» o «dedup») y en ``punto`` otra ventana borra la ficha y, con
+        ``variable``, crea otra. Devuelve la página y la ficha que quedó."""
+        self.vaciar()
+        futura = None
+        if variable:
+            _, futura = self.ficha(variable, "Vigente 963")
+            self.vaciar()
+        identificador = None
+        if camino != "alta":
+            identificador, _ = self.ficha("Biblioteca", "Original 713", historica)
+        identificador = identificador or 1
+        intrusos, heredado = [], []
+
+        def reemplazar():
+            almacen().eliminar([identificador])
+            if futura:
+                ficha, documento = futura
+                heredado.append(almacen().guardar(huella="vigente", ruta=ficha["ruta"], herramienta=ficha["herramienta"],
+                                                  nombre=ficha["nombre"], documento=documento)[0])
+
+        def lanzar():
+            if not intrusos:
+                intrusos.append(threading.Thread(target=reemplazar))
+                intrusos[0].start()
+                intrusos[0].join(1)  # si la lectura es atómica, espera su turno
+
+        aviso_real = cuaderno._aviso
+        objetivo = (Almacen, "obtener" if camino == "get" else "guardar")
+        real = getattr(*objetivo)
+
+        def tras_leer(*args, **kwargs):
+            respuesta = real(*args, **kwargs)
+            lanzar()
+            return respuesta
+
+        def aviso(*args, **kwargs):
+            lanzar()
+            intrusos[0].join(10)
+            return aviso_real(*args, **kwargs)
+
+        with patch.object(cuaderno, "_aviso", aviso), \
+             patch.object(*objetivo, tras_leer if punto == "tras leer" else real):
+            respuesta = (self.cliente.get(f"{RUTA}?resolucion={identificador}") if camino == "get"
+                         else self.calcular(variable="Biblioteca"))
+        self.assertFalse(intrusos[0].is_alive())
+        self.assertEqual(heredado, [identificador] if futura else [])  # la otra ficha heredó el número
+        return respuesta, identificador, futura
+
+    def asegurar_sin_acciones(self, respuesta, estado, nota):
+        self.assertEqual(respuesta.status_code, 200)
+        html = respuesta.content.decode()
+        self.assertEqual(respuesta.context["resolucion_cuaderno"]["estado"], estado)
+        self.assertIn('class="procedure-table estadistica-tabla"', html)
+        self.assertNotIn("Cafetería", html)
+        self.assertNotIn("Vigente 963", html)
+        for prohibido in self.ACCIONES:
+            self.assertNotIn(prohibido, html)
+        if nota:
+            self.assertRegex(html, rf"readonly[^>]*>\s*{nota}</textarea>")
+
+    def test_otra_ficha_con_el_mismo_numero_no_presta_su_identidad(self):
+        casos = [(c, p, v, False) for c in ("get", "alta", "dedup") for p in ("tras leer", "al armar el aviso")
+                 for v in ("Biblioteca", "Cafetería", None)]
+        casos += [("get", "tras leer", "Biblioteca", True), ("get", "al armar el aviso", "Biblioteca", True)]
+        for camino, punto, variable, historica in casos:
+            with self.subTest(camino=camino, punto=punto, variable=variable, historica=historica):
+                respuesta, identificador, futura = self.interrumpida(camino, punto, variable, historica)
+                self.asegurar_sin_acciones(respuesta, "inexistente", None if camino == "alta" else "Original 713")
+                if futura:
+                    self.assertEqual(almacen().obtener(identificador)[1], futura[1])
+                self.assertEqual((almacen().ejercicios(), almacen().referencias()), ([], []))
+
+    def test_la_ficha_viva_conserva_su_texto_y_sus_acciones(self):
+        for historica in (False, True):
+            with self.subTest(historica=historica):
+                self.vaciar()
+                identificador, _ = self.ficha("Biblioteca", "Original 713", historica)
+                marca = almacen().marca(identificador)
+                for estado, respuesta in (("existente", self.calcular(variable="Biblioteca")),
+                                          ("abierta", self.cliente.get(f"{RUTA}?resolucion={identificador}"))):
+                    aviso = respuesta.context["resolucion_cuaderno"]
+                    self.assertEqual((aviso["estado"], aviso["id"], aviso["marca"]), (estado, identificador, marca))
+                    self.assertContains(respuesta, "Original 713</textarea>")
+                    self.assertContains(respuesta, "data-interpretacion")
+                    self.assertContains(respuesta, "data-exportar-guardado")
+
+    def test_un_cuaderno_bloqueado_al_confirmar_la_ficha_no_rompe_la_hoja(self):
+        identificador, _ = self.ficha("Biblioteca", "Original 713")
+        antes = almacen().obtener(identificador)
+        almacen().espera = 0.1
+        marca_real = Almacen.marca
+
+        def bloqueada(propio, numero):
+            if getattr(propio._hilo, "db", None):  # dentro de la escritura propia nadie más puede entrar
+                return marca_real(propio, numero)
+            otra = sqlite3.connect(self.archivo)
+            try:
+                otra.execute("BEGIN EXCLUSIVE")
+                return marca_real(propio, numero)
+            finally:
+                otra.close()
+
+        for camino, pedir in (("get", lambda: self.cliente.get(f"{RUTA}?resolucion={identificador}")),
+                              ("dedup", lambda: self.calcular(variable="Biblioteca"))):
+            with self.subTest(camino=camino), patch.object(Almacen, "marca", bloqueada):
+                self.asegurar_sin_acciones(pedir(), "no_disponible", "Original 713")
+        self.assertEqual(almacen().obtener(identificador)[1], antes[1])
+
+    def test_una_ficha_ilegible_al_repetir_el_calculo_no_rompe_la_hoja(self):
+        identificador, _ = self.ficha("Biblioteca", "Original 713")
+        with almacen().conexion() as db:
+            db.execute("UPDATE resoluciones SET documento = '{'")
+        self.asegurar_sin_acciones(self.calcular(variable="Biblioteca"), "no_guardada", None)
+        self.assertEqual(almacen().obtener(identificador)[1], "{")
 
 
 class NombresTests(SimpleTestCase):

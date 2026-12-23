@@ -561,3 +561,8 @@ ficha y su `instancia`. Las anteriores no la tienen y se reconocen por fecha de 
 No cambia el esquema de la base ni el contrato: las versiones anteriores ignoran la clave.
 `Almacen.marca` la devuelve, y el borrador, el guardado, la exportación y «Añadir a un
 ejercicio» que salen de esa hoja la comprueban. Las direcciones sin `marca` funcionan como antes.
+
+La propia hoja se arma con la identidad de lo que leyó o guardó: el alta, la repetición y la
+reapertura toman la marca y el texto en la misma operación, y `_aviso` confirma al final que el
+número sigue siendo de esa ficha. Si otra ventana la borró o la reemplazó, o no se puede
+confirmar, la página conserva la tabla y el texto en solo lectura, sin número ni acciones.

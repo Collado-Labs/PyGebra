@@ -117,8 +117,15 @@
     {% if resolucion_cuaderno.id %}
         {% if interpretada %}<p class="estadistica-estado" role="status">Interpretación guardada con esta tabla.</p>{% endif %}
         {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=interpretacion id=resolucion_cuaderno.id marca=resolucion_cuaderno.marca %}
+    {% elif interpretacion %}{# No hay ficha segura a la que escribir: ni formulario ni número, solo el texto para copiarlo. #}
+        <div class="field-group">
+            <label for="id_interpretacion">El texto que acompañaba a esta tabla</label>
+            <textarea class="field-input estadistica-texto" id="id_interpretacion" rows="7" readonly aria-describedby="ayuda-solo-texto">
+{{ interpretacion }}</textarea>
+            <p class="field-help" id="ayuda-solo-texto">Aquí no se puede guardar ni exportar. Cópialo si lo necesitas.</p>
+        </div>
     {% else %}
-        <p>La interpretación se guarda junto a la tabla y esta no llegó al cuaderno. Vuelve a crearla para poder escribirla.</p>
+        <p>La interpretación se guarda junto a la tabla y {% if resolucion_cuaderno.estado == "no_guardada" %}esta no llegó al cuaderno{% else %}no se puede confirmar la ficha de esta{% endif %}. Vuelve a crearla para poder escribirla.</p>
     {% endif %}
 </section>
 {% endif %}
