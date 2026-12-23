@@ -8,6 +8,7 @@ Comprueban HTML, rutas y recursos estáticos; el comportamiento en un navegador 
 import os
 import re
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "frontend.web.algebra_web.settings")
@@ -100,9 +101,12 @@ class PruebasExploradorDeArea(SimpleTestCase):
                     self.assertIn(f'id="lema-{herramienta.id}" hidden>{escape(herramienta.descripcion)}', html)
 
     def test_areas_proximas_o_inexistentes_no_tienen_pagina(self):
-        for ruta in ("/areas/estadistica/", "/areas/inexistente/"):
-            with self.subTest(ruta=ruta):
-                self.assertEqual(self.client.get(ruta).status_code, 404)
+        self.assertEqual(self.client.get("/areas/inexistente/").status_code, 404)
+        # Todas las áreas tienen ya alguna herramienta: una próxima se simula vaciando la suya.
+        sin_estadistica = tuple(h for h in catalogo.HERRAMIENTAS if h.area != catalogo.ESTADISTICA)
+        with patch.object(catalogo, "HERRAMIENTAS", sin_estadistica):
+            self.assertFalse(catalogo.ESTADISTICA.disponible)
+            self.assertEqual(self.client.get("/areas/estadistica/").status_code, 404)
         self.assertEqual(self.client.post("/areas/algebra-lineal/").status_code, 405)
 
     def test_migas_de_area_y_de_herramienta(self):

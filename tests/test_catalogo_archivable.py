@@ -92,10 +92,10 @@ class CatalogoArchivableTests(CuadernoTemporal, SimpleTestCase):
                 self.assertTrue(respuesta.json()["y"])
         self.assertEqual(almacen().listar(), [])
 
-    def test_estadistica_es_area_reservada(self):
+    def test_la_pagina_de_un_area_no_es_una_herramienta(self):
         area = catalogo.ESTADISTICA
         self.assertIn(area, catalogo.AREAS)
-        self.assertFalse(area.disponible)
+        self.assertTrue(area.disponible)
         coincidencia = resolve(area.ruta)
         self.assertIsNone(catalogo.herramienta_por_ruta(coincidencia))
         self.assertIsNone(registro.adaptador(coincidencia))

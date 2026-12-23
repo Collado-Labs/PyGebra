@@ -186,10 +186,12 @@ SISTEMAS_ITERATIVOS = Categoria(
     "sistemas-lineales", "Sistemas lineales", METODOS_NUMERICOS,
     "Aproximaciones sucesivas de la solución de Ax = b.", "Ax",
 )
+DATOS_FRECUENCIAS = Categoria("datos-frecuencias", "Datos y frecuencias", ESTADISTICA,
+                              "De una lista de observaciones a su tabla y su gráfica.", "fᵢ")
 EDO_ORDINARIAS = Categoria("metodos-edo", "Fundamentos y métodos", ECUACIONES_DIFERENCIALES,
                           "Métodos exactos y verificación de soluciones.", "dy/dx")
 CATEGORIAS = (MATRICES, VECTORES, BASES_NUMERICAS, NUMERACION_ROMANA, RAICES, SISTEMAS_ITERATIVOS, CONJUNTOS_FINITOS,
-              LIMITES, DERIVADAS, INTEGRALES, EDO_ORDINARIAS)
+              LIMITES, DERIVADAS, INTEGRALES, DATOS_FRECUENCIAS, EDO_ORDINARIAS)
 
 
 GEOMETRIA_ANALITICA = Categoria("geometria-analitica", "Geometría y curvas", ANALISIS_VECTORIAL,
@@ -429,6 +431,15 @@ METODOS_ITERATIVOS = Herramienta(
     curiosidad="En Gauss-Seidel, cambiar el orden de los despejes puede cambiar las aproximaciones de cada vuelta.",
 )
 
+TABLA_FRECUENCIAS = Herramienta(
+    id="tabla-frecuencias", nombre="Tabla de frecuencias", categoria=DATOS_FRECUENCIAS,
+    descripcion="Cuenta los valores de una variable y muestra su tabla, su gráfica de barras y tu interpretación.",
+    estado="disponible", route_name="calculadora:tabla-frecuencias",
+    palabras_clave=("encuesta", "csv", "gráfica de barras", "porcentaje", "nominal", "ordinal"),
+    invitacion="Escribe unas respuestas o importa una columna y mira cómo se reparten.",
+    puntos=("Escribe los datos o elige una columna de un CSV", "Interpreta el resultado y llévalo al PDF"),
+    curiosidad="Un porcentaje sin su denominador dice poco: el 50 % puede ser una persona de dos o quinientas de mil.",
+)
 ECUACIONES_ORDINARIAS = Herramienta(
     id="ecuaciones-ordinarias", nombre="Ecuaciones ordinarias", categoria=EDO_ORDINARIAS,
     descripcion="Clasifica, comprueba y resuelve ecuaciones polinómicas de primer y segundo orden.",
@@ -490,6 +501,7 @@ HERRAMIENTAS = (
                 puntos=("Evalúa F(b) − F(a) en un intervalo de continuidad",
                         "Distingue la integral firmada del área geométrica"),
                 curiosidad="Una contribución positiva y otra negativa pueden cancelarse aunque ambas regiones ocupen espacio."),
+    TABLA_FRECUENCIAS,
     ECUACIONES_ORDINARIAS,
 )
 

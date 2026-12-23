@@ -494,6 +494,15 @@
 }
 :is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-vagon { offset-distance: 100%; }
 
+/* Estadística: la canica rebota en cuatro clavos del tablero de Galton y cae en la cuarta columna. */
+.d-canica {
+    offset-path: path("M129 29L129 35Q137 34 138 44Q146 43 147 53Q139 52 138 62Q146 61 147 71L147 90.5");
+    offset-rotate: 0deg;
+    offset-distance: 0%;
+    transition: offset-distance 0.45s ease;
+}
+:is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-canica { offset-distance: 100%; }
+
 /* Ecuaciones diferenciales: el péndulo recibe un empujón y oscila hasta detenerse; el minutero avanza. */
 .d-pendulo, .d-minutero { transform-box: view-box; transition: transform 0.4s ease; }
 .d-pendulo { transform-origin: 132px 56px; }
@@ -506,6 +515,7 @@
 @media (prefers-reduced-motion: no-preference) {
     /* El vagón baja acelerando y sube frenando, como en una vía de verdad. */
     :is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-vagon { transition-duration: 0.9s; transition-timing-function: cubic-bezier(0.55, 0, 0.35, 1); }
+    :is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-canica { transition-duration: 0.9s; transition-timing-function: cubic-bezier(0.45, 0, 0.8, 0.7); }
     /* Esta curva es la solución del péndulo amortiguado, θ(t) = 1° + e^(−3t)·(16·sen(5πt) − 1)°,
        muestreada en 33 puntos: se abre hasta 12°, vuelve, se apaga en dos oscilaciones y media.
        El estado final de 1° existe para que haya transición; a ese tamaño no se distingue del reposo. */
@@ -515,7 +525,7 @@
     }
     :is(.canal:not(.es-pronto):hover, .canal:focus-within, .modulo-fila:not(.es-pronto):hover, .modulo-fila:focus-within, .destacado-escena.gesto) .d-minutero { transition-duration: 1.6s; transition-timing-function: ease-out; }
 }
-.destacado-escena.gesto :is(.d-vector, .d-cuenta, .d-dado, .d-v2, .d-b, .d-banda, .d-aguja, .d-molinete, .d-vagon, .d-pendulo, .d-minutero) { transition-delay: 0.35s; }
+.destacado-escena.gesto :is(.d-vector, .d-cuenta, .d-dado, .d-v2, .d-b, .d-banda, .d-aguja, .d-molinete, .d-vagon, .d-canica, .d-pendulo, .d-minutero) { transition-delay: 0.35s; }
 
 /* La puerta de «Otros» tiene tres estados del mismo objeto: en reposo está casi cerrada y deja
    pasar un hilo de luz; al acercarse (cursor o foco) se entreabre y asoman las otras habitaciones;
@@ -773,7 +783,7 @@
     .escena-velo,
     .escena-velo::before,
     .destacado-escena .diorama,
-    .d-vector, .d-cuenta, .d-dado, .d-peon, .d-v1, .d-v2, .d-a, .d-b, .d-banda, .d-aguja, .d-molinete, .d-vagon, .d-pendulo, .d-minutero,
+    .d-vector, .d-cuenta, .d-dado, .d-peon, .d-v1, .d-v2, .d-a, .d-b, .d-banda, .d-aguja, .d-molinete, .d-vagon, .d-canica, .d-pendulo, .d-minutero,
     .d-hoja, .d-paneles, .d-pomo, .d-luz, .d-solapa, .d-resplandor, .d-molinete-puerta {
         transition: none;
     }

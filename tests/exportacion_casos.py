@@ -68,6 +68,7 @@ RUTAS = {
     "newton": "/metodos-numericos/metodos-abiertos/newton-raphson/", "secante": "/metodos-numericos/metodos-abiertos/secante/",
     "iterativos": "/metodos-numericos/metodos-iterativos/", "conjuntos": "/conjuntos/relaciones/",
     "cardinalidad": "/conjuntos/cardinalidad/", "bases": "/bases/conversion/", "romanos": "/romanos/conversion/",
+    "frecuencias": "/estadistica/frecuencias/",
 }
 
 A20 = [[-4, 5, -4, 5], [-3, 3, -1, 3], [-3, 5, 1, -1], [1, -4, -1, -3]]
@@ -273,6 +274,15 @@ LIMITE = [
       ("l22e", "secante", raiz("x-0.100000000000000001", x0="0", x1="0.1")),
       ("l22f", "biseccion", raiz("x-3e-30", "1e-40", a="1e-30", b="1e-29", max_iteraciones="5")),
       ("l22g", "biseccion", raiz("x^2-2", a="1.4142135623730950", b="1.4142135623730951", max_iteraciones="5"))]),
+    # Frecuencias: las tres variables, categorías de 80 caracteres (con y sin espacios), 60 valores y más de 100 datos.
+    ("Casos límite (sintéticos, no pertenecen a la guía)", "L23", "Tablas de frecuencias", "",
+     [("l23a", "frecuencias", {"variable": "Color", "definicion": "Color elegido", "tipo": "nominal", "datos": "rojo\nazul\n\nrojo\n"}),
+      ("l23b", "frecuencias", {"variable": "Acuerdo", "tipo": "ordinal", "escala": "Nada\nPoco\nMucho", "datos": "Mucho\nNada\nMucho\n"}),
+      ("l23c", "frecuencias", {"variable": "V" * 80, "tipo": "ordinal", "definicion": "d" * 400,
+                               "escala": "\n".join(("Categoría larga " * 6)[:78] + str(i) for i in range(3)) + "\n" + "W" * 80,
+                               "datos": "\n".join([("Categoría larga " * 6)[:78] + str(i) for i in range(3)] + ["W" * 80] * 7)}),
+      ("l23d", "frecuencias", {"variable": "Medida", "tipo": "numerico", "decimal": "coma",
+                               "datos": "\n".join(f"{i % 59},5" for i in range(150)) + "\n-1/3"})]),
 ]
 
 

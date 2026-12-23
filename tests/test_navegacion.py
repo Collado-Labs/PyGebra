@@ -159,7 +159,7 @@ class PruebasCatalogo(SimpleTestCase):
         self.assertEqual(herramientas, catalogo.HERRAMIENTAS)
         self.assertTrue(catalogo.MATRICES.disponible)
         self.assertTrue(catalogo.CALCULO.disponible)
-        self.assertFalse(catalogo.ESTADISTICA.disponible)
+        self.assertTrue(catalogo.ESTADISTICA.disponible)
 
     def test_herramienta_por_ruta(self):
         self.assertEqual(catalogo.herramienta_por_ruta(resolve("/matrices/reduccion/")), catalogo.REDUCCION_FILAS)
@@ -382,7 +382,13 @@ class PruebasBuscador(SimpleTestCase):
 
     def test_proximamente_sin_enlaces_falsos(self):
         respuesta = self.client.get("/")
-        self.assertContains(respuesta, "Próximamente")
+        # Todas las áreas tienen ya alguna herramienta. Sin las de Estadística, la suya vuelve a anunciarse sin enlace.
+        self.assertNotContains(respuesta, "Próximamente")
+        sin_estadistica = tuple(h for h in catalogo.HERRAMIENTAS if h.area != catalogo.ESTADISTICA)
+        with patch.object(catalogo, "HERRAMIENTAS", sin_estadistica):
+            proxima = self.client.get("/")
+            self.assertContains(proxima, "Próximamente")
+            self.assertNotContains(proxima, 'href="/areas/estadistica/"')
         destinos = {attrs["href"] for _, attrs in Documento(respuesta).enlaces}
         self.assertEqual(destinos, {"/", "/#otros", "#contenido", *(h.ruta for h in disponibles()),
                                     *(a.ruta for a in catalogo.AREAS if a.disponible),

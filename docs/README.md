@@ -36,6 +36,9 @@ Desde **Otros** en el escritorio y la web local de [v0.22.0 en preparación](rel
 también puedes explorar [Cálculo](calculo.md), [Ecuaciones diferenciales](ecuaciones-diferenciales.md)
 y [Análisis vectorial](analisis-vectorial.md).
 
+En desarrollo, después de ese candidato: [tabla de frecuencias](estadistica-frecuencias.md) de
+Estadística y el [contrato de su motor](estadistica.md).
+
 ## Contribuir y mantener
 
 - [Mantenimiento](mantenimiento.md): qué hay en cada canal, por dónde empezar, datos

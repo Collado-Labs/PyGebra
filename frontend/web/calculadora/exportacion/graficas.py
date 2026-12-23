@@ -2,6 +2,7 @@
 
 - Raíces: ``graficas_raices`` (una construcción por método).
 - ``venn``: 1 a 3 conjuntos con las regiones del resultado sombreadas (rayado + tinte, legible en gris).
+- ``barras``: frecuencias de una variable, una barra por valor.
 - ``recta``: intervalos de la recta real, una fila por operando y el resultado.
 
 Los textos usan las fuentes del documento (Typst compone el SVG con ellas). Todo texto que llega de la
@@ -9,6 +10,7 @@ persona se escapa como XML.
 """
 
 import math
+import textwrap
 from xml.sax.saxutils import escape
 
 TINTA, ACENTO, TENUE, TINTE = "#1b1f1e", "#1A6560", "#6b6b6b", "#d7e8e5"
@@ -112,3 +114,38 @@ def recta(filas):
                 partes.append(f'<text x="{x:.2f}" y="{y + 17}" text-anchor="middle" font-size="10" fill="{TENUE}" {FUENTE}>{escape(str(valor).replace("-", "−"))}</text>')
     partes.append("</svg>")
     return "\n".join(partes)
+
+
+# ---- Barras de frecuencias ----
+
+def barras(filas, maximo, alto_maximo=620):
+    """Barras horizontales desde cero: ``filas`` son (rótulo, frecuencia, porcentaje) y ``maximo`` fija la escala.
+
+    Devuelve un SVG o varios si no cabrían en una página; todos comparten la escala."""
+    ancho, caracteres = 560, 28
+    preparadas = [(textwrap.wrap(str(rotulo), caracteres) or [""], f, pct) for rotulo, f, pct in filas]
+    izq = min(190, 24 + 6.2 * max(len(linea) for lineas, _, _ in preparadas for linea in lineas))
+    disponible = ancho - izq - 104
+    grupos, actual, suma = [], [], 0
+    for lineas, f, pct in preparadas:
+        alto = max(26, 14 * len(lineas) + 12)
+        if actual and suma + alto > alto_maximo:
+            grupos.append((actual, suma))
+            actual, suma = [], 0
+        actual.append((lineas, f, pct, suma, alto))
+        suma += alto
+    grupos.append((actual, suma))
+    figuras = []
+    for grupo, total in grupos:
+        partes = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ancho} {total + 8}" width="{ancho}" height="{total + 8}">']
+        for lineas, f, pct, y, alto in grupo:
+            centro = y + 4 + alto / 2
+            for i, linea in enumerate(lineas):
+                partes.append(f'<text x="{izq - 8:.1f}" y="{centro + 4 + 14 * (i - (len(lineas) - 1) / 2):.1f}" text-anchor="end" font-size="12" fill="{TINTA}" {FUENTE}>{escape(linea)}</text>')
+            largo = disponible * f / maximo
+            partes.append(f'<rect x="{izq:.1f}" y="{centro - 8:.1f}" width="{largo:.2f}" height="16" fill="{ACENTO}"/>')
+            partes.append(f'<text x="{izq + largo + 7:.1f}" y="{centro + 4:.1f}" font-size="12" fill="{TINTA}" {FUENTE}>{f} ({escape(pct)} %)</text>')
+        partes.append(f'<line x1="{izq:.1f}" y1="2" x2="{izq:.1f}" y2="{total + 6}" stroke="{TINTA}" stroke-width="0.9"/>')
+        partes.append("</svg>")
+        figuras.append("\n".join(partes))
+    return figuras

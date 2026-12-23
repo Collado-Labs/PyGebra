@@ -322,6 +322,14 @@ idéntico al original.
 ),
 ```
 
+Dos campos opcionales cubren lo que no es un cálculo puro:
+
+- `entrada(contexto, entrada)` sustituye la entrada archivada cuando el POST lleva más de lo
+  necesario. La tabla de frecuencias guarda la columna usada y no el CSV completo.
+- `editables` nombra las claves del resultado que la persona escribe **después** de calcular, como
+  su interpretación. `Almacen.editar_resultado(id, ruta, cambios)` las cambia en la misma
+  resolución sin tocar lo calculado ni la huella. Repetir el cálculo recupera el texto.
+
 Si cambia la forma o el significado del resultado archivado, sube el `esquema` de la
 herramienta. Los documentos anteriores sin lector se abren con su entrada y ofrecen
 calcular de nuevo. Si se pueden mostrar tal como se calcularon,
@@ -543,3 +551,18 @@ con el cliente de Django. Para comparar con la base, ejecútalo con
 - «Comparar ambos» de Reducción por filas es una sola resolución con los dos métodos.
 - La búsqueda filtra los metadatos en Python: sencilla y suficiente con el límite de
   256 MB; si el cuaderno creciera mucho, convendría un índice en SQLite.
+
+## Identidad de una ficha
+
+El número de una ficha no la identifica para siempre: al borrar la última, SQLite lo vuelve a usar.
+Las herramientas con texto de la persona (`Adaptador.editables`, hoy la tabla de frecuencias)
+guardan en el documento una `instancia` aleatoria al dar el alta; repetir el cálculo conserva la
+ficha y su `instancia`. Las anteriores no la tienen y se reconocen por fecha de creación y huella.
+No cambia el esquema de la base ni el contrato: las versiones anteriores ignoran la clave.
+`Almacen.marca` la devuelve, y el borrador, el guardado, la exportación y «Añadir a un
+ejercicio» que salen de esa hoja la comprueban. Las direcciones sin `marca` funcionan como antes.
+
+La propia hoja se arma con la identidad de lo que leyó o guardó: el alta, la repetición y la
+reapertura toman la marca y el texto en la misma operación, y `_aviso` confirma al final que el
+número sigue siendo de esa ficha. Si otra ventana la borró o la reemplazó, o no se puede
+confirmar, la página conserva la tabla y el texto en solo lectura, sin número ni acciones.

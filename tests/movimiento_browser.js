@@ -1,4 +1,4 @@
-/* La puerta de «Otros» y los rincones de Cálculo, ED y AV: qué transiciones corren de verdad.
+/* La puerta de «Otros» y los rincones de Cálculo, Estadística, ED y AV: qué transiciones corren de verdad.
    Con movimiento reducido cada estado llega en el mismo fotograma, sin transición ni retraso;
    con movimiento normal la puerta conserva su rebote (0,6 s al abrir, 0,32 s al cerrar) y el
    gesto del panel destacado corre al llegar al área y se repite al cambiar de tema. */
@@ -45,6 +45,7 @@
     // Cada rincón con gesto: área, pieza que se mueve, propiedad calculada y su valor tras el gesto.
     const RINCONES = [
         ["calculo", ".d-vagon", "offsetDistance", v => igual(v, "100%", "el vagón no llegó a la cima")],
+        ["estadistica", ".d-canica", "offsetDistance", v => igual(v, "100%", "la canica no cayó en su columna")],
         ["ecuaciones-diferenciales", ".d-pendulo", "transform", v => igual(giro(v), 1, "el péndulo no se detuvo en su reposo nuevo")],
         ["analisis-vectorial", ".d-molinete", "transform", v => { if (v === "none") throw new Error("el molinete no giró"); }],
     ];
@@ -82,7 +83,7 @@
             const cerrada = await cambio(w, PUERTA, () => selector.close(), () => hoja(w), "cerrar el selector");
             igual(cerrada.final, w.document.activeElement === tarjeta ? foco.final : reposo, "estado tras cerrar");
         }],
-        ["Rincones de Cálculo, ED y AV en el selector: foco y salida", "/", async w => {
+        ["Rincones de Cálculo, Estadística, ED y AV en el selector: foco y salida", "/", async w => {
             const selector = q(w, "#selector-modulos");
             selector.showModal();
             await espera(reducido ? 100 : 900);

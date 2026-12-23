@@ -224,7 +224,11 @@
                 }
                 const acciones = document.querySelector("#resolucion-aviso .resolucion-aviso-acciones");
                 const otras = documento.querySelector("#resolucion-aviso .resolucion-aviso-acciones");
-                if (acciones && otras) { acciones.replaceWith(otras); iniciarMenu(otras); }
+                // Si el número de esta ficha ya es de otra, sus acciones no sustituyen a las de la página.
+                const marca = caja => caja.querySelector('[name="marca"]')?.value;
+                if (acciones && otras && (!marca(acciones) || !marca(otras) || marca(acciones) === marca(otras))) {
+                    acciones.replaceWith(otras); iniciarMenu(otras);
+                }
                 document.dispatchEvent(new CustomEvent("cuaderno:menu"));
             } catch (error) {
                 console.warn("Cuaderno: envío normal", error);

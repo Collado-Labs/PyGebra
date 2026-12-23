@@ -1,0 +1,134 @@
+{% extends "calculadora/layouts/herramienta.html" %}
+{% load static componentes %}
+{% comment %}Tabla de frecuencias: los datos (escritos o importados), el resultado y la interpretación de quien firma. Un solo formulario; el importador vive dentro porque solo rellena «Observaciones». Sin JavaScript funciona completo: estadistica.js añade el número de línea, el recuento y las fichas para ordenar.{% endcomment %}
+
+{% block extra_head %}<link rel="stylesheet" href="{% static 'calculadora/styles/estadistica.css' %}">{% endblock %}
+
+{% block tool_input %}
+{% if interpretacion_pendiente %}
+<section class="panel workspace" id="interpretacion" aria-labelledby="titulo-pendiente">
+    <h2 id="titulo-pendiente" class="section-title">Tu interpretación no se guardó</h2>
+    <div class="alert error" role="alert">{{ interpretacion_pendiente.error }}</div>
+    {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=interpretacion_pendiente.texto id=interpretacion_pendiente.id marca=interpretacion_pendiente.marca %}
+    {% if interpretacion_pendiente.id %}<p><a class="resolucion-aviso-enlace" href="{{ request.path }}?resolucion={{ interpretacion_pendiente.id }}#resultado">Volver a la tabla sin este texto</a></p>{% endif %}
+</section>
+{% else %}
+<section class="panel workspace" aria-label="Datos de la variable">
+    <form data-entrada-calculo method="post" action="{{ herramienta_actual.ruta }}#resultado" enctype="multipart/form-data" autocomplete="off" novalidate{% if form.errors or csv.error %} data-respuesta-errores{% endif %}>
+        {% csrf_token %}
+        {# Intro en un campo calcula: es el primer botón del formulario, fuera de la vista y del tabulador. #}
+        <button class="sr-only" type="submit" name="accion" value="calcular" tabindex="-1" aria-hidden="true">Crear tabla</button>
+        {% include "calculadora/components/errores_generales.html" %}
+        <div class="workspace-section">
+            <h2 class="section-title">Variable</h2>
+            <nav class="plantillas plantillas-nombres" aria-label="Ejemplos con datos inventados">
+                <span class="plantillas-titulo">Ejemplos</span>
+                {% for clave, rotulo in ejemplos %}<a class="plantilla" href="?ejemplo={{ clave }}">{{ rotulo }}</a>{% endfor %}
+            </nav>
+            <div class="estadistica-variable">
+                <div class="field-group">{{ form.variable.label_tag }}{{ form.variable }}{{ form.variable.errors }}</div>
+                <div class="field-group">{{ form.definicion.label_tag }}{{ form.definicion }}<p class="field-help" id="{{ form.definicion.auto_id }}_helptext">{{ form.definicion.help_text }}</p>{{ form.definicion.errors }}</div>
+            </div>
+        </div>
+        <div class="workspace-section" id="observaciones">
+            <h2 class="section-title">Datos</h2>
+            {% if csv.usada %}<p class="estadistica-estado" role="status">Se copió «{{ csv.usada.rotulo }}»: {{ csv.lectura.total }} observacion{{ csv.lectura.total|pluralize:",es" }}, {{ csv.usada.blancos }} en blanco. Revisa el tipo de variable antes de crear la tabla.</p>{% endif %}
+            {% disclosure titulo="Importar un CSV" id="importar" clase="estadistica-csv" abierto=csv.abierto %}
+                {% include "calculadora/modules/estadistica/_importar.html" %}
+            {% enddisclosure %}
+            <div class="field-group">
+                {{ form.datos.label_tag }}
+                <p class="field-help" id="{{ form.datos.auto_id }}_helptext">{{ form.datos.help_text }}</p>
+                <div class="estadistica-lista"><div class="estadistica-numeros" data-numeros aria-hidden="true" hidden></div>{{ form.datos }}</div>
+                <p class="estadistica-recuento" data-recuento hidden></p>
+                {{ form.datos.errors }}
+            </div>
+        </div>
+        <div class="workspace-section">
+            <fieldset class="choice-fieldset" id="id_tipo">
+                <legend>{{ form.tipo.label }}</legend>
+                <div class="estadistica-tipos">
+                    {% for radio in form.tipo %}
+                    <label class="option">{{ radio.tag }}<span><strong>{{ radio.choice_label }}</strong><small class="option-help">{% if radio.data.value == "nominal" %}Categorías sin orden: un color, un barrio.{% elif radio.data.value == "ordinal" %}Categorías con orden: un grado de acuerdo.{% else %}Cantidades: edad, horas, número de hijos.{% endif %}</small></span></label>
+                    {% endfor %}
+                </div>
+                {{ form.tipo.errors }}
+            </fieldset>
+            <div class="field-group estadistica-escala">
+                {{ form.escala.label_tag }}
+                <p class="field-help" id="{{ form.escala.auto_id }}_helptext">{{ form.escala.help_text }}</p>
+                <div class="estadistica-fichas" data-fichas hidden></div>
+                {{ form.escala }}
+                {{ form.escala.errors }}
+            </div>
+            <fieldset class="choice-fieldset estadistica-decimal">
+                <legend>{{ form.decimal.label }}</legend>
+                <div class="segmented">{% for radio in form.decimal %}<label class="segment">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
+                {{ form.decimal.errors }}
+            </fieldset>
+        </div>
+        <div class="workspace-actions">
+            <button class="btn btn-primary" type="submit" name="accion" value="calcular" data-calculo>Crear tabla</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block tool_result %}
+{% if resultado %}
+<section id="resultado" data-resultado="vigente" class="results" aria-labelledby="titulo-resultado" tabindex="-1">
+    <section class="panel panel-final">
+        <header class="results-heading">
+            <h2 id="titulo-resultado">{{ resultado.variable }}</h2>
+        </header>
+        {% if resultado.definicion %}<p class="interpretation">{{ resultado.definicion }}</p>{% endif %}
+        <p class="estadistica-denominador"><strong>n = {{ resultado.validos }}</strong> observacion{{ resultado.validos|pluralize:",es" }} válida{{ resultado.validos|pluralize }} de {{ resultado.total }}{% if resultado.ausentes %}; {{ resultado.ausentes }} en blanco, que no entra{{ resultado.ausentes|pluralize:",n" }} en los porcentajes{% endif %}. Variable {{ resultado.tipo_nombre|lower }}.</p>
+        <p class="estadistica-titulo-tabla" id="titulo-tabla">Tabla de frecuencias. Los porcentajes se calculan sobre n = {{ resultado.validos }}.</p>
+        <div class="table-wrap" role="region" aria-labelledby="titulo-tabla" tabindex="0">
+            <table class="procedure-table estadistica-tabla" aria-labelledby="titulo-tabla">
+                <thead><tr>
+                    <th scope="col">{% if resultado.variable|length > 80 %}Valor{% else %}{{ resultado.variable }}{% endif %}</th>
+                    <th scope="col">Frecuencia <span class="estadistica-simbolo">fᵢ</span></th>
+                    <th scope="col">Proporción <span class="estadistica-simbolo">hᵢ = fᵢ/n</span></th>
+                    <th scope="col">Porcentaje</th>
+                    {% if resultado.tipo != "nominal" %}<th scope="col">Acumulada <span class="estadistica-simbolo">Fᵢ</span></th><th scope="col">Porcentaje acumulado</th>{% endif %}
+                </tr></thead>
+                <tbody>{% for fila in resultado.filas %}<tr>
+                    <th scope="row">{{ fila.rotulo }}</th><td>{{ fila.absoluta }}</td><td>{{ fila.relativa }}</td><td>{{ fila.porcentaje }} %</td>
+                    {% if resultado.tipo != "nominal" %}<td>{{ fila.absoluta_acumulada }}</td><td>{{ fila.porcentaje_acumulado }} %</td>{% endif %}
+                </tr>{% endfor %}</tbody>
+                <tfoot><tr><th scope="row">Total</th><td>{{ resultado.validos }}</td><td>1</td><td>100.00 %</td>{% if resultado.tipo != "nominal" %}<td></td><td></td>{% endif %}</tr></tfoot>
+            </table>
+        </div>
+        {% if resultado.redondeado %}<p class="field-help">Las proporciones son exactas. Los porcentajes están redondeados a dos decimales, así que su suma puede no dar 100.00.</p>{% endif %}
+        {% if resultado.sin_observaciones %}<p class="field-help">Sin observaciones: {{ resultado.sin_observaciones|join:", " }}. Están en el orden declarado y su frecuencia es 0.</p>{% endif %}
+        <figure class="estadistica-grafica">
+            <div role="img" aria-label="{{ resultado.descripcion_grafica }}" class="estadistica-barras" style="--maximo: {{ resultado.maximo }}">
+                {% for fila in resultado.filas %}<div class="estadistica-fila"><span class="estadistica-rotulo">{{ fila.rotulo }}</span><span class="estadistica-pista"><span class="estadistica-barra" style="--f: {{ fila.absoluta }}"></span><span class="estadistica-valor">{{ fila.absoluta }} <small>({{ fila.porcentaje }} %)</small></span></span></div>
+                {% endfor %}
+            </div>
+            <figcaption>{{ resultado.variable }}. Frecuencia de cada valor y su porcentaje sobre n = {{ resultado.validos }}.{% if resultado.tipo == "numerico" %} Solo aparecen los valores observados: la distancia entre barras no representa la distancia entre números.{% endif %}</figcaption>
+        </figure>
+    </section>
+</section>
+<section class="panel workspace estadistica-interpretacion" id="interpretacion" aria-labelledby="titulo-interpretacion">
+    <h2 id="titulo-interpretacion" class="section-title">Tu interpretación</h2>
+    {% if resolucion_cuaderno.id %}
+        {% if interpretada %}<p class="estadistica-estado" role="status">Interpretación guardada con esta tabla.</p>{% endif %}
+        {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=interpretacion id=resolucion_cuaderno.id marca=resolucion_cuaderno.marca %}
+    {% elif interpretacion %}{# No hay ficha segura a la que escribir: ni formulario ni número, solo el texto para copiarlo. #}
+        <div class="field-group">
+            <label for="id_interpretacion">El texto que acompañaba a esta tabla</label>
+            <textarea class="field-input estadistica-texto" id="id_interpretacion" rows="7" readonly aria-describedby="ayuda-solo-texto">
+{{ interpretacion }}</textarea>
+            <p class="field-help" id="ayuda-solo-texto">Aquí no se puede guardar ni exportar. Cópialo si lo necesitas.</p>
+        </div>
+    {% else %}
+        <p>La interpretación se guarda junto a la tabla y {% if resolucion_cuaderno.estado == "no_guardada" %}esta no llegó al cuaderno{% else %}no se puede confirmar la ficha de esta{% endif %}. Vuelve a crearla para poder escribirla.</p>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'calculadora/estadistica.js' %}" defer></script>{% endblock %}
