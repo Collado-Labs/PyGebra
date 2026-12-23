@@ -12,9 +12,9 @@ from django.test import Client, SimpleTestCase
 
 from frontend.web.calculadora import catalogo
 from frontend.web.calculadora.exportacion import fuente, modelo, motor, servicio
+from frontend.web.calculadora.resoluciones import servicio as cuaderno
 from frontend.web.calculadora.resoluciones.almacen import Almacen, AlmacenNoDisponible, Conflicto, almacen
 from frontend.web.calculadora.resoluciones.registro import abreviar_en_medio
-from frontend.web.calculadora.resoluciones.servicio import abrir
 from frontend.web.calculadora.servicios_estadistica import (
     MAX_COLUMNAS, MAX_CSV_KB, MAX_DISTINTOS, MAX_OBSERVACIONES, MAX_VARIABLE, CsvAmbiguo, CsvInvalido, celdas_de, columna_de, decodificar_csv,
     leer_csv, rotulo_numero, texto_de)
@@ -733,22 +733,88 @@ class AparienciaTests(HojaTests):
                     self.assertNotContains(sin_js, f"?resolucion={nueva}#resultado")
                     self.assertEqual(self.doc(nueva), antes)
 
-    def test_si_el_numero_cambia_de_ficha_al_repintar_el_formulario_conserva_su_marca(self):
+    def repintar_con_reemplazo(self, punto, variable):
+        """Aplica colores sin JavaScript y, en ``punto``, otra ventana borra la ficha y crea otra que
+        recibe su número en el mismo segundo. Devuelve la respuesta y la ficha nueva, tal como quedó."""
+        reloj = "2026-12-23T14:15:00-06:00"
+        with patch("frontend.web.calculadora.resoluciones.servicio.ahora", return_value=reloj), \
+             patch("frontend.web.calculadora.resoluciones.almacen.ahora", return_value=reloj):
+            _, otra = self.guardada(variable=variable)
+            self.cliente.post(RUTA, envio(otra, "Vigente 963"))
+            ficha, documento = almacen().obtener(otra)
+            almacen().eliminar([otra])
+            _, identificador = self.guardada(variable="Biblioteca")
+            self.cliente.post(RUTA, envio(identificador, "Original 713"))
+            campos = envio(identificador, "Borrador 814", aplicar="1", paleta="informe", antes_paleta="pygebra")
+            nuevas = []
+
+            def reemplazar():
+                if not nuevas:
+                    almacen().eliminar([identificador])
+                    nuevas.append(almacen().guardar(huella="vigente", ruta=ficha["ruta"], herramienta=ficha["herramienta"],
+                                                    nombre=ficha["nombre"], documento=documento)[0])
+
+            objetivo, nombre = {"tras el commit": (Almacen, "editar_resultado"), "al reabrir": (cuaderno, "reabrir"),
+                                "tras el aviso": (cuaderno, "reabrir")}[punto]
+            real = getattr(objetivo, nombre)
+
+            def interrumpida(*args, **kwargs):
+                if punto == "al reabrir":
+                    reemplazar()
+                respuesta = real(*args, **kwargs)
+                if punto != "al reabrir":
+                    reemplazar()
+                return respuesta
+
+            with patch.object(objetivo, nombre, interrumpida):
+                respuesta = self.cliente.post(RUTA, campos)
+        self.assertEqual(nuevas, [identificador])  # la otra ficha heredó el número
+        self.assertNotEqual(almacen().marca(identificador), campos["marca"])
+        return respuesta, identificador, (ficha, documento)
+
+    def test_si_la_ficha_cambia_al_repintar_solo_vuelve_el_texto(self):
+        for punto in ("tras el commit", "al reabrir", "tras el aviso"):
+            for variable in ("Biblioteca", "Cafetería"):
+                with self.subTest(punto=punto, variable=variable):
+                    almacen().eliminar([f["id"] for f in almacen().listar()])
+                    respuesta, nueva, (ficha, documento) = self.repintar_con_reemplazo(punto, variable)
+                    html = respuesta.content.decode()
+                    self.assertIn("Borrador 814</textarea>", html)
+                    self.assertIn("se eliminó", html)
+                    self.assertIn("readonly", html)
+                    for prohibido in ("data-interpretacion", 'name="resolucion"', 'name="marca"', 'id="resolucion-aviso"', "?resolucion=", f"#resolucion-{nueva}", "data-anadir-ficha",
+                                      'name="ids"', "data-exportar-guardado", "data-colores", "963", "Cafetería"):
+                        self.assertNotIn(prohibido, html)
+                    self.assertEqual(almacen().obtener(nueva), (almacen().obtener(nueva)[0], documento))
+                    self.assertEqual(almacen().obtener(nueva)[0]["nombre"], ficha["nombre"])
+                    self.assertEqual((almacen().ejercicios(), almacen().referencias()), ([], []))
+
+    def test_las_salidas_de_la_hoja_repintada_no_alcanzan_a_una_ficha_posterior(self):
         _, identificador = self.guardada()
         marca = almacen().marca(identificador)
+        with patch(MOTOR, side_effect=AssertionError("se recalculó")):
+            html = self.cliente.post(RUTA, envio(identificador, "Borrador 814", aplicar="1")).content.decode()
+        self.assertIn('id="resolucion-aviso"', html)
+        # Aviso, colores e interpretación llevan la misma identidad: la que envió la página.
+        self.assertEqual(set(re.findall(r'name="marca" value="(\w*)"', html)), {marca})
+        self.assertEqual(set(re.findall(r"[?&]marca=(\w*)", html)), {marca})
+        almacen().eliminar([identificador])
+        self.assertEqual(self.guardada(variable="Cafetería")[1], identificador)
+        salida = self.cliente.get("/resoluciones/exportar/", {"resolucion": identificador, "marca": marca})
+        self.assertEqual(salida.status_code, 409)
+        self.cliente.post("/resoluciones/", {"accion": "anadir", "ids": identificador, "marca": marca,
+                                             "ejercicio": "nuevo", "nombre_ejercicio": "Actividad Biblioteca"})
+        self.assertEqual((almacen().ejercicios(), almacen().referencias()), ([], []))
 
-        def reemplazar_y_abrir(valor, resolver_match):
-            almacen().eliminar([identificador])
-            self.assertEqual(self.guardada(variable="Cafetería")[1], int(identificador))
-            return abrir(valor, resolver_match)
-
-        with patch("frontend.web.calculadora.views_estadistica.abrir", reemplazar_y_abrir):
-            respuesta = self.cliente.post(RUTA, envio(identificador, "Borrador anterior", aplicar="1"))
-        html = respuesta.content.decode()
-        formulario = html[html.index('id="form-interpretacion"'):html.index("Guardar y preparar PDF")]
-        self.assertIn(f'name="marca" value="{marca}"', formulario)
-        self.cliente.post(RUTA, envio(identificador, "Borrador anterior", marca=marca))
-        self.assertEqual(self.doc(identificador)["resultado"]["interpretacion"], "")
+    def test_sin_poder_confirmar_la_ficha_al_repintar_solo_vuelve_el_texto(self):
+        _, identificador = self.guardada()
+        campos = envio(identificador, "Borrador 814", aplicar="1")
+        with patch.object(Almacen, "marca", side_effect=AlmacenNoDisponible("bloqueado")), \
+             self.assertLogs("frontend.web.calculadora.views_estadistica", "ERROR"):
+            html = self.cliente.post(RUTA, campos).content.decode()
+        self.assertIn("Borrador 814</textarea>", html)
+        self.assertNotIn('id="resolucion-aviso"', html)
+        self.assertNotIn("?resolucion=", html)
 
     def test_dos_preguntas_largas_conservan_sus_notas_y_colores_al_reimportar(self):
         prefijo = "¿Con qué frecuencia utilizas los siguientes servicios universitarios durante el semestre en la "

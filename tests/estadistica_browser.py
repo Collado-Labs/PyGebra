@@ -1,12 +1,34 @@
 """Navegador real: la tabla de frecuencias, escrita o importada, en cinco estilos y cinco anchos."""
 
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 from wsgiref.simple_server import make_server
 
 from tests.operandos_browser import ServidorConHilos, aplicacion
 
 from django.test import override_settings
+
+from frontend.web.calculadora.resoluciones import servicio
+from frontend.web.calculadora.resoluciones.almacen import almacen
+
+
+def reemplazar_al_reabrir():
+    """La próxima ficha que la hoja reabra se borra justo antes y otra recibe su número (una sola vez)."""
+    real = servicio.reabrir
+
+    def interrumpida(abierta, *args):
+        servicio.reabrir = real
+        ficha, texto = almacen().obtener(abierta["id"])
+        documento = json.loads(texto) | {"instancia": uuid4().hex}
+        documento["resultado"]["interpretacion"] = "Nota vigente 963."
+        almacen().eliminar([abierta["id"]])
+        almacen().guardar(huella=uuid4().hex, ruta=ficha["ruta"], herramienta=ficha["herramienta"],
+                          nombre=ficha["nombre"], documento=json.dumps(documento))
+        return real(abierta, *args)
+
+    servicio.reabrir = interrumpida
 
 
 def pruebas(environ, start_response):
@@ -18,6 +40,9 @@ def pruebas(environ, start_response):
                      '<ol id="resultados"></ol><p id="total">Ejecutando…</p>'
                      '<script src="/__pruebas/pruebas.js"></script></html>').encode()
         tipo = "text/html"
+    elif ruta == "/__pruebas/reemplazar":
+        reemplazar_al_reabrir()
+        contenido, tipo = b"armado", "text/plain"
     elif ruta == "/__pruebas/pruebas.js":
         contenido, tipo = Path(__file__).with_suffix(".js").read_bytes(), "text/javascript"
     else:

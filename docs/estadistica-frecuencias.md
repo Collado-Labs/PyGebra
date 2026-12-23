@@ -90,7 +90,9 @@ Debajo de las barras, «Colores de la gráfica» cambia su aspecto sin volver a 
 Cada cambio se guarda solo con la tabla (sin JavaScript, con «Aplicar colores»). Salir de la hoja
 espera al último guardado; si falló, «Exportar PDF» y «Guardar y preparar PDF» lo reintentan y no
 avanzan hasta lograrlo. Sin JavaScript, la interpretación a medio escribir vuelve a la pantalla tal
-como estaba al aplicar, quitar o restaurar, pero no se archiva hasta guardarla. Los colores no
+como estaba al aplicar, quitar o restaurar, pero no se archiva hasta guardarla. Si la ficha se
+eliminó o sustituyó mientras la hoja se volvía a mostrar, solo vuelve ese texto, para copiarlo:
+sin tabla, sin «Exportar PDF» y sin «Añadir a un ejercicio». Los colores no
 entran en la huella: recalcular los mismos datos recupera los que había, y cambiar los datos crea
 otra resolución con los originales. Las fichas anteriores se abren con los originales.
 

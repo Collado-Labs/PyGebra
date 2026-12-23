@@ -9,7 +9,15 @@
 <section class="panel workspace" id="interpretacion" aria-labelledby="titulo-pendiente">
     <h2 id="titulo-pendiente" class="section-title">Tu interpretación no se guardó</h2>
     <div class="alert error" role="alert">{{ interpretacion_pendiente.error }}</div>
+    {% if interpretacion_pendiente.solo_texto %}{# No hay ficha segura a la que escribir: ni formulario ni acciones, solo el texto para copiarlo. #}
+    <div class="field-group">
+        <label for="id_interpretacion">Tu texto, sin guardar</label>
+        <textarea class="field-input estadistica-texto" id="id_interpretacion" rows="7" readonly>
+{{ interpretacion_pendiente.texto }}</textarea>
+    </div>
+    {% else %}
     {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=interpretacion_pendiente.texto id=interpretacion_pendiente.id marca=interpretacion_pendiente.marca %}
+    {% endif %}
     {% if interpretacion_pendiente.id %}<p><a class="resolucion-aviso-enlace" href="{{ request.path }}?resolucion={{ interpretacion_pendiente.id }}#resultado">Volver a la tabla sin este texto</a></p>{% endif %}
 </section>
 {% else %}
@@ -123,7 +131,7 @@
     {% if resolucion_cuaderno.id %}
         {% if interpretada %}<p class="estadistica-estado" role="status">Interpretación guardada con esta tabla.</p>{% endif %}
         {% if borrador is not None and borrador != interpretacion %}<p class="estadistica-estado" role="status">Tu interpretación sigue como la dejaste, pero todavía no está guardada. Guárdala antes de salir.</p>{% endif %}
-        {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=borrador|default_if_none:interpretacion id=resolucion_cuaderno.id marca=marca_pagina|default:resolucion_cuaderno.marca %}
+        {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=borrador|default_if_none:interpretacion id=resolucion_cuaderno.id marca=resolucion_cuaderno.marca %}
     {% else %}
         <p>La interpretación se guarda junto a la tabla y esta no llegó al cuaderno. Vuelve a crearla para poder escribirla.</p>
     {% endif %}

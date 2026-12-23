@@ -39,8 +39,7 @@ class ResolucionesMiddleware:
         contexto = getattr(response, "context_data", None)
         if adaptador is None or contexto is None:
             return response
-        # Un POST que repone una resolución (``request.resolucion``) se trata como su reapertura.
-        if request.method == "POST" and not hasattr(request, "resolucion"):
+        if request.method == "POST":
             contexto["resolucion_cuaderno"] = servicio.guardar(request, adaptador, contexto)
             return response
         abierta = getattr(request, "resolucion", None)

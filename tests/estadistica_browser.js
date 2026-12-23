@@ -205,6 +205,38 @@
             sinJs.remove();
             igual(await archivada(), nota, "se archivó sin pedirlo");
         }],
+        ["Sin JavaScript, si la ficha cambia al repintar solo vuelve el texto, sin acciones", async () => {
+            // Ficha recién creada: es la última, así que la que la sustituya recibe su número.
+            await abrir(RUTA);
+            q("#id_variable").value = "Ficha que se sustituye";
+            q('[name="tipo"][value="nominal"]').click();
+            q("#id_datos").value = "Sí\nNo\nSí";
+            await pulsar("[data-calculo]");
+            const propia = `${RUTA}?resolucion=${q("#form-interpretacion [name=resolucion]").value}`;
+            const sinJs = document.createElement("iframe");
+            sinJs.setAttribute("sandbox", "allow-same-origin allow-forms");
+            sinJs.style.cssText = "width:1280px;height:800px";
+            document.body.append(sinJs);
+            const p = s => sinJs.contentDocument.querySelector(s);
+            const navegar = accion => new Promise((resolve, reject) => {
+                const plazo = setTimeout(() => reject(new Error("sin respuesta")), 15000);
+                sinJs.onload = () => { clearTimeout(plazo); resolve(); };
+                accion();
+            });
+            await navegar(() => { sinJs.src = propia; });
+            p("#id_interpretacion").value = "Borrador 814.";
+            await fetch("/__pruebas/reemplazar");
+            await navegar(() => p("[data-aplicar]").click());
+            igual(p("#id_interpretacion").value, "Borrador 814.", "se perdió el texto");
+            esperar(p('[role="alert"]').textContent.includes("se eliminó"), "no lo explica");
+            esperar(p("#id_interpretacion").readOnly, "el texto se puede editar sin ficha");
+            for (const s of ["#resolucion-aviso", "#form-interpretacion", 'a[href*="resolucion="]', '[name="ids"]', '[name="marca"]',
+                             "[data-colores]", "#resultado .estadistica-barra"])
+                esperar(!p(s), `quedó ${s}`);
+            sinJs.remove();
+            await abrir(propia);
+            igual(q("#id_interpretacion").value, "Nota vigente 963.", "la ficha nueva cambió");
+        }],
         ["La interpretación se guarda, se reabre y avisa si cambian los datos", async () => {
             await abrir(direccion);
             q("#id_interpretacion").value = "Primera línea.\nSegunda línea.";
