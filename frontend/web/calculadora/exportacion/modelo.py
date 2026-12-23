@@ -54,11 +54,11 @@ def aviso(texto, nivel="info"):
 ESTADOS_RESULTADO = ("exacto", "aproximado", "sin_certificar", "sin_convergencia", "historico")
 
 
-def resultado(*bloques, estado="exacto", rotulo="Resultado"):
+def resultado(*bloques, estado="exacto", rotulo="Resultado", partir=False):
     """El recuadro del resultado. ``estado``: exacto (matemática exacta), aproximado (aproximación numérica
     con su criterio cumplido), sin_certificar, sin_convergencia o historico (veredicto del cálculo anterior)."""
     assert estado in ESTADOS_RESULTADO, estado
-    return {"tipo": "resultado", "bloques": [b for b in bloques if b is not None], "estado": estado, "rotulo": rotulo}
+    return {"tipo": "resultado", "bloques": [b for b in bloques if b is not None], "estado": estado, "rotulo": rotulo, "partir": partir}
 
 
 def anidado(*bloques):

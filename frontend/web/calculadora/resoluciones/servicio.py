@@ -6,6 +6,7 @@ no calculan nada. Un fallo del cuaderno nunca impide mostrar el resultado.
 
 import logging
 import re
+import uuid
 
 from django.http import QueryDict
 from django.urls import NoReverseMatch, reverse
@@ -46,7 +47,7 @@ def nombre_por_defecto(herramienta, entrada):
     elif valor("numero"):
         detalle = valor("numero")
     elif valor("variable"):
-        detalle = valor("variable")
+        detalle = registro.abreviar_en_medio(valor("variable"), max(20, 79 - len(herramienta) - 3))
     elif valor("orden"):
         detalle = f"{valor('orden')}×{valor('orden')}"
     else:
@@ -73,7 +74,7 @@ def _aviso(identificador, estado, **extra):
     if ficha:
         nombres = {p["id"]: p["nombre"] for p in proyectos}
         lugares = [e for e in ejercicios if e["id"] in {r["ejercicio"] for r in referencias}]
-        datos.update(nombre=ficha["nombre"], resumen=ficha["resumen"],
+        datos.update(nombre=ficha["nombre"], resumen=ficha["resumen"], marca=cuaderno.marca(identificador),
                      creado=ficha["creado"], fecha=organizacion.fecha(ficha["creado"]),
                      ubicaciones=[e | {"corta": organizacion.corta(e), "etiqueta": organizacion.etiqueta(e),
                                        "proyecto_nombre": nombres.get(e["proyecto"])} for e in lugares],
@@ -101,6 +102,9 @@ def guardar(request, adaptador, contexto):
             entrada=entrada, resultado=adaptador.datos(contexto),
             creado=ahora(), resumen=adaptador.resumir(contexto), grafica=grafica,
         )
+        if adaptador.editables:
+            # Identidad de esta alta, no de sus datos: solo se guarda si la ficha es nueva.
+            doc["instancia"] = uuid.uuid4().hex
         identificador, nueva = almacen().guardar(
             huella=contrato.huella(herramienta.id, adaptador.esquema, entrada, adaptador.ignorar, ruta=ruta),
             huella_anterior=contrato.huella(herramienta.id, adaptador.esquema, entrada, adaptador.ignorar),

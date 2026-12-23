@@ -12,6 +12,7 @@ inclusión en el documento; desvincular quita un lugar, eliminar quita la resolu
 """
 
 from collections import OrderedDict
+from contextlib import nullcontext
 from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
@@ -41,6 +42,7 @@ LOTE = {
     "excluir": "Excluir del documento", "eliminar": "Eliminar ejercicios",
 }
 HECHOS = {
+    "ficha_reemplazada": "No se añadió nada: la ficha de esa página se eliminó y su número puede ser hoy de otra.",
     "anadidas": "Añadiste {n} a «{ejercicio}».",
     "ya_estaban": "«{ejercicio}» ya tenía {n}; no se repite.",
     "movida": "Moviste la resolución a «{ejercicio}».",
@@ -446,8 +448,13 @@ def _aplicar(request):
     if accion in ("anadir", "eliminar", "eliminar_confirmado") and not ids:
         return _destino(request, volver_cuaderno, hecho="sin_seleccion")
     if accion == "anadir":
-        destino = _ejercicio_destino(cuaderno, datos)
-        nuevas = cuaderno.anadir(ids, destino)
+        # Con «marca» (la hoja de Estadística), comprobarla, crear el ejercicio y añadir son una sola
+        # escritura: una página vieja no puede añadir la ficha que heredó su número, tampoco a medias.
+        with cuaderno.transaccion() if "marca" in datos else nullcontext():
+            if "marca" in datos and (len(ids) != 1 or cuaderno.marca(ids[0]) != datos["marca"]):
+                return _destino(request, volver_cuaderno, hecho="ficha_reemplazada")
+            destino = _ejercicio_destino(cuaderno, datos)
+            nuevas = cuaderno.anadir(ids, destino)
         if datos.get("volver_a") == "herramienta" and len(ids) == 1:
             ficha = cuaderno.obtener(ids[0], documento=False)
             enlace = ficha and url_reabrir(ficha["ruta"], ficha["id"])

@@ -209,6 +209,14 @@ def clave_numero(numero):
                      for parte in re.findall(r"\d+|\D+", numero)))
 
 
+_PARA_MARCA = ("creado, huella, CASE WHEN json_valid(documento) THEN json_extract(documento, '$.instancia') END AS instancia")
+
+
+def _marca(fila):
+    # Una ficha anterior a «instancia» se reconoce por fecha y huella; ninguna nueva puede igualarla.
+    return fila["instancia"] or f"{fila['creado']} {fila['huella']}"
+
+
 def ahora():
     """Fecha local con zona: la del ajuste TIME_ZONE de Django, como el resto de la app."""
     return timezone.localtime().isoformat(timespec="seconds")
@@ -223,6 +231,8 @@ class Almacen:
         self.apartado = None
         self._verificado = False
         self._candado = threading.Lock()
+        # La conexión de la «transaccion» abierta en este hilo, si la hay.
+        self._hilo = threading.local()
 
     # ---- Conexión y recuperación ----
 
@@ -283,6 +293,9 @@ class Almacen:
     @contextmanager
     def conexion(self):
         """Transacción sobre el cuaderno; traduce los errores de SQLite a los de este módulo."""
+        if abierta := getattr(self._hilo, "db", None):
+            yield abierta  # la confirma o la revierte «transaccion»
+            return
         for intento in (1, 2):
             try:
                 db = self._abrir()
@@ -310,6 +323,18 @@ class Almacen:
             raise AlmacenNoDisponible(str(error)) from error
 
     # ---- Resoluciones ----
+
+    @contextmanager
+    def transaccion(self):
+        """Lo que este hilo haga dentro es una sola escritura, que se confirma entera o nada: ninguna
+        otra ventana puede cambiar el cuaderno entre una comprobación y lo que depende de ella."""
+        with self.conexion() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._hilo.db = db
+            try:
+                yield
+            finally:
+                self._hilo.db = None
 
     def guardar(self, *, huella, ruta, herramienta, nombre, documento, huella_anterior=None, ignorar=frozenset()):
         """(id, nueva). Una huella repetida no duplica ni sobrescribe: solo se marca como usada."""
@@ -369,13 +394,21 @@ class Almacen:
             return db.execute("UPDATE resoluciones SET nombre = ? WHERE id = ?",
                               (nombre[:MAX_NOMBRE], identificador)).rowcount
 
-    def editar_resultado(self, identificador, ruta, cambios):
+    def marca(self, identificador):
+        """Distingue esta ficha de cualquier otra que reciba después su mismo número: al borrar la última,
+        SQLite lo reutiliza. No cambia en la vida de la ficha; None si no existe."""
+        with self.conexion() as db:
+            fila = db.execute(f"SELECT {_PARA_MARCA} FROM resoluciones WHERE id = ?", (identificador,)).fetchone()
+        return fila and _marca(fila)
+
+    def editar_resultado(self, identificador, ruta, cambios, marca=None):
         """Cambia claves del resultado que escribe la persona (``Adaptador.editables``); lo calculado y la
-        huella no se tocan. False si la resolución no existe o es de otra ruta."""
+        huella no se tocan. False si la resolución no existe, es de otra ruta o ya no es la de ``marca``."""
         with self.conexion() as db:
             db.execute("BEGIN IMMEDIATE")
-            fila = db.execute("SELECT documento FROM resoluciones WHERE id = ? AND ruta = ?", (identificador, ruta)).fetchone()
-            if fila is None:
+            fila = db.execute(f"SELECT documento, {_PARA_MARCA} FROM resoluciones WHERE id = ? AND ruta = ?",
+                              (identificador, ruta)).fetchone()
+            if fila is None or marca is not None and marca != _marca(fila):
                 return False
             try:
                 doc = contrato.leer(fila["documento"])

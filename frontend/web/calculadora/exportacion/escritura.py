@@ -301,7 +301,7 @@ def bloque(b, compacto=False):
     if tipo == "grafica":
         return f"#grafica({cadena(b['archivo'])}, {cadena(b['pie'])}, ancho: {int(b.get('ancho', 86))}%, compacto: {_logico(compacto)})"
     if tipo == "resultado":
-        partir = "true" if len(b["bloques"]) > 8 else "false"
+        partir = "true" if b.get("partir") or len(b["bloques"]) > 8 else "false"
         return (f"#resultado(partir: {partir}, compacto: {_logico(compacto)}, estado: {cadena(b.get('estado', 'exacto'))}, "
                 f"rotulo: {cadena(b.get('rotulo', 'Resultado'))})[\n" + "\n\n".join(bloque(x, compacto) for x in b["bloques"]) + "\n]")
     if tipo == "anidado":

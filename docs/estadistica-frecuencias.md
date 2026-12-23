@@ -25,8 +25,21 @@ local y el escritorio. La consola todavía no la incluye.
    interpretación» la conserva en el cuaderno; «Guardar y preparar PDF» abre además la
    exportación con esta resolución elegida.
 
+   El PDF siempre usa la interpretación **guardada**. «Exportar PDF» no guarda nada: con
+   JavaScript, lo escrito sin guardar se conserva en esa pestaña y vuelve al reabrir la ficha
+   en ella; sin JavaScript, el enlace abre otra pestaña y la hoja queda como estaba. Cerrar la
+   pestaña (o la app) descarta el borrador.
+
+   El borrador, «Guardar interpretación» y los colores de la gráfica pertenecen a una ficha
+   concreta, no a su número. Si la borras, una ficha nueva no hereda su texto aunque reciba el mismo número, y un envío desde una
+   página abierta antes del borrado se rechaza conservando lo escrito. Tampoco exporta ni añade
+   a un ejercicio desde esa página: «Exportar PDF», «Guardar y preparar PDF» y «Añadir» avisan
+   de que está desactualizada.
+
 ### Qué cuenta como dato
 
+- Un tabulador indica un rango de varias columnas, aunque las celdas vecinas estén vacías: la
+  hoja no lo cuenta y conserva el texto. Copia una sola columna o usa el importador.
 - Una línea en blanco es una observación ausente. Suma en el total y **no** entra en las
   proporciones: todos los porcentajes se calculan sobre n, y la hoja y el PDF lo dicen.
 - Se quitan los espacios de los extremos. `NA`, `0`, `Sí` y `sí` son respuestas distintas y se
@@ -46,7 +59,8 @@ calcula: `1,234` podría ser un decimal o un millar. Los millares van sin separa
 ## Importar un CSV
 
 El archivo se previsualiza antes de usarse. Importar solo rellena «Observaciones» (y el nombre
-de la variable, si no escribiste uno): desde ahí, escribir e importar siguen el mismo camino.
+de la variable, si está vacío o sigue siendo el que puso la aplicación; un nombre escrito por
+ti no se toca): desde ahí, escribir e importar siguen el mismo camino.
 
 | Situación | Qué hace |
 | --- | --- |
@@ -91,13 +105,18 @@ se parece al fondo. La regla está en
 | --- | --- |
 | Observaciones o filas de datos | 5000 |
 | Valores distintos | 60 |
-| Longitud de una observación y del nombre | 80 caracteres |
+| Longitud de una observación | 80 caracteres |
+| Longitud del nombre de la variable | 500 caracteres |
 | Archivo CSV | 512 KB y 60 columnas |
 | Definición e interpretación | 400 y 4000 caracteres |
 
 Pasarse en observaciones, valores, archivo o interpretación produce un mensaje con el límite y
 no recorta los datos. Los cuadros de nombre y definición no admiten más texto, y un encabezado de
-CSV más largo se propone como nombre recortado a 80 caracteres.
+CSV de más de 500 se propone recortado y con una marca calculada a partir del texto completo,
+para que dos preguntas que empiezan igual no compartan ficha. En la columna de la tabla, un
+nombre de más de 80 caracteres se sustituye por «Valor» (el título lo muestra entero) y en el
+cuaderno se abrevia por el medio, con una marca corta que distingue dos preguntas que solo
+cambian en la parte omitida.
 
 ## Cuaderno y PDF
 
@@ -107,6 +126,15 @@ la columna usada. Al reabrir se muestra lo guardado, sin volver a contar.
 
 La interpretación pertenece a su resolución. Repetir el mismo cálculo recupera la que ya
 estaba escrita; cambiar los datos crea otra resolución con la interpretación vacía.
+
+### Fichas anteriores con el nombre recortado
+
+Antes, el nombre importado se recortaba a 80 caracteres y dos preguntas que empezaban igual, con
+las mismas respuestas, compartían ficha. Esas fichas se siguen abriendo tal cual. Importar ahora
+la pregunta completa crea una ficha nueva y **no** hereda la nota antigua, porque no se puede
+saber a cuál de las preguntas pertenecía: ábrela desde el cuaderno y copia el texto si es el
+tuyo. Una nota que ya fue sustituida por otra no está en el cuaderno y PyGebra no puede
+recuperarla; solo queda en un PDF exportado antes, o en una copia del archivo del cuaderno.
 
 El PDF incluye la variable, su definición, la tabla, la figura y la interpretación. El nivel
 «Completo» añade las primeras 100 observaciones; «Respuestas» omite la figura. Si falta la

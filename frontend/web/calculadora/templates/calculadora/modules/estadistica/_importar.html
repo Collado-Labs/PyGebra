@@ -5,7 +5,7 @@
         <div class="segmented">{% for radio in lector.encabezado %}<label class="segment">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
     </fieldset>
 </div>
-{{ lector.csv }}
+{{ lector.csv }}{{ lector.sugerido }}
 <button class="btn btn-secondary" type="submit" name="accion" value="previsualizar" formaction="{{ herramienta_actual.ruta }}#importar">Previsualizar</button>
 {% if csv.error %}<div class="alert error" role="alert" tabindex="-1">{{ csv.error }}</div>{% endif %}
 {% for aviso in csv.avisos %}<p class="estadistica-estado" role="status">{{ aviso }}</p>{% endfor %}
@@ -17,7 +17,7 @@
         <table class="procedure-table">
             <thead><tr>{% for columna in lectura.columnas %}<th scope="col"><label class="option">
                 <input type="radio" name="columna" value="{{ columna.indice }}"{% if lector.columna.value|stringformat:"s" == columna.indice|stringformat:"s" %} checked{% endif %}>
-                <span><strong>{{ columna.rotulo }}</strong><small class="option-help">{{ columna.distintos }} valor{{ columna.distintos|pluralize:",es" }} distinto{{ columna.distintos|pluralize }}, {{ columna.blancos }} en blanco</small></span></label></th>{% endfor %}</tr></thead>
+                <span><strong>{{ columna.rotulo }}</strong><small class="option-help">Columna {{ columna.indice|add:1 }}: {{ columna.distintos }} valor{{ columna.distintos|pluralize:",es" }} distinto{{ columna.distintos|pluralize }}, {{ columna.blancos }} en blanco</small></span></label></th>{% endfor %}</tr></thead>
             <tbody>{% for fila in lectura.previas %}<tr>{% for celda in fila %}<td>{% if celda %}{{ celda }}{% else %}<span class="estadistica-ausente">en blanco</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
         </table>
     </div>

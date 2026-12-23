@@ -31,6 +31,7 @@ Para incorporar una herramienta basta con añadir su ``Adaptador``:
 ``docs/resoluciones.md`` explica cómo registrar una herramienta nueva.
 """
 
+import hashlib
 import math
 from dataclasses import dataclass, field
 from typing import Callable
@@ -41,6 +42,17 @@ from . import contrato
 
 LIMITE_RESUMEN = 160
 VER_COMPLETO = "Ver resultado completo"
+
+
+def abreviar_en_medio(texto, limite):
+    """Dos preguntas largas suelen empezar igual y distinguirse al final: se ven las dos puntas. Si solo
+    cambian en lo que se omite, la marca final, calculada del texto entero, las distingue."""
+    if len(texto) <= limite:
+        return texto
+    marca = f" [{hashlib.sha256(texto.encode('utf-8')).hexdigest()[:6]}]"
+    limite -= len(marca)
+    inicio = (limite - 1) // 2
+    return f"{texto[:inicio].rstrip()}…{texto[-(limite - 1 - inicio):].lstrip()}{marca}"
 
 
 def _abreviar(texto, resultado):
@@ -371,7 +383,7 @@ ADAPTADORES = {
     "tabla-frecuencias": Adaptador(
         ("resultado", "interpretacion", "apariencia"), entrada=_entrada_frecuencias,
         editables=("interpretacion", "apariencia"), formulario=_frecuencias,
-        resumen=lambda c: f"{c['resultado']['variable']} · {c['resultado']['tipo_nombre'].lower()} · n = {c['resultado']['validos']}"),
+        resumen=lambda c: f"{abreviar_en_medio(c['resultado']['variable'], 100)} · {c['resultado']['tipo_nombre'].lower()} · n = {c['resultado']['validos']}"),
     # Una o varias expresiones; las filas con error se guardan con su mensaje, como se ven.
     "operaciones-matrices": Adaptador(
         ("resultados", "resultado", "hay_resultados"), principal="hay_resultados", errores_parciales=True,

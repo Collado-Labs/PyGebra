@@ -146,7 +146,7 @@
             esperar(frame.contentWindow === w && w.location.search.includes("resolucion="), "salió aunque el guardado falló");
             esperar(q("[data-colores-estado]").textContent.includes("no se guardaron"), "no lo dice");
             igual(q("#id_interpretacion").value, texto, "se perdió el texto");
-            const enlace = () => todos("a").find(a => a.textContent === "Exportar PDF");
+            const enlace = () => q('#resolucion-aviso a[href*="exportar"]');
             enlace().click();
             await pausa(1200);
             esperar(w.location.pathname === RUTA, "el enlace salió sin guardar");

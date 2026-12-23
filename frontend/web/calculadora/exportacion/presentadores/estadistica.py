@@ -52,7 +52,9 @@ def frecuencias(datos, documento, ctx):
     en_blanco = ("" if not ausentes else " La observación en blanco no entra en los porcentajes." if ausentes == 1
                  else f" Las {ausentes} observaciones en blanco no entran en los porcentajes.")
     bloques.append(resultado(p(f"n = {r['validos']} válidas de {r['total']} observaciones.{en_blanco} "
-                               f"Las proporciones y los porcentajes se calculan sobre n = {r['validos']}."), _tabla(r)))
+                               f"Las proporciones y los porcentajes se calculan sobre n = {r['validos']}."), _tabla(r),
+                              # Una tabla larga sigue en la página siguiente; un recuadro indivisible la amontona al pie.
+                              partir=len(r["filas"]) > 12))
     if r["redondeado"]:
         bloques.append(p("Las proporciones son exactas; los porcentajes están redondeados a dos decimales."))
     if r["sin_observaciones"]:

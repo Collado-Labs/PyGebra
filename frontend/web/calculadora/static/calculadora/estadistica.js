@@ -1,5 +1,5 @@
-/* Ayudas de la tabla de frecuencias: números de línea, recuento, fichas para ordenar y aviso antes de
-   perder una interpretación, y vista inmediata de los colores de la gráfica. Nada de esto es necesario para
+/* Ayudas de la tabla de frecuencias: números de línea, recuento, fichas para ordenar y borrador de la
+   interpretación, y vista inmediata de los colores de la gráfica. Nada de esto es necesario para
    calcular ni para guardar. */
 (() => {
     "use strict";
@@ -70,7 +70,7 @@
         const hex = css => "#" + css.match(/\d+/g).slice(0, 3).map(n => Number(n).toString(16).padStart(2, "0")).join("");
         let cola = Promise.resolve();
         let pendientes = 0;
-        let fallo = false;
+        let fallo = "";
         colores.querySelector("[data-aplicar]").hidden = true;
 
         function pintar() {
@@ -108,7 +108,7 @@
                 } catch { error = "No hay conexión con PyGebra."; }
                 pendientes -= 1;
                 if (turno !== cola) return;
-                fallo = Boolean(error);
+                fallo = error;
                 estado.textContent = error ? `Los colores se ven, pero no se guardaron. ${error}` : "Colores guardados con esta tabla.";
                 colores.querySelector("[data-aplicar]").hidden = !error;
             });
@@ -142,7 +142,7 @@
             while (pendientes) await cola;
             if (!alPdf || !fallo) return seguir();
             document.querySelector("#colores").open = true;
-            estado.textContent = "Los colores no se guardaron y el PDF saldría con los anteriores. Vuelve a intentarlo; tu texto sigue aquí.";
+            estado.textContent = `Los colores no se guardaron y el PDF saldría con los anteriores. ${fallo} Tu texto sigue aquí.`;
             estado.tabIndex = -1;
             estado.focus();
         }
@@ -170,6 +170,33 @@
         pintar();
     }
 
+    // Añadir a un ejercicio: con JavaScript se envía sin salir de la hoja, para que un rechazo (la ficha
+    // de esta página se eliminó) no se lleve el texto escrito. Sin JavaScript, el formulario abre otra pestaña.
+    document.addEventListener("submit", async event => {
+        const envio = event.target;
+        if (!envio.matches?.("[data-anadir-ficha]") || event.defaultPrevented) return;
+        event.preventDefault();
+        const datos = new FormData(envio, event.submitter || undefined);
+        try {
+            const respuesta = await fetch(envio.action, { method: "POST", body: datos, credentials: "same-origin" });
+            const destino = new URL(respuesta.url);
+            if (!respuesta.ok) throw new Error(respuesta.status);
+            if (destino.searchParams.get("hecho") !== "ficha_reemplazada") {
+                location.assign(destino.href + (destino.searchParams.has("tras") ? "#resultado" : ""));
+                return;
+            }
+        } catch {
+            envio.removeAttribute("data-anadir-ficha");
+            envio.removeAttribute("target");
+            envio.requestSubmit();
+            return;
+        }
+        const aviso = Object.assign(document.createElement("p"), { className: "alert error", textContent:
+            "No se añadió nada: la ficha de esta página se eliminó. Lo que escribiste sigue aquí; cópialo si lo necesitas." });
+        aviso.setAttribute("role", "alert");
+        envio.closest(".resolucion-aviso-cuerpo").append(aviso);
+    });
+
     const formulario = document.querySelector("[data-interpretacion]");
     if (formulario) {
         const texto = formulario.elements.interpretacion;
@@ -177,6 +204,34 @@
         // Aplicar colores no envía el texto: la advertencia de salida sigue en pie.
         formulario.addEventListener("submit", event => { if (!event.defaultPrevented) enviado = true; });
         window.addEventListener("pageshow", () => { enviado = false; });
+
+        // El borrador vive solo en esta pestaña: sobrevive a ir a exportar y volver, sin guardarse en el cuaderno.
+        // La marca, no el número: el número de una ficha borrada vuelve a usarse.
+        const marca = formulario.elements.marca.value;
+        const clave = `pygebra-borrador-${marca}`;
+        const recordar = () => {
+            if (!marca) return;
+            try {
+                if (texto.value.trim() === texto.defaultValue.trim()) sessionStorage.removeItem(clave);
+                else sessionStorage.setItem(clave, texto.value);
+            } catch { /* sin almacenamiento, queda el aviso al salir */ }
+        };
+        texto.addEventListener("input", recordar);
+        try {
+            const borrador = marca ? sessionStorage.getItem(clave) : null;
+            if (borrador !== null && borrador.trim() !== texto.defaultValue.trim()) {
+                texto.value = borrador;
+                formulario.querySelector("[data-borrador]").hidden = false;
+            } else sessionStorage.removeItem(clave);
+        } catch { /* ídem */ }
+        // Sin JavaScript el enlace abre otra pestaña para no perder el texto; con borrador guardado no hace falta.
+        document.addEventListener("click", event => {
+            const enlace = event.target.closest?.("[data-exportar-guardado]");
+            if (!enlace) return;
+            try { sessionStorage.length; } catch { return; }
+            enlace.removeAttribute("target");
+            enviado = true;
+        });
         window.addEventListener("beforeunload", event => {
             if (!enviado && texto.value !== texto.defaultValue) event.preventDefault();
         });
