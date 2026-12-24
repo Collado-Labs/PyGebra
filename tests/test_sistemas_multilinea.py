@@ -24,7 +24,7 @@ class PruebasEcuacionPartidaWeb(CuadernoTemporal, SimpleTestCase):
 
     def test_ningun_metodo_resuelve_ni_guarda_la_lectura_ambigua(self):
         for ruta, metodo in self.RECORRIDOS:
-            for sistema in ("4x+y=6\r\nx\r\n+3y=7", "4x+y=6\n-x\n+3y=5"):
+            for sistema in ("4x+y=6\r\nx\r\n+3y=7", "4x+y=6\n-x\n+3y=5", "4x+y=6\u2028x\r\n+3y=7"):
                 with self.subTest(metodo=metodo, sistema=sistema):
                     respuesta = self.enviar(ruta, metodo, sistema)
                     self.assertEqual(respuesta.status_code, 200)
@@ -33,6 +33,19 @@ class PruebasEcuacionPartidaWeb(CuadernoTemporal, SimpleTestCase):
                     self.assertEqual(respuesta.context["form"]["sistema"].value(), sistema)
                     self.assertIn("empieza otra ecuación", respuesta.context["form"].errors["sistema"][0])
         self.assertEqual(Almacen(self.archivo).listar(), [])
+
+    def test_una_continuacion_con_una_sola_lectura_se_resuelve(self):
+        for ruta, metodo in self.RECORRIDOS:
+            for salto in ("\n", "\r\n"):
+                with self.subTest(metodo=metodo, salto=salto):
+                    respuesta = self.enviar(ruta, metodo, salto.join(("6=5", "+x", "-y=-2")))
+                    self.assertEqual(respuesta.context["form"].errors, {})
+                    if ruta == self.REDUCCION:
+                        self.assertContains(respuesta, "x₁ = 1")
+                        self.assertContains(respuesta, "x₂ = 2")
+                    else:
+                        for m in respuesta.context["iterativos"]["metodos"]:
+                            self.assertEqual((m["estado"], tuple(m["final"]["x"])), ("convergio", (1, 2)))
 
     def test_el_punto_y_coma_da_la_solucion_de_una_ecuacion_por_linea(self):
         for ruta, metodo in self.RECORRIDOS[:3]:

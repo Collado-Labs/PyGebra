@@ -2,6 +2,7 @@
 
 import unittest
 from fractions import Fraction
+from itertools import product
 
 from backend.parser_sistemas import (
     analizar_sistema,
@@ -438,6 +439,31 @@ class PruebasSeparacionPorLineas(unittest.TestCase):
                 with self.subTest(texto=texto, salto=salto):
                     self.assertEqual(parsear_sistema(texto.replace("\n", salto)), parsear_sistema(en_una_linea))
 
+    def test_una_primera_linea_sin_incognitas_no_es_una_ecuacion_completa(self):
+        # «6 = 5» no puede separarse de «+ x»: la única lectura es 6 = 5 + x.
+        for x, y in (("x", "y"), ("x1", "x2"), ("x₁", "x₂")):
+            for signo_x, signo_y, salto in product("+-", "+-", ("\n", "\r\n")):
+                lineas = (f"6 = {5 if signo_x == '+' else 7}", f"{signo_x} {x}", f"{signo_y} {y} = {signo_y}2")
+                with self.subTest(lineas=lineas, salto=salto):
+                    matriz = parsear_sistema(salto.join(lineas), limitar_entrada=True)
+                    self.assertEqual(matriz, parsear_sistema(f"{lineas[0]} {lineas[1]}; {lineas[2]}"))
+                    self.assertEqual([fila[0] + 2 * fila[1] for fila in matriz], [fila[2] for fila in matriz])
+        self.assertEqual(parsear_sistema("6\n= 5\n+ 1\n- x1\n+ x2 = 2"), parsear_sistema("6 = 5 + 1 - x1; + x2 = 2"))
+
+    def test_los_separadores_de_linea_al_pegar_son_saltos(self):
+        for salto in ("\u2028", "\u2029", "\r"):
+            with self.subTest(salto=salto):
+                self.assertEqual(parsear_sistema(f"4x+y=6{salto}x+3y=7"), [[4, 1, 6], [1, 3, 7]])
+                self.assertEqual(parsear_sistema(f"4x+y=6;{salto}x{salto}+3y=7"), [[4, 1, 6], [1, 3, 7]])
+                for x in ("x", "-x"):
+                    for otro in ("\n", "\r\n", salto):
+                        with self.assertRaisesRegex(ValueError, f"si «{x}» continúa «4x\\+y=6»"):
+                            parsear_sistema(f"4x+y=6{salto}{x}{otro}+3y=7", limitar_entrada=True)
+        # Los espacios, también los tipográficos, siguen sin separar.
+        for espacio in (" ", "\t", "\xa0", "\u2009", "\u202f"):
+            with self.subTest(espacio=espacio):
+                self.assertEqual(parsear_sistema(f"4x{espacio}+{espacio}y{espacio}={espacio}6"), [[4, 1, 6]])
+
     def test_una_linea_que_puede_ser_de_dos_ecuaciones_se_rechaza(self):
         # (texto, línea dudosa, lo anterior): el aviso cita las dos y propone el «;».
         casos = (
@@ -447,6 +473,7 @@ class PruebasSeparacionPorLineas(unittest.TestCase):
             ("x1 = 6\n- 2\nx2 = 1", "- 2", "x1 = 6"),              # ¿-2 o -2x2?
             ("x1 = 6\n- x2 +\nx3 = 1", "- x2 +", "x1 = 6"),
             ("x1 = 6\n- x2\n= 1", "- x2", "x1 = 6"),
+            ("6 = 5\n+ x\n- y\n+ z = -2", "- y", "6 = 5 + x"),    # «6 = 5» no cuenta; «6 = 5 + x», sí
             ("x1 + x2\n= 6\nx1\n- x2 = 2", "x1", "x1 + x2 = 6"),
             # Falta un «=»: un salto de línea no multiplica 6 por x ni 3 por x.
             ("4x + y = 6\nx + 3y", "x + 3y", "4x + y = 6"),

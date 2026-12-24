@@ -40,7 +40,7 @@ _TERMINO = re.compile(rf"([+-])({_LITERAL})?x([1-9]\d*)")
 _CONSTANTE = re.compile(rf"[+-](?:{_LITERAL})")
 _TERMINOS_CON_SIGNO = re.compile(r"[+-][^+-]+")
 _ESPACIOS = re.compile(r"\s+")
-_SALTO_DE_LINEA = re.compile(r"\r?\n")
+_SALTO_DE_LINEA = re.compile(r"\r\n?|[\n\u2028\u2029]")  # los dos últimos llegan al pegar
 _SIGNO = re.compile(r"[+=-]")
 _LETRA = re.compile(r"[A-Za-z]")
 _VARIABLE = re.compile(r"x\d+")
@@ -281,7 +281,7 @@ def _separar_lineas(tramo):
     en un producto ('6' y 'x' no son '6x').
     """
     ecuaciones = []
-    lineas, con_igual, dudosa, previa = [], False, None, ""
+    lineas, con_igual, con_incognita, dudosa, previa = [], False, False, None, ""
     for linea in _SALTO_DE_LINEA.split(tramo):
         # Solo para reconocer los operadores; la ecuación conserva el texto escrito.
         actual = linea.translate(SIGNOS_MATEMATICOS).strip()
@@ -295,14 +295,15 @@ def _separar_lineas(tramo):
                 if dudosa and (unidas or producto):
                     raise _aviso_linea_ambigua(*dudosa)
                 ecuaciones.append("\n".join(lineas))
-                lineas, con_igual, dudosa = [], False, None
+                lineas, con_igual, con_incognita, dudosa = [], False, False, None
             elif producto or con_igual and not unidas:
                 raise _aviso_linea_ambigua(lineas, linea)
-            elif con_igual and not pendiente and actual[0] in "+-":
+            elif con_igual and con_incognita and not pendiente and actual[0] in "+-":
                 # La ecuación ya estaba completa: esta línea también podría empezar otra.
                 dudosa = dudosa or (tuple(lineas), linea)
         lineas.append(linea)
         con_igual = con_igual or "=" in actual
+        con_incognita = con_incognita or bool(_LETRA.search(actual))
         previa = actual
     ecuaciones.append("\n".join(lineas))
     return [ecuacion.strip() for ecuacion in ecuaciones]
@@ -311,7 +312,7 @@ def _separar_lineas(tramo):
 def _leer_sistema(texto, limitar_entrada):
     """Las ecuaciones escritas, su lectura y la matriz aumentada que producen.
 
-    Las ecuaciones se separan con ';' o con saltos de línea (\\n o \\r\\n) y la
+    Las ecuaciones se separan con ';' o con saltos de línea y la
     cantidad de variables la marca el mayor indice que aparece en todo el sistema.
     La entrada web activa el presupuesto antes de dividir texto, reservar filas
     o convertir literales. Los consumidores de consola conservan su contrato.

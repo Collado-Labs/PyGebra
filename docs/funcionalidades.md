@@ -68,7 +68,9 @@ que produce esta matriz aumentada:
 
 En la web también se puede escribir una ecuación por línea: un salto de línea
 (`\n` o `\r\n`, el que envía el navegador) separa ecuaciones igual que `;`, y
-las líneas vacías se ignoran. Estos dos textos son el mismo sistema:
+las líneas vacías se ignoran. También cuentan los separadores U+2028 y U+2029,
+que a veces llegan al pegar. Los espacios no separan: `6 x` en una misma línea es
+`6x`. Estos dos textos son el mismo sistema:
 
 ```text
 x1 - 6 = -x2
@@ -81,8 +83,9 @@ x1 - 6 = -x2; 2x1 + x2 = 8
 
 Una ecuación larga puede seguir en la línea siguiente si un operador une las dos
 líneas y no hay otra lectura posible: `x1 + x2` y `= 6`, `x1 + x2 =` y `6`, o
-`x1 = 6` y `- x2`. Un salto de línea nunca multiplica: `6` y `x` en dos líneas no
-son `6x`.
+`x1 = 6` y `- x2`. También lo hace si la primera línea no es una ecuación por no
+tener incógnitas: `6 = 5`, `+ x` y `- y = -2` son `6 = 5 + x` y `- y = -2`. Un salto
+de línea nunca multiplica: `6` y `x` en dos líneas no son `6x`.
 
 Si una línea puede continuar la ecuación anterior o empezar la siguiente,
 PyGebra no elige: rechaza el sistema, cita las dos líneas y conserva el texto.
@@ -95,6 +98,9 @@ x                  x
 
 se rechaza         x = 1, y = 2
 ```
+
+La duda incluye los coeficientes: `x1 = 6`, `- 2` y `x3 = 1` se rechaza porque
+`- 2` podría restarse de `6` o ser el coeficiente de `x3`.
 
 Una ecuación a la que le falta el `=` se detecta igual, salvo que su línea empiece
 por `+` o `-`: `4x + y = 6` y `- x + 3y` se leen como una sola ecuación. Un `;` sin
