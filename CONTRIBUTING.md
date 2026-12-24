@@ -122,7 +122,8 @@ uv run --locked ruff format --check .
 
 ## Integración continua
 
-`.github/workflows/ci.yml` ejecuta esas mismas verificaciones en cada pull request
+`.github/workflows/ci.yml` ejecuta las pruebas, las comprobaciones de Django y
+compilación, y el build y las pruebas del instalador en cada pull request
 hacia `develop` o `main`, y en cada push a `develop`. Incluye suite en
 Ubuntu y Windows, build del instalador y smoke real de instalación/desinstalación.
 Las versiones se preparan antes de promover `develop → main` mediante PR.
