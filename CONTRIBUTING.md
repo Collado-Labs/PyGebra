@@ -98,9 +98,32 @@ Si cambias un flujo interactivo, ejecuta también sus
 flujo básico sin JavaScript. Para cambios que afecten el escritorio, incluye
 una comprobación en Windows.
 
+## Diagnóstico con Ruff
+
+Ruff está fijado como dependencia de desarrollo para revisar el código Python en
+local. Es un diagnóstico: no corre en el CI ni bloquea un PR, y el proyecto aún
+no adopta un formato. Desde la raíz:
+
+```bash
+uv run --locked ruff check --no-fix .
+uv run --locked ruff check --no-fix --select E4,E7,E9,F,I001,B006,B008,B023,B904 --statistics .
+uv run --locked ruff format --check .
+```
+
+- El primero usa la selección de `pyproject.toml`: nombres y exportaciones
+  indefinidos, redefiniciones, condiciones sospechosas y errores de flujo. Un
+  aviso aquí merece revisarse antes de abrir el PR.
+- El segundo amplía la lectura a imports y otros patrones. El tercero lista los
+  archivos que el formateador cambiaría, incluidos bloques Python de Markdown.
+  Que terminen con código 1 es informativo; un aviso no es un defecto mientras no
+  se demuestre su consecuencia.
+- No uses `--fix` ni `ruff format` sin `--check` dentro de otra tarea:
+  reescribirían muchos archivos ajenos al cambio.
+
 ## Integración continua
 
-`.github/workflows/ci.yml` ejecuta esas mismas verificaciones en cada pull request
+`.github/workflows/ci.yml` ejecuta las pruebas, las comprobaciones de Django y
+compilación, y el build y las pruebas del instalador en cada pull request
 hacia `develop` o `main`, y en cada push a `develop`. Incluye suite en
 Ubuntu y Windows, build del instalador y smoke real de instalación/desinstalación.
 Las versiones se preparan antes de promover `develop → main` mediante PR.
@@ -308,11 +331,12 @@ versionan. La documentación compartida vive en `README.md`, este archivo y
 
 ## Herramientas que podríamos añadir más adelante
 
-El proyecto todavía no usa linters ni formateadores, a propósito: por ahora las
-verificaciones son pruebas y compilación. Si en algún momento hace falta, serían
-candidatos razonables, en este orden:
+El proyecto todavía no exige linter ni formateador, a propósito: las
+verificaciones obligatorias son pruebas y compilación, y [Ruff](#diagnóstico-con-ruff)
+queda como diagnóstico local. Si en algún momento hace falta, serían candidatos
+razonables, en este orden:
 
-- un formateador y linter (por ejemplo Ruff) para unificar estilo;
+- decidir qué reglas de Ruff y qué formato, si alguno, pasan a ser obligatorios;
 - cobertura de pruebas en el CI;
 - `pre-commit` para correr las verificaciones antes de cada commit.
 

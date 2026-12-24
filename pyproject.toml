@@ -24,4 +24,13 @@ package = false
 [dependency-groups]
 dev = [
     "pyinstaller>=6.22.2",
+    "ruff==0.17.8",
 ]
+
+[tool.ruff]
+target-version = "py313"
+fix = false
+unsafe-fixes = false
+
+[tool.ruff.lint]
+select = ["F821", "F822", "F823", "F811", "F631", "F632", "F634", "F706", "F707"]
