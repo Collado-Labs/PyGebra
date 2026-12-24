@@ -430,7 +430,7 @@ lados y al veredicto archivados ([Exportar a PDF](exportacion.md#fidelidad-matem
   fichas históricas, dos conexiones entre la comprobación y la escritura, y una segunda herramienta
   con texto. También **lugares**: ordenar, excluir, mover y quitar desde una página vieja cuando otra
   ficha heredó la referencia o la misma pasó a otro ejercicio.
-- `tests/resoluciones_browser.py`/`.js` (33 casos, en la selección de CI): aviso
+- `tests/resoluciones_browser.py`/`.js` (35 casos, en la selección de CI): aviso
   guardada/añadida, reabrir, selección, renombrar con Enter, eliminar en diálogo y
   Cancelar, flujo sin JavaScript, proyecto completo (crear, preparar, trabajar aquí,
   calcular, añadir con un clic, buscar ejercicio en el menú), excluir, mover con teclado y
@@ -583,8 +583,9 @@ puede pasar a otro ejercicio. Cada control envía su **lugar**, `referencia:ejer
 (`Almacen.lugar`), tal como lo mostraba la página. Ordenar (arrastrar, flechas, *Subir* y *Bajar*) envía
 además el del vecino. Incluir, ordenar, mover y quitar comprueban los lugares y escriben en la misma
 transacción (`_lugares`); si uno ya no es el mismo, no cambia nada y el aviso lo dice. Ordenar nunca
-lleva una resolución a otro ejercicio: para eso está *Mover a otro ejercicio…*. La página anuncia la
-posición nueva solo cuando el cuaderno la aplicó.
+lleva una resolución a otro ejercicio: para eso está *Mover a otro ejercicio…*. La página anuncia el
+movimiento solo cuando el cuaderno lo aplicó, con la posición o la sección que muestra la página
+devuelta: otra ventana pudo cambiar la lista mientras tanto.
 
 **En las herramientas**, el aviso y sus enlaces llevan la marca de la ficha en todas. Lo que depende de
 `Adaptador.editables` (volver a la hoja sin perder el texto escrito) sale de `aviso.con_texto`, no del

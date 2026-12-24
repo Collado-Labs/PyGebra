@@ -329,7 +329,7 @@
             const hecho = principal.querySelector("[data-hecho]");
             if (hecho) delete estado.soltado;  // ordenar solo responde con un mensaje si no se aplicó
             restaurar(estado);
-            anunciar(hecho?.textContent || estado.logro);
+            anunciar(hecho?.textContent || (respuesta.ok && estado.logro?.()));
             hecho?.remove();
             const confirmacion = principal.querySelector("[data-confirmacion]");
             if (confirmacion) { pendiente = estado; dialogo(confirmacion); }
@@ -517,8 +517,20 @@
         return [...elemento.parentElement.children].filter(h => h.dataset.orden === elemento.dataset.orden && !h.hidden);
     }
 
-    // ``logro`` se anuncia cuando el cuaderno lo aplicó; si lo rechaza, responde con su motivo.
-    function colocar(elemento, opciones, logro) {
+    // Qué se anuncia al ordenar, leído en la página que devolvió el cuaderno: mientras tanto, otra ventana
+    // pudo cambiar la lista. Si el elemento ya no está en ella, no hay movimiento que confirmar.
+    function movimiento(tabla, id, alFinal) {
+        const elemento = principal.querySelector(`[data-orden="${tabla}"][data-id="${CSS.escape(id)}"]`);
+        if (!elemento) return "";
+        const lista = hermanos(elemento);
+        // Un filtro oculta ejercicios: su posición entre todos los de la sección es la de Editar.
+        const campo = tabla === "ejercicios" && elemento.querySelector('[name="posicion"]');
+        const [posicion, total] = campo ? [campo.value, campo.max] : [lista.indexOf(elemento) + 1, lista.length];
+        const seccion = alFinal && posicion === total && elemento.closest(".proyecto-grupo").querySelector("[data-titulo-grupo]");
+        return seccion ? `Movido al final de «${seccion.textContent.trim()}».` : `Movido a la posición ${posicion} de ${total}.`;
+    }
+
+    function colocar(elemento, opciones) {
         const form = document.getElementById("op");
         const datos = { accion: "colocar", tabla: elemento.dataset.orden, id: elemento.dataset.id };
         const siguiente = elemento.nextElementSibling?.closest(`[data-orden="${elemento.dataset.orden}"]`);
@@ -530,7 +542,10 @@
         pendiente = null;
         const estado = capturar(elemento.querySelector("[data-asa]"));
         estado.foco = `asa-${datos.tabla}-${datos.id}`;
-        estado.logro = logro;
+        // Al arrastrar entre los demás (sin ``opciones``) el resultado está a la vista y no se anuncia.
+        estado.logro = opciones && (() => movimiento(datos.tabla, datos.id, "seccion" in opciones));
+        anuncio.textContent = "";  // el del movimiento anterior no vale para este
+        anuncio.removeAttribute("data-visible");
         estado.soltado = { tabla: datos.tabla, id: datos.id };
         pendiente = estado;
         enviar(form, null, datos);
@@ -553,8 +568,7 @@
         const destino = { ArrowUp: actual - 1, ArrowDown: actual + 1, Home: 0, End: lista.length - 1 }[evento.key];
         if (destino < 0 || destino >= lista.length || destino === actual) return;
         const vecino = lista[destino];
-        colocar(elemento, destino < actual ? { antes: vecino.dataset.id } : { despues: vecino.dataset.id },
-            `Movido a la posición ${destino + 1} de ${lista.length}.`);
+        colocar(elemento, destino < actual ? { antes: vecino.dataset.id } : { despues: vecino.dataset.id });
     });
 
     // FLIP: se miden los vecinos antes y después de mover el elemento en el DOM y se anima la
@@ -658,8 +672,7 @@
             if (cancelar || !arrastrando || destinoPlegado) {
                 if (cambio) origen.padre.insertBefore(elemento, origen.siguiente);
                 if (!cancelar && arrastrando && destinoPlegado) {
-                    colocar(elemento, { seccion: destinoPlegado.dataset.id ?? "" },
-                        `Movido al final de «${destinoPlegado.querySelector("[data-titulo-grupo]")?.textContent.trim() ?? "la sección"}».`);
+                    colocar(elemento, { seccion: destinoPlegado.dataset.id ?? "" });
                 }
                 return;
             }

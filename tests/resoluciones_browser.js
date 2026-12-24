@@ -217,6 +217,12 @@
                 const menu = [...(await leer(url)).querySelectorAll('form[id^="ubicar-"]')].at(-1);
                 await enviar(url, {accion: "mover_referencia", ids: menu.elements.ids.value, ref: menu.elements.ref.value, ejercicio: dos});
             },
+            anteponer: async numero => {
+                await anotar(numero);
+                await enviar(url, {accion: "anadir", ids: (await vigentes())[0], ejercicio: uno});
+                const lugares = [...(await leer(url)).querySelectorAll(".hoja-entrada")].map(f => f.dataset.id);
+                await enviar(url, {accion: "colocar", tabla: "referencias", id: lugares.at(-1), antes: lugares[0]});
+            },
             // Cada ejercicio con sus resoluciones en orden: «VII XIV» · «».
             lugares: async () => [...(await leer(url)).querySelectorAll(".ejercicio")].map(e => [...e.querySelectorAll(".hoja-entrada")].map(f =>
                 f.querySelector(".hoja-respuesta").textContent.trim().split(" ").at(-1) + (f.hasAttribute("data-excluida") ? " fuera" : "")).join(" ")),
@@ -295,6 +301,53 @@
             igual(await p.lugares(), ["VII", ""]);
         }]);
     }
+
+    // El aviso de ordenar cuenta lo que devolvió el cuaderno, no lo que esperaba la página.
+    casos.push(["Ordenar resoluciones: ni éxito sin respuesta ni la posición de una lista anterior", {}, async (w, frame) => {
+        await fetch("/resoluciones/");
+        const p = await enProyecto(frame);
+        await p.anteponer(21);
+        w = await navegar(frame, () => tecla(p.fila("XIV"), "ArrowUp"));
+        igual(await p.lugares(), ["XXI XIV VII", ""]);
+        igual(anuncio(w), "Movido a la posición 2 de 3.", "la otra ventana puso 21 delante:");
+        igual(w.document.activeElement.closest(".hoja-entrada")?.id, p.fila("XIV").id, "el foco sigue al asa:");
+        await fetch("/__pruebas/ocupar");
+        try { w = await navegar(frame, () => tecla(p.fila("XIV"), "ArrowUp")); } finally { await fetch("/__pruebas/soltar"); }
+        cierto(q(w, "#no-disponible-titulo"), "la página dice que no pudo abrir el cuaderno");
+        igual(texto(w, ".cuaderno-anuncio"), "", "ni el éxito que no hubo ni el del movimiento anterior:");
+        igual(await p.lugares(), ["XXI XIV VII", ""], "nada cambió:");
+    }]);
+    casos.push(["Ordenar ejercicios: posición real con un filtro y sección donde quedó de verdad", {}, async (w, frame) => {
+        const id = await proyectoDePrueba(3), url = `/resoluciones/proyectos/${id}/`;
+        const [uno, dos, tres] = (await (await fetch(`${url}seleccion/?numeros=1-3`)).json()).ids;
+        for (const [numero, ejercicio] of [[7, dos], [14, tres]]) {
+            await anotar(numero);
+            await enviar(url, {accion: "anadir", ids: (await vigentes())[0], ejercicio});
+        }
+        const fila = ejercicio => q(w, `#ejercicio-${ejercicio}`);
+        w = await abrir(frame, `${url}?ver=con`);
+        igual(numeros(w), ["2", "3"]);
+        w = await navegar(frame, () => tecla(fila(tres), "ArrowUp"));
+        igual(numeros(w), ["3", "2"]);
+        igual(anuncio(w), "Movido a la posición 2 de 3.", "el 1 está oculto por el filtro:");
+        for (const nombre of ["Guía 1", "Guía 2"]) await enviar(url, {accion: "crear_seccion", proyecto: id, nombre});
+        w = await abrir(frame, url);
+        const [guia1, guia2] = todos(w, ".proyecto-grupo[data-id]").map(g => g.dataset.id);
+        const soltarEn = (ejercicio, seccion) => navegar(frame, () => {
+            const grupo = q(w, `#seccion-${seccion}`);
+            if (!grupo.hasAttribute("data-plegada")) grupo.querySelector("[data-plegar]").click();
+            arrastrarSobre(fila(ejercicio), grupo.querySelector(".proyecto-seccion-cabecera"));
+        });
+        const seccionDe = ejercicio => texto({document: fila(ejercicio).closest(".proyecto-grupo")}, "[data-titulo-grupo]");
+        w = await soltarEn(uno, guia2);
+        igual([seccionDe(uno), anuncio(w)], ["Guía 2", "Movido al final de «Guía 2»."]);
+        await enviar(url, {accion: "eliminar_seccion", id: guia1});
+        w = await soltarEn(dos, guia1);
+        igual([seccionDe(dos), anuncio(w)], ["Sin sección", "Movido al final de «Sin sección»."], "la otra ventana quitó Guía 1:");
+        await enviar(url, {accion: "lote", proyecto: id, sel: tres, operacion: "independiente", confirmado: 1});
+        w = await soltarEn(tres, guia2);
+        igual([fila(tres), anuncio(w)], [null, ""], "la otra ventana lo quitó del proyecto:");
+    }]);
 
     // Ni las áreas ni la marca quedan debajo de los botones de la cabecera.
     const cabeceraSinSolapes = (w, contexto = "") => {
