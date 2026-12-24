@@ -75,8 +75,12 @@ def tupla(valores, convertir=None):
 
 # ---- Notación lineal de los servicios ----
 
+# Un elemento de texto de Conjuntos («"sin"», «"di \\"x1\\""»): es un dato, ni alias ni índices ni signos (PDF-01).
+_LITERAL = r'''"(?:[^"\\]|\\.)*"'''
+
 _TOKEN = re.compile(r"""
-    (?P<entrada>[A-Za-z]\[\d+,\s*\d+\])
+    (?P<cadena>""" + _LITERAL + r""")
+  | (?P<entrada>[A-Za-z]\[\d+,\s*\d+\])
   | (?P<num>\d+(?:\.\d+)?)
   | (?P<palabra>[A-Za-zÁÉÍÓÚáéíóúñÑ]{3,}|(?<![A-Za-z])(?:es|en|de|la|el)(?![A-Za-z]))
   | (?P<letra>[A-Za-zα-ωΑ-Ω𝛂𝟎εδ∅])
@@ -521,12 +525,16 @@ def tolerancia(texto, normalizada=None):
 def prosa(texto, incognitas=True):
     """Un texto que guardó el motor («Las variables x7 y x8…», «0 = -20/7», «2^3 = 8») con la notación del resultado
     en la app: el menos de un número como signo y no como guion, potencias enteras como superíndice y, salvo
-    ``incognitas=False`` (conjuntos, donde «x1» puede ser un elemento), las incógnitas con subíndice."""
+    ``incognitas=False`` (conjuntos, donde «x1» puede ser un nombre), las incógnitas con subíndice. Lo escrito entre
+    comillas es un elemento de texto y no cambia."""
     from ..templatetags.numeros import incognitas as con_subindices
 
-    texto = re.sub(r"(?<![\w)\]])-(?=\d)", "−", str(texto))
-    texto = re.sub(r"(?<=\d)\^(\d+)", lambda e: e[1].translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")), texto)
-    return con_subindices(texto) if incognitas else texto
+    partes = re.split(f"({_LITERAL})", str(texto))
+    for i in range(0, len(partes), 2):  # los impares son los literales
+        parte = re.sub(r"(?<![\w)\]])-(?=\d)", "−", partes[i])
+        parte = re.sub(r"(?<=\d)\^(\d+)", lambda e: e[1].translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")), parte)
+        partes[i] = con_subindices(parte) if incognitas else parte
+    return "".join(partes)
 
 
 def con_barras(texto):
