@@ -3,8 +3,10 @@
 import unittest
 from fractions import Fraction
 from itertools import product
+from unittest.mock import patch
 
 from backend.parser_sistemas import (
+    _leer_ecuacion,
     analizar_sistema,
     construir_matriz_aumentada,
     convertir_a_numero,
@@ -449,6 +451,79 @@ class PruebasSeparacionPorLineas(unittest.TestCase):
                     self.assertEqual(matriz, parsear_sistema(f"{lineas[0]} {lineas[1]}; {lineas[2]}"))
                     self.assertEqual([fila[0] + 2 * fila[1] for fila in matriz], [fila[2] for fila in matriz])
         self.assertEqual(parsear_sistema("6\n= 5\n+ 1\n- x1\n+ x2 = 2"), parsear_sistema("6 = 5 + 1 - x1; + x2 = 2"))
+
+    def comprobar_cortes(self, lineas, *, limitar=True):
+        """Con un solo corte válido, y si es el habitual, da su matriz; si no, se rechaza.
+
+        El «=» de la segunda ecuación está en la última línea y el habitual corta justo antes.
+        """
+        def leer(texto):
+            try:
+                return parsear_sistema(texto, limitar_entrada=limitar)
+            except ValueError:
+                return None
+
+        cortes = [leer(f"{' '.join(lineas[:i])}; {' '.join(lineas[i:])}") for i in range(1, len(lineas))]
+        validos = [matriz for matriz in cortes if matriz is not None]
+        esperado = cortes[-1] if len(validos) == 1 else None
+        for salto in ("\n", "\r\n", "\u2028"):
+            with self.subTest(lineas=lineas, salto=salto, limitar=limitar):
+                self.assertEqual(leer(salto.join(lineas)), esperado)
+        return len(validos)
+
+    def test_solo_es_dudosa_una_division_que_se_puede_leer(self):
+        # «2.» y «1_000» valen como lado completo, no dentro de una suma: «- y + 2. = y» no se lee.
+        unicas = ("+2.=y", "+1_000=500y", "+ 1_0.5 = y", "- 2.=y", "+x/2=y", "+2=y*y")
+        dudosas = ("+2=y", "+2.0=y", "+.5=y", "+(1/2)=y", "+1/2=y", "-y=-2")
+        for ultima in unicas[:4] + dudosas:
+            self.assertEqual(self.comprobar_cortes(["4=5", "+x", "-y", ultima]), 1 if ultima in unicas else 2)
+        for ultima in unicas[4:]:
+            self.assertEqual(self.comprobar_cortes(["4=5", "+x", "-y", ultima]), 0)
+        self.assertEqual(self.comprobar_cortes(["4=5", "+x", "-y", "+1e2=50y"], limitar=False), 1)
+        self.assertEqual(parsear_sistema("4=5\n+x\n-y\n+2.=y", limitar_entrada=True), [[1, -1, -1], [0, 1, 2]])
+
+    def test_todos_los_cortes_de_tres_a_cinco_lineas(self):
+        medias = ("+x", "−y", "+ 2", "+2.", "/3")
+        vistos = set()
+        for primera in ("4=5", "x=1", "x=1_000"):
+            for ultima in ("+2.=y", "+2=y", "-y=-2", "x=1", "=2"):
+                for cuantas in (1, 2, 3):
+                    for media in product(medias, repeat=cuantas):
+                        vistos.add(min(self.comprobar_cortes([primera, *media, ultima]), 2))
+        self.assertEqual(vistos, {0, 1, 2})
+
+    def test_una_division_fuera_del_presupuesto_no_es_una_lectura(self):
+        p, q = "9" * 99, "9" * 98 + "7"
+        self.assertEqual(self.comprobar_cortes(["x=1", f"+1/{p}", f"+1/{q}+y=2"]), 1)
+        self.assertEqual(self.comprobar_cortes(["x=1", "+1/3", "+1/7+y=2"]), 2)
+        self.assertEqual(self.comprobar_cortes(["x=1", *["+1"] * 60, f"+1/{p}", f"+1/{q}+y=2"]), 1)
+        # Ningún corte vale por separado; los dos a la vez, sí.
+        lineas = ["x=1", "+y", f"+1/{p}", "+2=3", f"+1/{q}", "+z", "+w=5"]
+        habitual = ("x=1+y+1/{0}; 2=3+1/{1}+z; w=5", "x=1; y+1/{0}+2=3; 1/{1}+z+w=5")
+        for texto in habitual:
+            self.assertEqual(len(parsear_sistema(texto.format(p, q), limitar_entrada=True)), 3)
+        with self.assertRaisesRegex(ValueError, r"si «\+y» continúa «x=1»"):
+            parsear_sistema("\n".join(lineas), limitar_entrada=True)
+
+    def test_comparar_lecturas_no_multiplica_el_trabajo(self):
+        p, q = "9" * 99, "9" * 98 + "7"
+        casos = (
+            ("4=5\n+x" + "\n+1" * 3000 + "\n+2.=y", True),
+            ("4=5" + "\n+1" * 3000 + "\n+x\n-y\n+2.=y", True),
+            ("x=5" + "\n+1" * 3000 + "\n+y=2", False),
+            # Miles de cortes que reúnen 1/p y 1/q, fuera del presupuesto: no se prueban todos.
+            ("x=5" + "\n+1" * 3000 + f"\n+1/{p}\n+1/{q}+y=2", False),
+        )
+        for texto, vale in casos:
+            with self.subTest(texto=texto[:20], vale=vale):
+                self.assertLess(len(texto), 10_000)
+                with patch("backend.parser_sistemas._leer_ecuacion", wraps=_leer_ecuacion) as leer:
+                    if vale:
+                        self.assertEqual(len(parsear_sistema(texto, limitar_entrada=True)), 2)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "empieza otra ecuación"):
+                            parsear_sistema(texto, limitar_entrada=True)
+                self.assertLess(leer.call_count, 60)
 
     def test_los_separadores_de_linea_al_pegar_son_saltos(self):
         for salto in ("\u2028", "\u2029", "\r"):

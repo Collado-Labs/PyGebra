@@ -88,7 +88,8 @@ tener incógnitas: `6 = 5`, `+ x` y `- y = -2` son `6 = 5 + x` y `- y = -2`. Un 
 de línea nunca multiplica: `6` y `x` en dos líneas no son `6x`.
 
 Si una línea puede continuar la ecuación anterior o empezar la siguiente,
-PyGebra no elige: rechaza el sistema, cita las dos líneas y conserva el texto.
+PyGebra no elige: rechaza el sistema, cita las dos líneas y conserva el texto. Solo
+hay duda si las dos divisiones se pueden leer como ecuaciones completas.
 Con un `;` entre las ecuaciones no hay duda:
 
 ```text

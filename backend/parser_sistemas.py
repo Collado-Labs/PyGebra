@@ -11,6 +11,8 @@ normaliza la igualdad (backend.expresiones). Por eso x1 + x2 = 6, x1 - 6 = -x2,
 
 import re
 from fractions import Fraction
+from functools import cache
+from itertools import accumulate, pairwise
 
 from backend.expresiones import (
     crear_expresion,
@@ -32,6 +34,8 @@ SEPARADOR_ECUACIONES = ";"
 _PREFIJO_ERROR = "Formato de sistema inválido"
 # Caracteres de una línea que cita un aviso.
 _CITA_MAXIMA = 60
+# Caracteres que se releen, como mucho, para saber si un texto admite otra división.
+_RELECTURA_MAXIMA = 200_000
 
 # Un literal es un entero, una fraccion o un decimal. Un termino es un signo y
 # un literal, o un signo, un coeficiente opcional y una variable xN con N desde 1.
@@ -272,41 +276,95 @@ def _aviso_linea_ambigua(anteriores, linea):
     )
 
 
-def _separar_lineas(tramo):
+def _primer_miembro_legible(lineas, limitar_entrada):
+    texto = "\n".join(lineas)
+    try:
+        izquierda = _normalizar_variables(texto, limitar_entrada=limitar_entrada).partition("=")[0]
+        _leer_miembro(izquierda, limitar_entrada=limitar_entrada)
+    except ValueError:
+        return False
+    return True
+
+
+def _exigir_una_lectura(lineas, inicios, dudas, limitar_entrada):
+    """Lanza ValueError si las líneas también forman un sistema con otra división.
+
+    La ecuación n empieza en inicios[n] y acaba donde empieza la siguiente; también
+    podría acabar en dudas[n]. Cada división se lee con la gramática y el presupuesto
+    del lector. Quitar términos del final de una ecuación válida y ponerlos delante de
+    la siguiente solo puede dejar a la primera sin incógnitas o agrupar un número
+    demasiado grande, así que casi siempre basta con leer la primera duda.
+    """
+    finales = [(fin, *otros) for fin, otros in zip([*inicios[1:], len(lineas)], [*dudas, ()])]
+    con_letra = [0, *accumulate(bool(_LETRA.search(linea)) for linea in lineas)]
+    releidos = 0
+
+    @cache
+    def es_ecuacion(inicio, fin):
+        nonlocal releidos
+        texto = "\n".join(lineas[inicio:fin])
+        releidos += len(texto)
+        # Solo se llega aquí si cientos de divisiones exceden el presupuesto: ante la duda, se avisa.
+        if releidos > _RELECTURA_MAXIMA:
+            return True
+        try:
+            parsear_ecuacion(texto, limitar_entrada=limitar_entrada)
+        except ValueError:
+            return False
+        return True
+
+    def valida(inicio, fin):
+        return con_letra[inicio] < con_letra[fin] and es_ecuacion(inicio, fin)
+
+    @cache
+    def se_completa(inicio, n):
+        # De vuelta en la división habitual, el resto se lee después como siempre.
+        return inicio == inicios[n] or any(
+            valida(inicio, fin) and (fin == len(lineas) or se_completa(fin, n + 1)) for fin in finales[n]
+        )
+
+    for n, inicio in enumerate(inicios[:-1]):
+        for fin in dudas[n]:
+            if valida(inicio, fin) and se_completa(fin, n + 1):
+                raise _aviso_linea_ambigua(lineas[inicio:fin], lineas[fin])
+
+
+def _separar_lineas(tramo, *, limitar_entrada=False):
     """Las ecuaciones de un tramo entre ';': una por línea, sin las líneas vacías.
 
     Una línea continúa la anterior si un operador las une: 'x1 + x2' y '= 6', o
-    'x1 = 6' y '- x2'. Lanza ValueError si también podría ser de la ecuación
-    siguiente ('4x+y=6', '-x', '+3y=5') o si unirla convirtiera el salto de línea
-    en un producto ('6' y 'x' no son '6x').
+    'x1 = 6' y '- x2'. Lanza ValueError si las líneas se pueden repartir de otra
+    forma en ecuaciones válidas ('4x+y=6', '-x', '+3y=5') o si unirlas convirtiera
+    el salto de línea en un producto ('6' y 'x' no son '6x').
     """
-    ecuaciones = []
-    lineas, con_igual, con_incognita, dudosa, previa = [], False, False, None, ""
-    for linea in _SALTO_DE_LINEA.split(tramo):
-        # Solo para reconocer los operadores; la ecuación conserva el texto escrito.
-        actual = linea.translate(SIGNOS_MATEMATICOS).strip()
-        if not actual:
-            continue
-        if lineas:
-            pendiente = previa[-1] in "+-*/(="
-            unidas = pendiente or actual[0] in "+-*/)="
-            producto = not unidas and actual[0].isalpha() and not _LETRA.search(_SIGNO.split(previa)[-1])
-            if con_igual and "=" in actual:
-                if dudosa and (unidas or producto):
-                    raise _aviso_linea_ambigua(*dudosa)
-                ecuaciones.append("\n".join(lineas))
-                lineas, con_igual, con_incognita, dudosa = [], False, False, None
-            elif producto or con_igual and not unidas:
-                raise _aviso_linea_ambigua(lineas, linea)
-            elif con_igual and con_incognita and not pendiente and actual[0] in "+-":
-                # La ecuación ya estaba completa: esta línea también podría empezar otra.
-                dudosa = dudosa or (tuple(lineas), linea)
-        lineas.append(linea)
+    lineas = [linea for linea in _SALTO_DE_LINEA.split(tramo) if linea.strip()]
+    # Solo para reconocer los operadores; la ecuación conserva el texto escrito.
+    actuales = [linea.translate(SIGNOS_MATEMATICOS).strip() for linea in lineas]
+    inicios, dudas, posibles = [0], [], []
+    con_igual = "=" in actuales[0]
+    for i in range(1, len(lineas)):
+        previa, actual = actuales[i - 1], actuales[i]
+        pendiente = previa[-1] in "+-*/(="
+        unidas = pendiente or actual[0] in "+-*/)="
+        producto = not unidas and actual[0].isalpha() and not _LETRA.search(_SIGNO.split(previa)[-1])
+        if con_igual and "=" in actual:
+            # Si su primer miembro no admite el último término anterior, tampoco admite más.
+            if posibles and not _primer_miembro_legible(lineas[posibles[-1]:i + 1], limitar_entrada):
+                posibles = []
+            inicios.append(i)
+            dudas.append(posibles)
+            posibles = []
+        elif producto or con_igual and not unidas:
+            raise _aviso_linea_ambigua(lineas[inicios[-1]:i], lineas[i])
+        elif con_igual and not pendiente and actual[0] in "+-":
+            posibles.append(i)
         con_igual = con_igual or "=" in actual
-        con_incognita = con_incognita or bool(_LETRA.search(actual))
-        previa = actual
-    ecuaciones.append("\n".join(lineas))
-    return [ecuacion.strip() for ecuacion in ecuaciones]
+
+    if any(dudas):
+        if limitar_entrada:
+            validar_dimensiones(len(inicios), 1)
+        _exigir_una_lectura(lineas, inicios, dudas, limitar_entrada)
+    return ["\n".join(lineas[inicio:fin]).strip() for inicio, fin in pairwise([*inicios, len(lineas)])]
 
 
 def _leer_sistema(texto, limitar_entrada):
@@ -332,7 +390,7 @@ def _leer_sistema(texto, limitar_entrada):
             f"{_PREFIJO_ERROR}: las ecuaciones se separan con un único ';' y "
             "ninguna puede quedar vacía."
         )
-    ecuaciones = [ecuacion for tramo in tramos for ecuacion in _separar_lineas(tramo)]
+    ecuaciones = [ecuacion for tramo in tramos for ecuacion in _separar_lineas(tramo, limitar_entrada=limitar_entrada)]
     if limitar_entrada:
         # También cuentan las ecuaciones que solo separa un salto de línea.
         validar_dimensiones(len(ecuaciones), 1)

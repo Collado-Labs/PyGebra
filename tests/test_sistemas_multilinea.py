@@ -1,5 +1,7 @@
 """Ecuaciones partidas en varias líneas, de la web al cuaderno: Gauss, Gauss-Jordan, Jacobi y Gauss-Seidel."""
 
+from itertools import product
+
 from django.test import SimpleTestCase
 from django.test.utils import setup_test_environment, teardown_test_environment
 
@@ -24,7 +26,7 @@ class PruebasEcuacionPartidaWeb(CuadernoTemporal, SimpleTestCase):
 
     def test_ningun_metodo_resuelve_ni_guarda_la_lectura_ambigua(self):
         for ruta, metodo in self.RECORRIDOS:
-            for sistema in ("4x+y=6\r\nx\r\n+3y=7", "4x+y=6\n-x\n+3y=5", "4x+y=6\u2028x\r\n+3y=7"):
+            for sistema in ("4x+y=6\r\nx\r\n+3y=7", "4x+y=6\n-x\n+3y=5", "4x+y=6\u2028x\r\n+3y=7", "4=5\r\n+x\r\n-y\r\n+2=y"):
                 with self.subTest(metodo=metodo, sistema=sistema):
                     respuesta = self.enviar(ruta, metodo, sistema)
                     self.assertEqual(respuesta.status_code, 200)
@@ -36,9 +38,11 @@ class PruebasEcuacionPartidaWeb(CuadernoTemporal, SimpleTestCase):
 
     def test_una_continuacion_con_una_sola_lectura_se_resuelve(self):
         for ruta, metodo in self.RECORRIDOS:
-            for salto in ("\n", "\r\n"):
-                with self.subTest(metodo=metodo, salto=salto):
-                    respuesta = self.enviar(ruta, metodo, salto.join(("6=5", "+x", "-y=-2")))
+            for salto, sistema in product(
+                ("\n", "\r\n"), ("6=5|+x|-y=-2", "4=5|+x|-y|+2.=y", "4=5|+x|-y|+1_000=500y"),
+            ):
+                with self.subTest(metodo=metodo, salto=salto, sistema=sistema):
+                    respuesta = self.enviar(ruta, metodo, sistema.replace("|", salto))
                     self.assertEqual(respuesta.context["form"].errors, {})
                     if ruta == self.REDUCCION:
                         self.assertContains(respuesta, "x₁ = 1")
