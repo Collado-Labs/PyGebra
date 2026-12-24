@@ -30,6 +30,8 @@ from backend.seguridad_numerica import validar_espacios_numericos, validar_liter
 SEPARADOR_ECUACIONES = ";"
 
 _PREFIJO_ERROR = "Formato de sistema inválido"
+# Caracteres de una línea que cita un aviso.
+_CITA_MAXIMA = 60
 
 # Un literal es un entero, una fraccion o un decimal. Un termino es un signo y
 # un literal, o un signo, un coeficiente opcional y una variable xN con N desde 1.
@@ -39,6 +41,8 @@ _CONSTANTE = re.compile(rf"[+-](?:{_LITERAL})")
 _TERMINOS_CON_SIGNO = re.compile(r"[+-][^+-]+")
 _ESPACIOS = re.compile(r"\s+")
 _SALTO_DE_LINEA = re.compile(r"\r?\n")
+_SIGNO = re.compile(r"[+=-]")
+_LETRA = re.compile(r"[A-Za-z]")
 _VARIABLE = re.compile(r"x\d+")
 _FUNCION = re.compile(r"[A-Za-z]{2,}(?=\()")
 # «0,5» o «-3,14»: una sola coma entre cifras y sin espacios. «1,000» también puede
@@ -256,23 +260,50 @@ def parsear_ecuacion(ecuacion, *, limitar_entrada=False):
     return coeficientes, termino_independiente
 
 
+def _aviso_linea_ambigua(anteriores, linea):
+    def citar(texto):
+        texto = " ".join(texto.split())
+        return texto if len(texto) <= _CITA_MAXIMA else texto[:_CITA_MAXIMA - 1] + "…"
+
+    return ValueError(
+        f"{_PREFIJO_ERROR}: no queda claro si «{citar(linea)}» continúa «{citar(' '.join(anteriores))}» "
+        "o empieza otra ecuación. Si empieza otra, pon ; al final de la anterior. "
+        "Si continúa, escríbela en la misma línea. Ejemplo: 4x + y = 6; x + 3y = 7."
+    )
+
+
 def _separar_lineas(tramo):
     """Las ecuaciones de un tramo entre ';': una por línea, sin las líneas vacías.
 
-    Un salto de línea separa solo si la ecuación en curso ya tiene su '=' y la
-    línea siguiente trae el suyo. Si no, la ecuación sigue en esa línea, como
-    hasta ahora: 'x1 + x2' y '= 6' en dos líneas siguen siendo una ecuación.
+    Una línea continúa la anterior si un operador las une: 'x1 + x2' y '= 6', o
+    'x1 = 6' y '- x2'. Lanza ValueError si también podría ser de la ecuación
+    siguiente ('4x+y=6', '-x', '+3y=5') o si unirla convirtiera el salto de línea
+    en un producto ('6' y 'x' no son '6x').
     """
     ecuaciones = []
-    lineas, con_igual = [], False
+    lineas, con_igual, dudosa, previa = [], False, None, ""
     for linea in _SALTO_DE_LINEA.split(tramo):
-        if not linea.strip():
+        # Solo para reconocer los operadores; la ecuación conserva el texto escrito.
+        actual = linea.translate(SIGNOS_MATEMATICOS).strip()
+        if not actual:
             continue
-        if con_igual and "=" in linea:
-            ecuaciones.append("\n".join(lineas))
-            lineas, con_igual = [], False
+        if lineas:
+            pendiente = previa[-1] in "+-*/(="
+            unidas = pendiente or actual[0] in "+-*/)="
+            producto = not unidas and actual[0].isalpha() and not _LETRA.search(_SIGNO.split(previa)[-1])
+            if con_igual and "=" in actual:
+                if dudosa and (unidas or producto):
+                    raise _aviso_linea_ambigua(*dudosa)
+                ecuaciones.append("\n".join(lineas))
+                lineas, con_igual, dudosa = [], False, None
+            elif producto or con_igual and not unidas:
+                raise _aviso_linea_ambigua(lineas, linea)
+            elif con_igual and not pendiente and actual[0] in "+-":
+                # La ecuación ya estaba completa: esta línea también podría empezar otra.
+                dudosa = dudosa or (tuple(lineas), linea)
         lineas.append(linea)
-        con_igual = con_igual or "=" in linea
+        con_igual = con_igual or "=" in actual
+        previa = actual
     ecuaciones.append("\n".join(lineas))
     return [ecuacion.strip() for ecuacion in ecuaciones]
 

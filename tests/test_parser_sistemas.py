@@ -425,6 +425,67 @@ class PruebasSeparacionPorLineas(unittest.TestCase):
                 self.assertEqual(parsear_sistema(texto), [[1, 1, 6]])
         self.assertEqual(parsear_sistema("x1 + x2\n= 6\nx1 - x2 = 0"), [[1, 1, 6], [1, -1, 0]])
 
+    def test_una_continuacion_inequivoca_puede_ir_entre_otras_ecuaciones(self):
+        casos = (
+            ("x1 = 6\n- x2\nx3 = 1", "x1 = 6 - x2; x3 = 1"),      # -x2 y x3 no se unen
+            ("x1 = 6 -\nx2\n+ x3 = 1", "x1 = 6 - x2; + x3 = 1"),  # «x1 = 6 -» no acaba ahí
+            ("x1 =\n- x2\n+ x3 = 1", "x1 = -x2; + x3 = 1"),
+            ("x1 = 1\n/ 2\nx2 = 3", "x1 = 1/2; x2 = 3"),
+            ("x1 = 6\n- x2; + x3 = 1", "x1 = 6 - x2; + x3 = 1"),
+        )
+        for texto, en_una_linea in casos:
+            for salto in ("\n", "\r\n"):
+                with self.subTest(texto=texto, salto=salto):
+                    self.assertEqual(parsear_sistema(texto.replace("\n", salto)), parsear_sistema(en_una_linea))
+
+    def test_una_linea_que_puede_ser_de_dos_ecuaciones_se_rechaza(self):
+        # (texto, línea dudosa, lo anterior): el aviso cita las dos y propone el «;».
+        casos = (
+            ("4x+y=6\nx\n+3y=7", "x", "4x+y=6"),
+            ("4x+y=6\n-x\n+3y=5", "-x", "4x+y=6"),
+            ("4x + y = 6\n\n−x\n+ 3y = 5", "−x", "4x + y = 6"),
+            ("x1 = 6\n- 2\nx2 = 1", "- 2", "x1 = 6"),              # ¿-2 o -2x2?
+            ("x1 = 6\n- x2 +\nx3 = 1", "- x2 +", "x1 = 6"),
+            ("x1 = 6\n- x2\n= 1", "- x2", "x1 = 6"),
+            ("x1 + x2\n= 6\nx1\n- x2 = 2", "x1", "x1 + x2 = 6"),
+            # Falta un «=»: un salto de línea no multiplica 6 por x ni 3 por x.
+            ("4x + y = 6\nx + 3y", "x + 3y", "4x + y = 6"),
+            ("x + y = 3\ny + z\nx + z = 4", "y + z", "x + y = 3"),
+            ("x - 3\nx + y = 5", "x + y = 5", "x - 3"),
+        )
+        for texto, dudosa, anterior in casos:
+            for salto in ("\n", "\r\n"):
+                for limitar in (False, True):
+                    with self.subTest(texto=texto, salto=salto, limitar=limitar):
+                        with self.assertRaises(ValueError) as contexto:
+                            analizar_sistema(texto.replace("\n", salto), limitar_entrada=limitar)
+                        mensaje = str(contexto.exception)
+                        self.assertTrue(mensaje.startswith("Formato de sistema inválido:"), mensaje)
+                        self.assertIn(f"si «{dudosa}» continúa «{anterior}» o empieza otra ecuación", mensaje)
+                        # El ejemplo del aviso es un sistema válido.
+                        self.assertEqual(parsear_sistema(mensaje.partition("Ejemplo: ")[2].rstrip(".")),
+                                         [[4, 1, 6], [1, 3, 7]])
+
+    def test_un_punto_y_coma_aclara_la_ecuacion_partida(self):
+        casos = (
+            ("4x+y=6;\nx\n+3y=7", [[4, 1, 6], [1, 3, 7]]),
+            ("4x+y=6;\n-x\n+3y=5", [[4, 1, 6], [-1, 3, 5]]),
+            ("x1 + x2 + x3 + x4 = 10;\nx1 - x2 + 2x3\n+ 3x4 = 17\n2x1 + x2 - x3 + x4 = 5\nx1 + 2x2 + x3 - x4 = 4",
+             [[1, 1, 1, 1, 10], [1, -1, 2, 3, 17], [2, 1, -1, 1, 5], [1, 2, 1, -1, 4]]),
+        )
+        for texto, matriz in casos:
+            for salto in ("\n", "\r\n"):
+                with self.subTest(texto=texto, salto=salto):
+                    self.assertEqual(parsear_sistema(texto.replace("\n", salto), limitar_entrada=True), matriz)
+                    with self.assertRaisesRegex(ValueError, "empieza otra ecuación"):
+                        parsear_sistema(texto.replace(";", "").replace("\n", salto), limitar_entrada=True)
+
+    def test_el_aviso_abrevia_las_lineas_largas(self):
+        larga = " + ".join(["x1"] * 500)
+        with self.assertRaises(ValueError) as contexto:
+            parsear_sistema(f"{larga} = 6\n{larga}", limitar_entrada=True)
+        self.assertLess(len(str(contexto.exception)), 500)
+
     def test_los_errores_de_punto_y_coma_no_cambian(self):
         for texto in ("x1 = 2;", "; x1 = 2", "x1 = 2;; x2 = 3", "x1 = 2;\n\n;x2 = 3", "x1 = 2;\n"):
             with self.subTest(texto=texto):

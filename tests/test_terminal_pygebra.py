@@ -209,6 +209,26 @@ class ConsolaInteractivaTests(unittest.IsolatedAsyncioTestCase):
                 b for b in app.ultimo_ejercicio.bloques if isinstance(b, str)
             ))
 
+    async def test_una_ecuacion_partida_pide_punto_y_coma_y_conserva_el_borrador(self):
+        app = PyGebra(self.historial)
+        async with app.run_test(size=(124, 38)) as teclas:
+            app.abrir_herramienta(HERRAMIENTAS["reduccion-filas"])
+            await teclas.press("enter")  # Tipo de entrada: Sistema de ecuaciones.
+            self.assertEqual(app.campo_actual().id, "sistema")
+            editor = app.query_one("#editor", TextArea)
+            await teclas.press(*"4x+y=6", "enter", "x", "enter", *"+3y=7")
+            await teclas.pause()
+            self.assertIn("empieza otra ecuación", str(app.query_one("#aviso").content))
+            await teclas.press("f2")
+            self.assertEqual(app.campo_actual().id, "sistema")
+            self.assertEqual(editor.text, "4x+y=6\nx\n+3y=7")
+
+            editor.load_text("4x+y=6;\nx\n+3y=7")
+            await teclas.pause()
+            self.assertFalse(app.query_one("#aviso").display)
+            await teclas.press("f2")
+            self.assertNotEqual(app.campo_actual().id, "sistema")
+
     async def test_cada_vector_se_valida_antes_de_confirmar_con_f2(self):
         app = PyGebra(self.historial)
         async with app.run_test(size=(70, 38)) as teclas:

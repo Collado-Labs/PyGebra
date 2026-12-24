@@ -79,10 +79,26 @@ x1 - 6 = -x2
 x1 - 6 = -x2; 2x1 + x2 = 8
 ```
 
-Un salto de línea solo separa si la línea anterior ya tiene su `=` y la
-siguiente trae el suyo; así una ecuación larga puede seguir en la línea
-siguiente (`x1 + x2` y `= 6` en dos líneas siguen siendo una ecuación), como
-hasta ahora. Un `;` sin ecuación (`x1 = 2;;`) sigue siendo un error.
+Una ecuación larga puede seguir en la línea siguiente si un operador une las dos
+líneas y no hay otra lectura posible: `x1 + x2` y `= 6`, `x1 + x2 =` y `6`, o
+`x1 = 6` y `- x2`. Un salto de línea nunca multiplica: `6` y `x` en dos líneas no
+son `6x`.
+
+Si una línea puede continuar la ecuación anterior o empezar la siguiente,
+PyGebra no elige: rechaza el sistema, cita las dos líneas y conserva el texto.
+Con un `;` entre las ecuaciones no hay duda:
+
+```text
+4x + y = 6         4x + y = 6;
+x                  x
++ 3y = 7           + 3y = 7
+
+se rechaza         x = 1, y = 2
+```
+
+Una ecuación a la que le falta el `=` se detecta igual, salvo que su línea empiece
+por `+` o `-`: `4x + y = 6` y `- x + 3y` se leen como una sola ecuación. Un `;` sin
+ecuación (`x1 = 2;;`) sigue siendo un error.
 
 Las variables son `x1`, `x2`, `x3`, … con índice desde 1. Se admiten espacios
 libres, coeficientes implícitos (`x1` vale `1x1` y `-x2` vale `-1x2`), variables

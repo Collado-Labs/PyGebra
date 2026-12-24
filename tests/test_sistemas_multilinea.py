@@ -1,0 +1,52 @@
+"""Ecuaciones partidas en varias líneas, de la web al cuaderno: Gauss, Gauss-Jordan, Jacobi y Gauss-Seidel."""
+
+from django.test import SimpleTestCase
+from django.test.utils import setup_test_environment, teardown_test_environment
+
+from tests.test_resoluciones import Almacen, CuadernoTemporal
+
+
+class PruebasEcuacionPartidaWeb(CuadernoTemporal, SimpleTestCase):
+    """Una línea que puede ser de dos ecuaciones: aviso en el campo, texto intacto y ninguna ficha."""
+
+    REDUCCION, ITERATIVOS = "/matrices/reduccion/", "/metodos-numericos/metodos-iterativos/"
+    RECORRIDOS = ((REDUCCION, "gauss"), (REDUCCION, "gauss_jordan"), (REDUCCION, "comparar"),
+                  (ITERATIVOS, "jacobi"), (ITERATIVOS, "gauss_seidel"), (ITERATIVOS, "comparar_iterativos"))
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        setup_test_environment()
+        cls.addClassCleanup(teardown_test_environment)
+
+    def enviar(self, ruta, metodo, sistema):
+        return self.client.post(ruta, {"tipo_entrada": "sistema", "metodo": metodo, "sistema": sistema})
+
+    def test_ningun_metodo_resuelve_ni_guarda_la_lectura_ambigua(self):
+        for ruta, metodo in self.RECORRIDOS:
+            for sistema in ("4x+y=6\r\nx\r\n+3y=7", "4x+y=6\n-x\n+3y=5"):
+                with self.subTest(metodo=metodo, sistema=sistema):
+                    respuesta = self.enviar(ruta, metodo, sistema)
+                    self.assertEqual(respuesta.status_code, 200)
+                    self.assertNotContains(respuesta, 'id="resultado"')
+                    self.assertNotContains(respuesta, 'class="resolucion-aviso"')
+                    self.assertEqual(respuesta.context["form"]["sistema"].value(), sistema)
+                    self.assertIn("empieza otra ecuación", respuesta.context["form"].errors["sistema"][0])
+        self.assertEqual(Almacen(self.archivo).listar(), [])
+
+    def test_el_punto_y_coma_da_la_solucion_de_una_ecuacion_por_linea(self):
+        for ruta, metodo in self.RECORRIDOS[:3]:
+            with self.subTest(metodo=metodo):
+                respuesta = self.enviar(ruta, metodo, "4x+y=6;\r\nx\r\n+3y=7")
+                self.assertContains(respuesta, "x₁ = 1")
+                self.assertContains(respuesta, "x₂ = 2")
+        for ruta, metodo in self.RECORRIDOS[3:]:
+            with self.subTest(metodo=metodo):
+                partida, seguida = (self.enviar(ruta, metodo, texto).context["iterativos"]["metodos"]
+                                    for texto in ("4x+y=6;\r\nx\r\n+3y=7", "4x+y=6\r\nx+3y=7"))
+                self.assertEqual([m["final"]["x"] for m in partida], [m["final"]["x"] for m in seguida])
+
+    def test_la_ayuda_explica_como_partir_una_ecuacion(self):
+        for ruta in (self.REDUCCION, self.ITERATIVOS):
+            with self.subTest(ruta=ruta):
+                self.assertContains(self.client.get(ruta), "Si partes una ecuación en varias líneas, separa las ecuaciones con <code>;</code>.")
