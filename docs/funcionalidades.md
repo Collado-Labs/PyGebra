@@ -103,6 +103,11 @@ se rechaza         x = 1, y = 2
 La duda incluye los coeficientes: `x1 = 6`, `- 2` y `x3 = 1` se rechaza porque
 `- 2` podría restarse de `6` o ser el coeficiente de `x3`.
 
+Comparar las divisiones tiene un límite para toda la entrada. Solo se alcanza con
+cientos de líneas que empiezan por `+` o `-` y números cercanos al tamaño máximo.
+En ese caso PyGebra no dice que haya duda: explica que no pudo comprobarlo, conserva
+el texto y pide separar las ecuaciones con `;`.
+
 Una ecuación a la que le falta el `=` se detecta igual, salvo que su línea empiece
 por `+` o `-`: `4x + y = 6` y `- x + 3y` se leen como una sola ecuación. Un `;` sin
 ecuación (`x1 = 2;;`) sigue siendo un error.

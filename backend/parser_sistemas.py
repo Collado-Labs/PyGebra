@@ -11,8 +11,8 @@ normaliza la igualdad (backend.expresiones). Por eso x1 + x2 = 6, x1 - 6 = -x2,
 
 import re
 from fractions import Fraction
-from functools import cache
-from itertools import accumulate, pairwise
+from functools import cache, partial
+from itertools import chain, count, islice, pairwise
 
 from backend.expresiones import (
     crear_expresion,
@@ -27,15 +27,15 @@ from backend.presupuesto_sistemas import (
     validar_longitud_sistema,
     validar_valor_agrupado,
 )
-from backend.seguridad_numerica import validar_espacios_numericos, validar_literal_numerico
+from backend.seguridad_numerica import restar_exacto, validar_espacios_numericos, validar_literal_numerico
 
 SEPARADOR_ECUACIONES = ";"
 
 _PREFIJO_ERROR = "Formato de sistema inválido"
 # Caracteres de una línea que cita un aviso.
 _CITA_MAXIMA = 60
-# Caracteres que se releen, como mucho, para saber si un texto admite otra división.
-_RELECTURA_MAXIMA = 200_000
+# Sumas que se hacen, como mucho, para saber si una entrada completa admite otra división.
+_RELECTURA_MAXIMA = 25_000
 
 # Un literal es un entero, una fraccion o un decimal. Un termino es un signo y
 # un literal, o un signo, un coeficiente opcional y una variable xN con N desde 1.
@@ -97,7 +97,7 @@ def convertir_a_numero(texto, *, limitar_entrada=False):
 
 def _separar_terminos(expresion):
     # Separación de los términos: cada uno arrastra su propio signo.
-    if expresion[0] not in "+-":
+    if not expresion.startswith(("+", "-")):
         expresion = "+" + expresion
 
     expresion = _FRACCION_AGRUPADA.sub(
@@ -188,6 +188,10 @@ def _leer_miembro(miembro, *, limitar_entrada=False):
         except (ValueError, ZeroDivisionError):
             pass
 
+    return _leer_terminos(compacto, limitar_entrada)
+
+
+def _leer_terminos(compacto, limitar_entrada):
     terminos = _separar_terminos(compacto)
     if limitar_entrada:
         for termino in terminos:
@@ -276,60 +280,103 @@ def _aviso_linea_ambigua(anteriores, linea):
     )
 
 
-def _primer_miembro_legible(lineas, limitar_entrada):
-    texto = "\n".join(lineas)
-    try:
-        izquierda = _normalizar_variables(texto, limitar_entrada=limitar_entrada).partition("=")[0]
-        _leer_miembro(izquierda, limitar_entrada=limitar_entrada)
-    except ValueError:
-        return False
-    return True
-
-
-def _exigir_una_lectura(lineas, inicios, dudas, limitar_entrada):
+def _exigir_una_lectura(lineas, actuales, inicios, dudas, relectura, limitar_entrada):
     """Lanza ValueError si las líneas también forman un sistema con otra división.
 
     La ecuación n empieza en inicios[n] y acaba donde empieza la siguiente; también
-    podría acabar en dudas[n]. Cada división se lee con la gramática y el presupuesto
-    del lector. Quitar términos del final de una ecuación válida y ponerlos delante de
-    la siguiente solo puede dejar a la primera sin incógnitas o agrupar un número
-    demasiado grande, así que casi siempre basta con leer la primera duda.
+    podría acabar en dudas[n]. Una división vale si cada ecuación se puede leer, tiene
+    una incógnita y, agrupada, cabe en el presupuesto. Los términos se leen una vez, con
+    la gramática del lector, y se suman línea a línea: comparar dos cortes es restar dos
+    sumas. Si relectura se agota no se afirma nada: _leer_sistema avisa de lo que falta.
     """
-    finales = [(fin, *otros) for fin, otros in zip([*inicios[1:], len(lineas)], [*dudas, ()])]
-    con_letra = [0, *accumulate(bool(_LETRA.search(linea)) for linea in lineas)]
-    releidos = 0
+    fines = [*inicios[1:], len(lineas)]
+    # Cada ecuación: su primer miembro, el segundo hasta la primera duda y un trozo por duda.
+    escritas = []
+    for inicio, fin, cortes in zip(inicios, fines, [*dudas, ()]):
+        igual = next(i for i in range(inicio, fin) if "=" in actuales[i])
+        primero, _, segundo = actuales[igual].partition("=")
+        escritas.append([
+            "\n".join([*actuales[inicio:igual], primero]),
+            "\n".join([segundo, *actuales[igual + 1:(*cortes, fin)[0]]]),
+            *("\n".join(actuales[desde:hasta]) for desde, hasta in pairwise([*cortes, fin])),
+        ])
 
-    @cache
-    def es_ecuacion(inicio, fin):
-        nonlocal releidos
-        texto = "\n".join(lineas[inicio:fin])
-        releidos += len(texto)
-        # Solo se llega aquí si cientos de divisiones exceden el presupuesto: ante la duda, se avisa.
-        if releidos > _RELECTURA_MAXIMA:
-            return True
+    def normalizar(trozos):
+        texto = SEPARADOR_ECUACIONES.join(trozos)
+        return _normalizar_variables(texto, limitar_entrada=limitar_entrada).split(SEPARADOR_ECUACIONES)
+
+    leer = cache(partial(_leer_terminos, limitar_entrada=limitar_entrada))
+
+    def sumar(bordes, trozos):
+        """{borde: {índice: coeficiente}} de un miembro que crece hasta el primer trozo ilegible."""
+        sumas, total = {}, {}
         try:
-            parsear_ecuacion(texto, limitar_entrada=limitar_entrada)
+            for borde, trozo in zip(bordes, trozos):
+                if len(sumas) == 1:
+                    leer(trozos[0])  # «2.» y «1_000» solo valen como miembro completo.
+                terminos = leer(trozo) if sumas else _leer_miembro(trozo, limitar_entrada=limitar_entrada)
+                total = dict(total)
+                for indice, coeficiente in terminos:
+                    total[indice] = total.get(indice, 0) + coeficiente
+                if limitar_entrada:
+                    validar_dimensiones(1, max(filter(None, total), default=1))
+                sumas[borde] = total
         except ValueError:
-            return False
-        return True
+            pass
+        return sumas
 
-    def valida(inicio, fin):
-        return con_letra[inicio] < con_letra[fin] and es_ecuacion(inicio, fin)
+    try:
+        normalizados = iter(normalizar(chain.from_iterable(escritas)))
+    except ValueError:
+        return  # Ninguna división se puede leer; el motivo lo da la lectura habitual.
+    trozos = [list(islice(normalizados, len(escrita))) for escrita in escritas]
+    izquierdas = [sumar([inicio], miembros[:1]) for inicio, miembros in zip(inicios, trozos)]
+    derechas = [sumar([*cortes, fin], miembros[1:]) for cortes, fin, miembros in zip([*dudas, ()], fines, trozos)]
+    for n, cortes in enumerate(dudas):
+        if cortes:
+            # La última línea dudosa se une al primer miembro siguiente: «- 2» y «x» serían «- 2x».
+            union = "\n".join([*actuales[cortes[-1]:fines[n]], escritas[n + 1][0]])
+            try:
+                izquierdas[n + 1] |= sumar(cortes[::-1], [*normalizar([union]), *trozos[n][-2:1:-1]])
+            except ValueError:
+                pass
+
+    def es_ecuacion(n, inicio, fin):
+        izquierda, derecha = izquierdas[n].get(inicio), derechas[n].get(fin)
+        if izquierda is None or derecha is None:
+            return False
+        indices = izquierda.keys() | derecha.keys()
+        for indice in indices:
+            a, b = izquierda.get(indice, Fraction(0)), derecha.get(indice, Fraction(0))
+            # Restar dos fracciones de miles de cifras cuesta como cientos de restas corrientes.
+            coste = 1 + (a.denominator.bit_length() * b.denominator.bit_length() >> 18)
+            if next(islice(relectura, coste - 1, None), None) is None:
+                return True  # Agotada: se deja de buscar.
+            try:
+                valor = restar_exacto(a, b)
+                if limitar_entrada:
+                    validar_valor_agrupado(valor)
+            except ValueError:
+                return False
+        return any(indices)
 
     @cache
-    def se_completa(inicio, n):
+    def se_completa(n, inicio):
         # De vuelta en la división habitual, el resto se lee después como siempre.
-        return inicio == inicios[n] or any(
-            valida(inicio, fin) and (fin == len(lineas) or se_completa(fin, n + 1)) for fin in finales[n]
+        return inicio == inicios[n] or inicio in izquierdas[n] and any(
+            es_ecuacion(n, inicio, fin) and (fin == len(lineas) or se_completa(n + 1, fin))
+            for fin in reversed(derechas[n])
         )
 
     for n, inicio in enumerate(inicios[:-1]):
         for fin in dudas[n]:
-            if valida(inicio, fin) and se_completa(fin, n + 1):
+            if fin in izquierdas[n + 1] and es_ecuacion(n, inicio, fin) and se_completa(n + 1, fin):
+                if next(relectura, None) is None:
+                    return
                 raise _aviso_linea_ambigua(lineas[inicio:fin], lineas[fin])
 
 
-def _separar_lineas(tramo, *, limitar_entrada=False):
+def _separar_lineas(tramo, relectura, *, limitar_entrada=False):
     """Las ecuaciones de un tramo entre ';': una por línea, sin las líneas vacías.
 
     Una línea continúa la anterior si un operador las une: 'x1 + x2' y '= 6', o
@@ -348,9 +395,6 @@ def _separar_lineas(tramo, *, limitar_entrada=False):
         unidas = pendiente or actual[0] in "+-*/)="
         producto = not unidas and actual[0].isalpha() and not _LETRA.search(_SIGNO.split(previa)[-1])
         if con_igual and "=" in actual:
-            # Si su primer miembro no admite el último término anterior, tampoco admite más.
-            if posibles and not _primer_miembro_legible(lineas[posibles[-1]:i + 1], limitar_entrada):
-                posibles = []
             inicios.append(i)
             dudas.append(posibles)
             posibles = []
@@ -363,7 +407,7 @@ def _separar_lineas(tramo, *, limitar_entrada=False):
     if any(dudas):
         if limitar_entrada:
             validar_dimensiones(len(inicios), 1)
-        _exigir_una_lectura(lineas, inicios, dudas, limitar_entrada)
+        _exigir_una_lectura(lineas, actuales, inicios, dudas, relectura, limitar_entrada)
     return ["\n".join(lineas[inicio:fin]).strip() for inicio, fin in pairwise([*inicios, len(lineas)])]
 
 
@@ -390,7 +434,12 @@ def _leer_sistema(texto, limitar_entrada):
             f"{_PREFIJO_ERROR}: las ecuaciones se separan con un único ';' y "
             "ninguna puede quedar vacía."
         )
-    ecuaciones = [ecuacion for tramo in tramos for ecuacion in _separar_lineas(tramo, limitar_entrada=limitar_entrada)]
+    # Un solo presupuesto para toda la entrada, aunque tenga muchos tramos.
+    relectura = iter(range(_RELECTURA_MAXIMA)) if limitar_entrada else count()
+    ecuaciones = [
+        ecuacion for tramo in tramos
+        for ecuacion in _separar_lineas(tramo, relectura, limitar_entrada=limitar_entrada)
+    ]
     if limitar_entrada:
         # También cuentan las ecuaciones que solo separa un salto de línea.
         validar_dimensiones(len(ecuaciones), 1)
@@ -410,6 +459,11 @@ def _leer_sistema(texto, limitar_entrada):
     cantidad_variables = max(max(coeficientes) for coeficientes, _, _ in analizadas)
     if limitar_entrada:
         validar_dimensiones(len(analizadas), cantidad_variables)
+    if next(relectura, None) is None:
+        raise ValueError(
+            f"{_PREFIJO_ERROR}: hay demasiadas líneas que empiezan por + o - para comprobar "
+            "dónde acaba cada ecuación. Separa las ecuaciones con ;. Ejemplo: 4x + y = 6; x + 3y = 7."
+        )
     matriz = []
     for coeficientes, termino_independiente, _ in analizadas:
         fila = [0] * cantidad_variables

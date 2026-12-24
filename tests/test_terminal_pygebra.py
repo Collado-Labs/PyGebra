@@ -223,7 +223,18 @@ class ConsolaInteractivaTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(app.campo_actual().id, "sistema")
             self.assertEqual(editor.text, "4x+y=6\nx\n+3y=7")
 
-            for texto in ("4=5\n+x\n-y\n+2.=y", "4x+y=6;\nx\n+3y=7"):
+            # Tantas líneas que no se pueden comparar todas: se piden separadores sin hablar de duda.
+            p, q, largo = "9" * 99, "9" * 98 + "7", "\n+1" * 700
+            sin_comprobar = f"x=5{largo}\n+1/{q}\n+1/{p}+y=2{largo}\n-1/{p}\n+1/{q}+z=3"
+            editor.load_text(sin_comprobar)
+            await teclas.pause()
+            self.assertIn("Separa las ecuaciones con ;", str(app.query_one("#aviso").content))
+            self.assertNotIn("no queda claro", str(app.query_one("#aviso").content))
+            await teclas.press("f2")
+            self.assertEqual((app.campo_actual().id, editor.text), ("sistema", sin_comprobar))
+
+            tramos = ";".join(f"x={n}" + "\n+1" * 220 + f"\n+1/{p}\n+1/{q}+y=2" for n in range(1, 7))
+            for texto in (tramos, "4=5\n+x\n-y\n+2.=y", "4x+y=6;\nx\n+3y=7"):
                 editor.load_text(texto)
                 await teclas.pause()
                 self.assertFalse(app.query_one("#aviso").display, texto)

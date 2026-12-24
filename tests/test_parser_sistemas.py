@@ -6,7 +6,7 @@ from itertools import product
 from unittest.mock import patch
 
 from backend.parser_sistemas import (
-    _leer_ecuacion,
+    _leer_termino,
     analizar_sistema,
     construir_matriz_aumentada,
     convertir_a_numero,
@@ -505,25 +505,62 @@ class PruebasSeparacionPorLineas(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"si «\+y» continúa «x=1»"):
             parsear_sistema("\n".join(lineas), limitar_entrada=True)
 
+    P, Q = "9" * 99, "9" * 98 + "7"  # 1/P y 1/Q no caben juntas en una ecuación.
+
+    def con_cortes(self, cuantos, x=5):
+        """Dos ecuaciones y una sola lectura: adelantar el corte reúne 1/P con 1/Q."""
+        return f"x={x}" + "\n+1" * cuantos + f"\n+1/{self.P}\n+1/{self.Q}+y=2"
+
+    def con_dos_fronteras(self, cuantos):
+        """Tres ecuaciones y una sola lectura, que exige comparar cada par de cortes."""
+        return (f"x=5{'\n+1' * cuantos}\n+1/{self.Q}\n+1/{self.P}+y=2{'\n+1' * cuantos}"
+                f"\n-1/{self.P}\n+1/{self.Q}+z=3")
+
+    def explicito(self, texto):
+        """El mismo sistema con ; antes de cada línea con «=»."""
+        lineas = texto.replace(";", "\n").split("\n")
+        return "".join((";" if n and "=" in linea else " ") + linea for n, linea in enumerate(lineas))
+
+    def leer_contando(self, texto):
+        with patch("backend.parser_sistemas._leer_termino", wraps=_leer_termino) as leer:
+            return parsear_sistema(texto, limitar_entrada=True), leer.call_count
+
     def test_comparar_lecturas_no_multiplica_el_trabajo(self):
-        p, q = "9" * 99, "9" * 98 + "7"
-        casos = (
-            ("4=5\n+x" + "\n+1" * 3000 + "\n+2.=y", True),
-            ("4=5" + "\n+1" * 3000 + "\n+x\n-y\n+2.=y", True),
-            ("x=5" + "\n+1" * 3000 + "\n+y=2", False),
-            # Miles de cortes que reúnen 1/p y 1/q, fuera del presupuesto: no se prueban todos.
-            ("x=5" + "\n+1" * 3000 + f"\n+1/{p}\n+1/{q}+y=2", False),
-        )
-        for texto, vale in casos:
-            with self.subTest(texto=texto[:20], vale=vale):
+        casos = {
+            "un literal decide": "4=5\n+x" + "\n+1" * 3000 + "\n+2.=y",
+            "la incógnita al final": "4=5" + "\n+1" * 3000 + "\n+x\n-y\n+2.=y",
+            "232 cortes": self.con_cortes(230),
+            "miles de cortes": self.con_cortes(3000),
+            "dos tramos": ";".join(self.con_cortes(220, x) for x in (5, 6)),
+            "seis tramos": ";".join(self.con_cortes(220, x) for x in range(1, 7)),
+            "dos fronteras": self.con_dos_fronteras(60),
+        }
+        for nombre, texto in casos.items():
+            with self.subTest(nombre):
                 self.assertLess(len(texto), 10_000)
-                with patch("backend.parser_sistemas._leer_ecuacion", wraps=_leer_ecuacion) as leer:
-                    if vale:
-                        self.assertEqual(len(parsear_sistema(texto, limitar_entrada=True)), 2)
-                    else:
-                        with self.assertRaisesRegex(ValueError, "empieza otra ecuación"):
-                            parsear_sistema(texto, limitar_entrada=True)
-                self.assertLess(leer.call_count, 60)
+                esperada, terminos = self.leer_contando(self.explicito(texto))
+                matriz, leidos = self.leer_contando(texto)
+                self.assertEqual(matriz, esperada)
+                self.assertLess(leidos, 3 * terminos)
+
+    def test_el_presupuesto_de_comparacion_es_de_toda_la_entrada(self):
+        tramo = self.con_dos_fronteras(100)
+        self.assertEqual(len(parsear_sistema(tramo, limitar_entrada=True)), 3)
+        texto = ";".join([tramo] * 4)
+        with self.assertRaises(ValueError) as contexto:
+            parsear_sistema(texto, limitar_entrada=True)
+        # Quedarse sin comprobar no es haber encontrado otra lectura.
+        self.assertNotIn("no queda claro", str(contexto.exception))
+        self.assertRegex(str(contexto.exception), "demasiadas líneas.*Separa las ecuaciones con ;")
+        self.assertEqual(len(parsear_sistema(self.explicito(texto), limitar_entrada=True)), 12)
+
+    def test_muchos_cortes_no_tapan_un_error_de_la_ecuacion(self):
+        largo = "\n+1" * 3000
+        for texto, motivo in ((f"x=5*2{largo}\n+y=2", r"sin \*"), (f"x=1{largo}\n+y=2^2", "potencias"),
+                              (f"x1=5{largo}\n+x13=2", "12 variables"), (f"x=5{largo}\n+x2=2", "sin mezclar")):
+            with self.subTest(motivo):
+                with self.assertRaisesRegex(ValueError, motivo):
+                    parsear_sistema(texto, limitar_entrada=True)
 
     def test_los_separadores_de_linea_al_pegar_son_saltos(self):
         for salto in ("\u2028", "\u2029", "\r"):

@@ -36,6 +36,21 @@ class PruebasEcuacionPartidaWeb(CuadernoTemporal, SimpleTestCase):
                     self.assertIn("empieza otra ecuación", respuesta.context["form"].errors["sistema"][0])
         self.assertEqual(Almacen(self.archivo).listar(), [])
 
+    def test_sin_presupuesto_para_comparar_pide_separadores_y_no_guarda(self):
+        p, q = "9" * 99, "9" * 98 + "7"
+        largo = "\r\n+1" * 700
+        sistema = f"x=5{largo}\r\n+1/{q}\r\n+1/{p}+y=2{largo}\r\n-1/{p}\r\n+1/{q}+z=3"
+        for ruta, metodo in self.RECORRIDOS:
+            with self.subTest(metodo=metodo):
+                respuesta = self.enviar(ruta, metodo, sistema)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertNotContains(respuesta, 'id="resultado"')
+                self.assertEqual(respuesta.context["form"]["sistema"].value(), sistema)
+                error, = respuesta.context["form"].errors["sistema"]
+                self.assertIn("Separa las ecuaciones con ;", error)
+                self.assertNotIn("no queda claro", error)
+        self.assertEqual(Almacen(self.archivo).listar(), [])
+
     def test_una_continuacion_con_una_sola_lectura_se_resuelve(self):
         for ruta, metodo in self.RECORRIDOS:
             for salto, sistema in product(
