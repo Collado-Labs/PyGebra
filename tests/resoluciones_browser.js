@@ -148,6 +148,51 @@
         }],
     ];
 
+    // Dos ventanas: SQLite reutiliza el número de la última ficha borrada; la página vieja no debe alcanzar a la nueva.
+    for (const sinJS of [false, true]) {
+        casos.push([`Página vieja${sinJS ? " sin JavaScript" : ""}: borrar, añadir y renombrar no alcanzan a la ficha que heredó el número`, {sinJS}, async (w, frame) => {
+            const vigentes = async () => [...new DOMParser().parseFromString(await (await fetch("/resoluciones/")).text(), "text/html")
+                .querySelectorAll('.hoja-entrada input[name="ids"]')].map(i => i.value).sort((a, b) => parseInt(b) - parseInt(a));
+            const anotar = numero => enviar("/romanos/conversion/", {direccion: "decimal_a_romano", numero});
+            // La otra ventana: elimina la última ficha y anota otra.
+            const reemplazar = async numero => {
+                const [vieja] = await vigentes();
+                await enviar("/resoluciones/", {accion: "eliminar_confirmado", ids: vieja});
+                await anotar(numero);
+                igual(parseInt((await vigentes())[0]), parseInt(vieja), "número reutilizado:");
+            };
+            const intactas = (w, verbo, ...romanos) => {
+                cierto(anuncio(w).startsWith(`No se ${verbo} nada`), `aviso: ${anuncio(w)}`);
+                igual(todos(w, ".hoja-entrada .hoja-respuesta").map(r => romanos.find(x => r.textContent.includes(x))).sort(), romanos.sort(), "fichas:");
+                igual(todos(w, ".ejercicio, ol.hoja-pasos").length, 0, "ejercicios creados:");
+                igual(todos(w, '.hoja-entrada input[name="ids"]:checked').length, 0, "la ficha nueva no hereda la marca de selección:");
+            };
+            const ultima = w => todos(w, '.hoja-entrada input[name="ids"]').sort((a, b) => parseInt(b.value) - parseInt(a.value))[0];
+            const elegir = (w, accion) => { ultima(w).click(); return navegar(frame, w => q(w, `[data-requiere-seleccion][value="${accion}"]`).click()); };
+            await fetch("/resoluciones/");  // cookie CSRF
+            await anotar(7);
+            await anotar(14);
+            w = await abrir(frame, "/resoluciones/");
+            w = await elegir(w, "eliminar");
+            await reemplazar(2026);
+            w = await navegar(frame, w => q(w, '.confirmation [value="eliminar_confirmado"]').click());
+            intactas(w, "eliminó", "VII", "MMXXVI");
+            await reemplazar(19);
+            w = await elegir(w, "anadir");
+            intactas(w, "añadió", "VII", "XIX");
+            await reemplazar(30);
+            const nombre = ultima(w).closest(".hoja-entrada").querySelector('[name="nombre"]');
+            nombre.value = "Nombre viejo";
+            w = await navegar(frame, () => q(w, `button[form="${nombre.form.id}"]`).click());
+            intactas(w, "cambió", "VII", "XXX");
+            cierto(!q(w, "#contenido").textContent.includes("Nombre viejo"), "renombró la ficha nueva");
+            // La página ya está al día: la misma acción legítima funciona.
+            w = await elegir(w, "eliminar");
+            w = await navegar(frame, w => q(w, '.confirmation [value="eliminar_confirmado"]').click());
+            igual(anuncio(w), "Eliminaste 1 resolución del cuaderno.");
+        }]);
+    }
+
     // Ni las áreas ni la marca quedan debajo de los botones de la cabecera.
     const cabeceraSinSolapes = (w, contexto = "") => {
         const acciones = q(w, ".header-actions").getBoundingClientRect();

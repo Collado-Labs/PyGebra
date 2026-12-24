@@ -425,13 +425,18 @@ lados y al veredicto archivados ([Exportar a PDF](exportacion.md#fidelidad-matem
   reutilizar en dos proyectos con inclusión independiente; borrador con su preferencia y
   árbol del PDF; un proyecto de 64 ejercicios en menos de 3 s; `volver` local y sin
   repetir mensajes; consola.
-- `tests/resoluciones_browser.py`/`.js` (26 casos, en la selección de CI): aviso
+- `tests/test_resoluciones_identidad.py`: **identidad** con los formularios del HTML real: página
+  vieja, recreación idéntica en el mismo segundo, lotes mixtos, marcas ausentes o contradictorias,
+  fichas históricas, dos conexiones entre la comprobación y la escritura, y una segunda herramienta
+  con texto.
+- `tests/resoluciones_browser.py`/`.js` (29 casos, en la selección de CI): aviso
   guardada/añadida, reabrir, selección, renombrar con Enter, eliminar en diálogo y
   Cancelar, flujo sin JavaScript, proyecto completo (crear, preparar, trabajar aquí,
   calcular, añadir con un clic, buscar ejercicio en el menú), excluir, mover con teclado y
   con arrastre, **Organizar** (vista previa, errores, Mayús + clic, aplicar y eliminar),
   **excluir en el ejercicio 56 sin volver arriba** (misma posición, desplegado y foco) y
-  controles estables al abrir *Editar* o *Preparar varios*, los cinco estilos en claro y
+  controles estables al abrir *Editar* o *Preparar varios*, **dos ventanas** (borrar, añadir y
+  renombrar desde una página vieja, con y sin JavaScript), los cinco estilos en claro y
   oscuro, cabecera de 481 a 1600 px y móvil (paneles dentro de la pantalla).
 - WebView2 real con ratón de confianza (CDP `Input.dispatchMouseEvent`, la misma vía de
   entrada que el ratón físico: reprodujo el fallo antes de corregirlo): arrastrar dentro de
@@ -529,6 +534,9 @@ con el cliente de Django. Para comparar con la base, ejecútalo con
 
 ## Limitaciones conocidas
 
+- La [identidad](#identidad-de-una-ficha) protege las resoluciones. Los ejercicios, proyectos, secciones
+  y referencias se siguen reconociendo solo por su número: con dos ventanas, una página vieja puede
+  editar o eliminar el que heredó el número de otro ya eliminado. Las resoluciones no se pierden.
 - Si el contexto de una herramienta trae un objeto que no es dato, la resolución no se
   anota y el aviso lo dice; las 15 rutas registradas están cubiertas por las pruebas.
 - Arrastrar una resolución la ordena dentro de su ejercicio; para llevarla a otro ejercicio
@@ -556,12 +564,23 @@ con el cliente de Django. Para comparar con la base, ejecútalo con
 ## Identidad de una ficha
 
 El número de una ficha no la identifica para siempre: al borrar la última, SQLite lo vuelve a usar.
-Las herramientas con texto de la persona (`Adaptador.editables`, hoy la tabla de frecuencias)
-guardan en el documento una `instancia` aleatoria al dar el alta; repetir el cálculo conserva la
-ficha y su `instancia`. Las anteriores no la tienen y se reconocen por fecha de creación y huella.
-No cambia el esquema de la base ni el contrato: las versiones anteriores ignoran la clave.
-`Almacen.marca` la devuelve, y el borrador, el guardado (también el de colores), la exportación y «Añadir a un
-ejercicio» que salen de esa hoja la comprueban. Las direcciones sin `marca` funcionan como antes.
+Por eso cada alta, de cualquier herramienta, guarda en su documento una `instancia` aleatoria. Repetir
+el cálculo conserva la ficha y su `instancia`; borrarla y repetirlo crea otra. Las fichas anteriores no
+la tienen y se reconocen por fecha de creación y huella, sin reescribirlas. No cambia el esquema de la
+base ni el contrato: las versiones anteriores ignoran la clave. La `marca` que devuelve el almacén es
+una de las dos, y dice qué ficha es, no qué texto tiene: cambiar la interpretación no la cambia.
+
+**En el cuaderno**, cada casilla, formulario y confirmación envía `ids` como `número:marca` en un solo
+campo, desde la primera selección. Añadir, eliminar, renombrar, mover y quitar de un ejercicio
+(`SOBRE_FICHAS`) comprueban todas las marcas y escriben en la misma transacción: si falta una, no
+coincide o su ficha ya no existe, no se aplica nada del lote ni se crea el ejercicio, y el aviso lo
+dice. Al confirmar nunca se vuelve a pedir la marca al almacén: se compara con la que se eligió.
+
+**En las herramientas**, el aviso y sus enlaces llevan la marca de la ficha en todas. Lo que depende de
+`Adaptador.editables` (volver a la hoja sin perder el texto escrito) sale de `aviso.con_texto`, no del
+nombre de la ruta: otra herramienta con texto lo recibe al declarar sus `editables`. El borrador, el
+guardado (también el de colores) y la exportación comprueban `marca`. Las direcciones sin ella (reabrir
+y exportar) funcionan como antes.
 
 La propia hoja se arma con la identidad de lo que leyó o guardó: el alta, la repetición y la
 reapertura toman la marca y el texto en la misma operación, y `_aviso` confirma al final que el

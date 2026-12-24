@@ -12,7 +12,6 @@ inclusión en el documento; desvincular quita un lugar, eliminar quita la resolu
 """
 
 from collections import OrderedDict
-from contextlib import nullcontext
 from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
@@ -41,8 +40,14 @@ LOTE = {
     "independiente": "Quitar del proyecto", "incluir": "Incluir en el documento",
     "excluir": "Excluir del documento", "eliminar": "Eliminar ejercicios",
 }
+# Acciones que reciben resoluciones, con el verbo que explica por qué no se aplicaron (ver _fichas).
+SOBRE_FICHAS = {
+    "anadir": "añadió", "eliminar": "eliminó", "eliminar_confirmado": "eliminó", "renombrar": "cambió",
+    "elegir_anadir": "añadió", "elegir_mover": "movió", "mover_referencia": "movió", "desvincular": "quitó",
+}
 HECHOS = {
-    "ficha_reemplazada": "No se añadió nada: la ficha de esa página se eliminó y su número puede ser hoy de otra.",
+    "ficha_reemplazada": "No se {e} nada: la página estaba desactualizada y alguna de las resoluciones elegidas "
+                         "se eliminó o no se pudo confirmar. Revisa la lista y vuelve a elegir.",
     "anadidas": "Añadiste {n} a «{ejercicio}».",
     "ya_estaban": "«{ejercicio}» ya tenía {n}; no se repite.",
     "movida": "Moviste la resolución a «{ejercicio}».",
@@ -354,8 +359,23 @@ def _proyecto_url(identificador, ancla=""):
     return reverse("calculadora:proyecto", args=[identificador]) + (f"#{ancla}" if ancla else "")
 
 
-def _ids(datos, campo="ids"):
+def _ids(datos, campo):
     return [i for i in (_entero(v) for v in datos.getlist(campo)) if i is not None]
+
+
+def _fichas(datos):
+    """{número: marca} de las resoluciones de un POST, o None si alguna no dice qué ficha espera.
+
+    Cada una llega como «número:marca» en un solo campo, desde la primera casilla hasta la confirmación:
+    el número solo no basta, porque SQLite da el de la última ficha borrada a la siguiente.
+    """
+    fichas = {}
+    for valor in datos.getlist("ids"):
+        numero, _, marca = valor.partition(":")
+        # SQLite guarda enteros de 64 bits: un número más largo no es de ninguna resolución.
+        if not (marca and numero.isdecimal() and len(numero) <= 18) or fichas.setdefault(int(numero), marca) != marca:
+            return None
+    return fichas
 
 
 def _lugar(cuaderno, valor):
@@ -429,7 +449,7 @@ def _aplicar(request):
     filtros = _filtros(QueryDict(datos.get("filtros", "")))
     # «accion:proyecto» deja que un botón lleve su proyecto (cambiar a otro abierto o cerrarlo).
     accion, _, objetivo = datos.get("accion", "").partition(":")
-    ids, identificador = _ids(datos), _entero(datos.get("id"))
+    identificador = _entero(datos.get("id"))
     proyecto = _entero(objetivo) if objetivo else _entero(datos.get("proyecto"))
     volver_cuaderno = _cuaderno_url(filtros)
     # Botones compactos de una sola acción: op = «mover:tabla:id:±1» o «incluir:tabla:id:0|1».
@@ -444,60 +464,20 @@ def _aplicar(request):
                     cuaderno.incluir(tabla, [objetivo], valor)
         return _destino(request, volver_cuaderno)
 
-    # Resoluciones: añadir a un ejercicio (otra referencia, sin copiar nada) o eliminar del todo.
-    if accion in ("anadir", "eliminar", "eliminar_confirmado") and not ids:
-        return _destino(request, volver_cuaderno, hecho="sin_seleccion")
-    if accion == "anadir":
-        # Con «marca» (la hoja de Estadística), comprobarla, crear el ejercicio y añadir son una sola
-        # escritura: una página vieja no puede añadir la ficha que heredó su número, tampoco a medias.
-        with cuaderno.transaccion() if "marca" in datos else nullcontext():
-            if "marca" in datos and (len(ids) != 1 or cuaderno.marca(ids[0]) != datos["marca"]):
-                return _destino(request, volver_cuaderno, hecho="ficha_reemplazada")
-            destino = _ejercicio_destino(cuaderno, datos)
-            nuevas = cuaderno.anadir(ids, destino)
-        if datos.get("volver_a") == "herramienta" and len(ids) == 1:
-            ficha = cuaderno.obtener(ids[0], documento=False)
-            enlace = ficha and url_reabrir(ficha["ruta"], ficha["id"])
-            if enlace:
-                ruta, _, ancla = enlace.partition("#")
-                return HttpResponseRedirect(f"{ruta}&tras=anadida&en={destino}#{ancla}")
-        return _destino(request, volver_cuaderno, hecho="anadidas" if nuevas else "ya_estaban",
-                        n=nuevas or len(ids), ejercicio=_nombre_de(cuaderno, destino))
-    if accion == "eliminar":
-        # Primero se confirma: eliminar no se puede deshacer y quita la resolución de todos sus lugares.
-        elegidas = [f for f in cuaderno.listar() if f["id"] in ids]
-        lugares = {}
-        nombres = {p["id"]: p["nombre"] for p in cuaderno.proyectos()}
-        por_id = {e["id"]: e for e in cuaderno.ejercicios()}
-        for r in cuaderno.referencias(resoluciones=ids):
-            e = por_id[r["ejercicio"]]
-            lugares.setdefault(r["id"], []).append(
-                f"{nombres[e['proyecto']]} › {organizacion.etiqueta(e)}" if e["proyecto"] else organizacion.etiqueta(e))
-        return {"confirmar": [f | {"lugares": lugares.get(f["id"], [])} for f in elegidas]}
-    if accion == "eliminar_confirmado":
-        cuaderno.eliminar(ids)
-        return _destino(request, volver_cuaderno, hecho="eliminadas", n=len(ids))
-
-    # Referencias: cada lugar donde se usa una resolución.
-    referencias = _ids(datos, "ref")
-    if accion in ("elegir_mover", "elegir_anadir") and ids:
-        return {"elegir": _elegir(cuaderno, ids[0], referencias[0] if referencias else None, accion[7:])}
-    if accion == "mover_referencia" and referencias:
-        destino = _ejercicio_destino(cuaderno, datos)
-        _, unidas = cuaderno.mover_referencias(referencias, destino)
-        return _destino(request, volver_cuaderno, hecho="unida" if unidas else "movida", ejercicio=_nombre_de(cuaderno, destino))
-    if accion == "desvincular" and referencias:
-        cuaderno.desvincular(referencias)
-        return _destino(request, volver_cuaderno, hecho="desvinculada")
+    if accion in SOBRE_FICHAS:
+        if "ids" not in datos and accion in ("anadir", "eliminar", "eliminar_confirmado"):
+            return _destino(request, volver_cuaderno, hecho="sin_seleccion")
+        fichas = _fichas(datos)
+        # Comprobar las fichas y cambiarlas es una sola escritura, y con una caducada no se aplica nada: una
+        # página vieja no alcanza a la que heredó su número ni deja un lote o un ejercicio nuevo a medias.
+        with cuaderno.transaccion():
+            if not fichas or any(cuaderno.marca(i) != marca for i, marca in fichas.items()):
+                return _destino(request, volver_cuaderno, hecho="ficha_reemplazada", e=SOBRE_FICHAS[accion])
+            return _sobre_fichas(request, cuaderno, datos, accion, list(fichas), volver_cuaderno)
     if accion == "colocar":
         return _colocar(request, cuaderno, datos, volver_cuaderno)
 
     nombre = _texto(datos.get("nombre"))
-    if accion == "renombrar" and identificador is not None:
-        if not nombre:
-            return _destino(request, volver_cuaderno, hecho="sin_nombre")
-        cuaderno.renombrar(identificador, nombre)
-        return _destino(request, volver_cuaderno, hecho="renombrada")
     marcados = _ids(datos, "sel")
     if accion == "eliminar_ejercicios" and marcados:
         return {"confirmar_ejercicios": [e | {"etiqueta": organizacion.etiqueta(e)} for e in cuaderno.ejercicios() if e["id"] in marcados]}
@@ -598,6 +578,54 @@ def _aplicar(request):
     return _destino(request, volver_cuaderno)
 
 
+def _sobre_fichas(request, cuaderno, datos, accion, ids, volver):
+    """Una acción de SOBRE_FICHAS con sus resoluciones ya confirmadas, dentro de la misma transacción."""
+    # Añadir a un ejercicio (otra referencia, sin copiar nada) o eliminar del todo.
+    if accion == "anadir":
+        destino = _ejercicio_destino(cuaderno, datos)
+        nuevas = cuaderno.anadir(ids, destino)
+        if datos.get("volver_a") == "herramienta" and len(ids) == 1:
+            ficha = cuaderno.obtener(ids[0], documento=False)
+            enlace = url_reabrir(ficha["ruta"], ficha["id"])
+            if enlace:
+                ruta, _, ancla = enlace.partition("#")
+                return HttpResponseRedirect(f"{ruta}&tras=anadida&en={destino}#{ancla}")
+        return _destino(request, volver, hecho="anadidas" if nuevas else "ya_estaban",
+                        n=nuevas or len(ids), ejercicio=_nombre_de(cuaderno, destino))
+    if accion == "eliminar":
+        # Primero se confirma: eliminar no se puede deshacer y quita la resolución de todos sus lugares.
+        elegidas = [f for f in cuaderno.listar() if f["id"] in ids]
+        lugares = {}
+        nombres = {p["id"]: p["nombre"] for p in cuaderno.proyectos()}
+        por_id = {e["id"]: e for e in cuaderno.ejercicios()}
+        for r in cuaderno.referencias(resoluciones=ids):
+            e = por_id[r["ejercicio"]]
+            lugares.setdefault(r["id"], []).append(
+                f"{nombres[e['proyecto']]} › {organizacion.etiqueta(e)}" if e["proyecto"] else organizacion.etiqueta(e))
+        return {"confirmar": [f | {"lugares": lugares.get(f["id"], [])} for f in elegidas]}
+    if accion == "eliminar_confirmado":
+        return _destino(request, volver, hecho="eliminadas", n=cuaderno.eliminar(ids))
+    if accion == "renombrar":
+        nombre = _texto(datos.get("nombre"))
+        if not nombre:
+            return _destino(request, volver, hecho="sin_nombre")
+        cuaderno.renombrar(ids[0], nombre)
+        return _destino(request, volver, hecho="renombrada")
+
+    # Referencias: cada lugar donde se usa una resolución.
+    referencias = _ids(datos, "ref")
+    if accion in ("elegir_mover", "elegir_anadir"):
+        return {"elegir": _elegir(cuaderno, ids[0], referencias[0] if referencias else None, accion[7:])}
+    if not referencias or not set(referencias) <= {r["ref"] for r in cuaderno.referencias(resoluciones=ids)}:
+        raise Conflicto("la resolución ya no está en ese lugar")
+    if accion == "mover_referencia":
+        destino = _ejercicio_destino(cuaderno, datos)
+        _, unidas = cuaderno.mover_referencias(referencias, destino)
+        return _destino(request, volver, hecho="unida" if unidas else "movida", ejercicio=_nombre_de(cuaderno, destino))
+    cuaderno.desvincular(referencias)
+    return _destino(request, volver, hecho="desvinculada")
+
+
 def _seccion_valida(cuaderno, proyecto, valor):
     """Una sección del proyecto, o None (sin sección) si no lo es."""
     seccion = _entero(valor)
@@ -665,8 +693,6 @@ def _colocar(request, cuaderno, datos, volver):
 def _elegir(cuaderno, resolucion, referencia, modo):
     """Paso previo a mover o añadir una resolución: dónde está y a qué ejercicio irá."""
     ficha = cuaderno.obtener(resolucion, documento=False)
-    if ficha is None:
-        raise Conflicto("la resolución ya no existe")
     nombres = {p["id"]: p["nombre"] for p in cuaderno.proyectos()}
     por_id = {e["id"]: e for e in cuaderno.ejercicios()}
     lugares = [r for r in cuaderno.referencias(resoluciones=[resolucion]) if r["ejercicio"] in por_id]
@@ -676,7 +702,7 @@ def _elegir(cuaderno, resolucion, referencia, modo):
         e = por_id[ejercicio]
         return f"{nombres[e['proyecto']]} › {organizacion.etiqueta(e)}" if e["proyecto"] else organizacion.etiqueta(e)
 
-    return {"id": resolucion, "nombre": ficha["nombre"], "ref": origen and origen["ref"],
+    return {"id": resolucion, "marca": ficha["marca"], "nombre": ficha["nombre"], "ref": origen and origen["ref"],
             "modo": "mover" if modo == "mover" and origen else "anadir",
             "origen": origen and lugar(origen["ejercicio"]), "origen_ejercicio": origen and origen["ejercicio"],
             "proyecto_origen": origen and por_id[origen["ejercicio"]]["proyecto"],

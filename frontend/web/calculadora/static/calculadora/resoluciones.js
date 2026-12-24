@@ -225,8 +225,8 @@
                 const acciones = document.querySelector("#resolucion-aviso .resolucion-aviso-acciones");
                 const otras = documento.querySelector("#resolucion-aviso .resolucion-aviso-acciones");
                 // Si el número de esta ficha ya es de otra, sus acciones no sustituyen a las de la página.
-                const marca = caja => caja.querySelector('[name="marca"]')?.value;
-                if (acciones && otras && (!marca(acciones) || !marca(otras) || marca(acciones) === marca(otras))) {
+                const ficha = caja => caja.querySelector('[name="ids"]')?.value;  // «número:marca»
+                if (acciones && otras && ficha(acciones) === ficha(otras)) {
                     acciones.replaceWith(otras); iniciarMenu(otras);
                 }
                 document.dispatchEvent(new CustomEvent("cuaderno:menu"));

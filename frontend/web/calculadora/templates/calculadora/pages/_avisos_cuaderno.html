@@ -19,7 +19,7 @@
         <div class="confirmation-body">
             <h2 id="eliminar-titulo" class="confirmation-title">¿Eliminar {% if confirmar|length == 1 %}esta resolución{% else %}estas {{ confirmar|length }} resoluciones{% endif %} del cuaderno?</h2>
             <ul class="cuaderno-confirmar">
-                {% for r in confirmar %}<li><input type="hidden" name="ids" value="{{ r.id }}"><strong>{{ r.nombre }}</strong>{% if r.lugares %}<span class="cuaderno-confirmar-lugares"> · se usa en {{ r.lugares|join:", " }}</span>{% else %}<span class="cuaderno-confirmar-lugares"> · suelta</span>{% endif %}</li>{% endfor %}
+                {% for r in confirmar %}<li><input type="hidden" name="ids" value="{{ r.id }}:{{ r.marca }}"><strong>{{ r.nombre }}</strong>{% if r.lugares %}<span class="cuaderno-confirmar-lugares"> · se usa en {{ r.lugares|join:", " }}</span>{% else %}<span class="cuaderno-confirmar-lugares"> · suelta</span>{% endif %}</li>{% endfor %}
             </ul>
             <p>Desaparecen del cuaderno y de todos los ejercicios y proyectos que las usan. No se puede deshacer. Si solo quieres quitarlas de un ejercicio, usa <strong>Desvincular</strong>; para dejarlas fuera del PDF, el icono del documento.</p>
             <div class="confirmation-actions">

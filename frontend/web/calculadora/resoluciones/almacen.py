@@ -145,8 +145,14 @@ _ESTADO = f"""
         ELSE 'ok'
     END
 """
+# Identidad de una ficha, no de su número. Una anterior a «instancia» se reconoce por fecha y huella;
+# ninguna nueva puede igualarla.
+_MARCA = """
+    COALESCE(CASE WHEN json_valid(documento) THEN NULLIF(CAST(json_extract(documento, '$.instancia') AS TEXT), '') END,
+             creado || ' ' || huella)
+"""
 _COLUMNAS = f"""
-    id, ruta, herramienta, nombre, creado, usado, {_ESTADO} AS estado,
+    id, ruta, herramienta, nombre, creado, usado, {_MARCA} AS marca, {_ESTADO} AS estado,
     CASE WHEN json_valid(documento) THEN json_extract(documento, '$.herramienta.esquema') END AS esquema,
     CASE WHEN json_valid(documento) THEN json_extract(documento, '$.resumen') END AS resumen,
     CASE WHEN ({_ESTADO}) = 'ok' THEN
@@ -207,14 +213,6 @@ def clave_numero(numero):
         return (1, ())
     return (0, tuple((0, int(parte), "") if parte.isdigit() else (1, 0, parte.casefold())
                      for parte in re.findall(r"\d+|\D+", numero)))
-
-
-_PARA_MARCA = ("creado, huella, CASE WHEN json_valid(documento) THEN json_extract(documento, '$.instancia') END AS instancia")
-
-
-def _marca(fila):
-    # Una ficha anterior a «instancia» se reconoce por fecha y huella; ninguna nueva puede igualarla.
-    return fila["instancia"] or f"{fila['creado']} {fila['huella']}"
 
 
 def ahora():
@@ -399,17 +397,17 @@ class Almacen:
         """Distingue esta ficha de cualquier otra que reciba después su mismo número: al borrar la última,
         SQLite lo reutiliza. No cambia en la vida de la ficha; None si no existe."""
         with self.conexion() as db:
-            fila = db.execute(f"SELECT {_PARA_MARCA} FROM resoluciones WHERE id = ?", (identificador,)).fetchone()
-        return fila and _marca(fila)
+            fila = db.execute(f"SELECT {_MARCA} FROM resoluciones WHERE id = ?", (identificador,)).fetchone()
+        return fila and fila[0]
 
     def editar_resultado(self, identificador, ruta, cambios, marca=None):
         """Cambia claves del resultado que escribe la persona (``Adaptador.editables``); lo calculado y la
         huella no se tocan. False si la resolución no existe, es de otra ruta o ya no es la de ``marca``."""
         with self.conexion() as db:
             db.execute("BEGIN IMMEDIATE")
-            fila = db.execute(f"SELECT documento, {_PARA_MARCA} FROM resoluciones WHERE id = ? AND ruta = ?",
+            fila = db.execute(f"SELECT documento, {_MARCA} AS marca FROM resoluciones WHERE id = ? AND ruta = ?",
                               (identificador, ruta)).fetchone()
-            if fila is None or marca is not None and marca != _marca(fila):
+            if fila is None or marca is not None and marca != fila["marca"]:
                 return False
             try:
                 doc = contrato.leer(fila["documento"])

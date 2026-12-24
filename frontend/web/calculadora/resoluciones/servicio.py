@@ -7,7 +7,6 @@ no calculan nada. Un fallo del cuaderno nunca impide mostrar el resultado.
 import logging
 import re
 import uuid
-from contextlib import nullcontext
 
 from django.http import QueryDict
 from django.urls import NoReverseMatch, reverse
@@ -21,7 +20,7 @@ LOG = logging.getLogger(__name__)
 # Como en Operaciones: varias expresiones de un mismo campo se separan por línea o por «;».
 _SEPARADORES = re.compile(r"[;\r\n]")
 NO_DISPONIBLE = "El cuaderno no está disponible en este momento; este resultado no se guardó. Tus resoluciones anteriores siguen a salvo."
-SIN_CONFIRMAR = "El cuaderno no está disponible en este momento y no se pudo confirmar la ficha de esta tabla."
+SIN_CONFIRMAR = "El cuaderno no está disponible en este momento y no se pudo confirmar la ficha de este resultado."
 
 
 def url_reabrir(ruta, identificador):
@@ -60,36 +59,34 @@ def nombre_por_defecto(herramienta, entrada):
     return nombre if len(nombre) <= 80 else nombre[:79] + "…"
 
 
-def _aviso(identificador, estado, marca=None, **extra):
+def _aviso(identificador, estado, marca, adaptador, **extra):
     """Lo que necesita el aviso de la página: la ficha, dónde se usa y a qué ejercicios añadirla.
 
-    ``marca`` es la de la ficha de la que salió una página con texto de la persona: otra ventana puede
-    borrarla y dar su número a una nueva. Se confirma al final, ya leído todo (una marca no vuelve); si
-    no es la misma, o no se puede leer, el aviso no lleva número ni acciones.
+    ``marca`` es la de la ficha de la que salió la página: otra ventana puede borrarla y dar su número a
+    una nueva. Se confirma al final, ya leído todo (una marca no vuelve); si no es la misma, o no se
+    puede leer, el aviso no lleva número ni acciones. ``con_texto``: la página guarda algo que la persona
+    escribe después de calcular, así que sus salidas no deben llevárselo.
     """
     from . import organizacion
 
-    datos = {"estado": estado, "id": identificador, **extra}
     try:
         cuaderno = almacen()
-        ficha = cuaderno.obtener(identificador, documento=False) if identificador else None
+        ficha = cuaderno.obtener(identificador, documento=False)
         ejercicios, proyectos = cuaderno.ejercicios(), cuaderno.proyectos()
-        referencias = cuaderno.referencias(resoluciones=[identificador]) if ficha else []
+        referencias = cuaderno.referencias(resoluciones=[identificador])
         _, activo = cuaderno.activo()
-        if marca is not None and cuaderno.marca(identificador) != marca:
+        if cuaderno.marca(identificador) != marca:
             return {"estado": "inexistente"}
     except AlmacenNoDisponible:
-        return datos if marca is None else {"estado": "no_disponible", "motivo": SIN_CONFIRMAR}
-    if ficha:
-        nombres = {p["id"]: p["nombre"] for p in proyectos}
-        lugares = [e for e in ejercicios if e["id"] in {r["ejercicio"] for r in referencias}]
-        datos.update(nombre=ficha["nombre"], resumen=ficha["resumen"], marca=marca,
-                     creado=ficha["creado"], fecha=organizacion.fecha(ficha["creado"]),
-                     ubicaciones=[e | {"corta": organizacion.corta(e), "etiqueta": organizacion.etiqueta(e),
-                                       "proyecto_nombre": nombres.get(e["proyecto"])} for e in lugares],
-                     en_activo=any(e["id"] == activo for e in lugares))
-    datos["disponible"] = True  # el cuaderno respondió: se puede elegir un destino
-    return datos
+        return {"estado": "no_disponible", "motivo": SIN_CONFIRMAR}
+    nombres = {p["id"]: p["nombre"] for p in proyectos}
+    lugares = [e for e in ejercicios if e["id"] in {r["ejercicio"] for r in referencias}]
+    return {"estado": estado, "id": identificador, "marca": marca, "con_texto": bool(adaptador.editables), **extra,
+            "nombre": ficha["nombre"], "resumen": ficha["resumen"],
+            "creado": ficha["creado"], "fecha": organizacion.fecha(ficha["creado"]),
+            "ubicaciones": [e | {"corta": organizacion.corta(e), "etiqueta": organizacion.etiqueta(e),
+                                 "proyecto_nombre": nombres.get(e["proyecto"])} for e in lugares],
+            "en_activo": any(e["id"] == activo for e in lugares)}
 
 
 def guardar(request, adaptador, contexto):
@@ -102,7 +99,6 @@ def guardar(request, adaptador, contexto):
     if adaptador.entrada is not None:
         entrada = adaptador.entrada(contexto, entrada)
     nombre = nombre_por_defecto(adaptador.nombre or herramienta.nombre, entrada)
-    marca = None
     try:
         grafica = adaptador.graficar(contexto)
         if adaptador.grafica is not None:
@@ -112,25 +108,23 @@ def guardar(request, adaptador, contexto):
             entrada=entrada, resultado=adaptador.datos(contexto),
             creado=ahora(), resumen=adaptador.resumir(contexto), grafica=grafica,
         )
-        if adaptador.editables:
-            # Identidad de esta alta, no de sus datos: solo se guarda si la ficha es nueva.
-            doc["instancia"] = uuid.uuid4().hex
+        # Identidad de esta alta, no de sus datos: solo se guarda si la ficha es nueva.
+        doc["instancia"] = uuid.uuid4().hex
         cuaderno = almacen()
-        # Con texto de la persona, el alta (o el reencuentro), la identidad de la ficha y su texto se leen
-        # en una sola escritura: el número no puede pasar a otra ficha entre medias.
-        with cuaderno.transaccion() if adaptador.editables else nullcontext():
+        # El alta (o el reencuentro), la identidad de la ficha y el texto de la persona se leen en una
+        # sola escritura: el número no puede pasar a otra ficha entre medias.
+        with cuaderno.transaccion():
             identificador, nueva = cuaderno.guardar(
                 huella=contrato.huella(herramienta.id, adaptador.esquema, entrada, adaptador.ignorar, ruta=ruta),
                 huella_anterior=contrato.huella(herramienta.id, adaptador.esquema, entrada, adaptador.ignorar),
                 ignorar=adaptador.ignorar,
                 ruta=ruta, herramienta=herramienta.id, nombre=nombre, documento=contrato.serializar(doc),
             )
-            if adaptador.editables:
-                marca = cuaderno.marca(identificador)
-                if not nueva:
-                    # Lo que la persona escribió sobre este mismo resultado se conserva y se muestra.
-                    guardado = contrato.leer(cuaderno.obtener(identificador)[1])["resultado"]
-                    contexto.update({clave: contrato.decodificar(guardado.get(clave)) for clave in adaptador.editables})
+            marca = cuaderno.marca(identificador)
+            if adaptador.editables and not nueva:
+                # Lo que la persona escribió sobre este mismo resultado se conserva y se muestra.
+                guardado = contrato.leer(cuaderno.obtener(identificador)[1])["resultado"]
+                contexto.update({clave: contrato.decodificar(guardado.get(clave)) for clave in adaptador.editables})
     except contrato.NoCodificable:
         LOG.exception("La resolución de %s no se pudo codificar.", ruta)
         return {"estado": "no_guardada", "motivo": "Esta resolución todavía no se puede guardar en el cuaderno."}
@@ -141,7 +135,7 @@ def guardar(request, adaptador, contexto):
     except AlmacenNoDisponible as error:
         LOG.warning("El cuaderno no estaba disponible al guardar: %s", error)
         return {"estado": "no_guardada", "motivo": NO_DISPONIBLE}
-    return _aviso(identificador, "guardada" if nueva else "existente", marca, url=url_reabrir(ruta, identificador))
+    return _aviso(identificador, "guardada" if nueva else "existente", marca, adaptador, url=url_reabrir(ruta, identificador))
 
 
 def leer(ficha, texto):
@@ -174,14 +168,9 @@ def leer(ficha, texto):
 
 def abrir(valor, resolver_match):
     """Lee la resolución pedida en ?resolucion=… sin decidir todavía cómo mostrarla."""
-    con_texto = getattr(registro.adaptador(resolver_match), "editables", ())
     try:
         identificador = int(valor)
-        cuaderno = almacen()
-        # Con texto de la persona, la marca es la del documento leído, no la que tenga después su número.
-        with cuaderno.transaccion() if con_texto else nullcontext():
-            encontrado = cuaderno.obtener(identificador)
-            marca = cuaderno.marca(identificador) if con_texto else None
+        encontrado = almacen().obtener(identificador)
     except ValueError:
         return {"estado": "inexistente"}
     except AlmacenNoDisponible as error:
@@ -189,7 +178,8 @@ def abrir(valor, resolver_match):
     if encontrado is None:
         return {"estado": "inexistente"}
     ficha, texto = encontrado
-    abierta = {"id": identificador, "ficha": ficha, "marca": marca}
+    # La marca es la del documento leído, no la que tenga después su número.
+    abierta = {"id": identificador, "ficha": ficha, "marca": ficha["marca"]}
     ruta = registro.ruta_canonica(resolver_match)
     if ficha["ruta"] != ruta:
         return abierta | {"estado": "otra_ruta", "url": url_reabrir(ficha["ruta"], identificador)}
@@ -222,7 +212,7 @@ def reabrir(abierta, adaptador, contexto):
         return {"estado": abierta["estado"], "motivo": abierta.get("motivo")}
     # Recién añadida desde el aviso de un cálculo: no es una consulta histórica («Desde tu cuaderno»).
     estado = "anadida" if abierta["estado"] == "abierta" and abierta.get("tras") == "anadida" else abierta["estado"]
-    aviso = _aviso(abierta["id"], estado, abierta["marca"], url=abierta.get("url"), motivo=abierta.get("motivo"))
+    aviso = _aviso(abierta["id"], estado, abierta["marca"], adaptador, url=abierta.get("url"), motivo=abierta.get("motivo"))
     if aviso["estado"] == "anadida":
         aviso["anadida_a"] = next((u for u in aviso.get("ubicaciones", ()) if str(u["id"]) == abierta.get("en")), None)
     return aviso
