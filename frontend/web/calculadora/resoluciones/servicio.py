@@ -166,8 +166,8 @@ def leer(ficha, texto):
         return "danado", doc, None
 
 
-def abrir(valor, resolver_match):
-    """Lee la resolución pedida en ?resolucion=… sin decidir todavía cómo mostrarla."""
+def abrir(valor, resolver_match, marca=None):
+    """Lee la resolución pedida en ?resolucion=… sin decidir todavía cómo mostrarla. Con ``marca``, solo esa ficha."""
     try:
         identificador = int(valor)
         encontrado = almacen().obtener(identificador)
@@ -175,7 +175,7 @@ def abrir(valor, resolver_match):
         return {"estado": "inexistente"}
     except AlmacenNoDisponible as error:
         return {"estado": "no_disponible", "motivo": str(error) if isinstance(error, AlmacenFuturo) else NO_DISPONIBLE}
-    if encontrado is None:
+    if encontrado is None or marca is not None and encontrado[0]["marca"] != marca:
         return {"estado": "inexistente"}
     ficha, texto = encontrado
     # La marca es la del documento leído, no la que tenga después su número.
@@ -210,10 +210,12 @@ def reabrir(abierta, adaptador, contexto):
             contexto["grafica_historica"] = True
     if "ficha" not in abierta:
         return {"estado": abierta["estado"], "motivo": abierta.get("motivo")}
-    # Recién añadida desde el aviso de un cálculo: no es una consulta histórica («Desde tu cuaderno»).
-    estado = "anadida" if abierta["estado"] == "abierta" and abierta.get("tras") == "anadida" else abierta["estado"]
-    aviso = _aviso(abierta["id"], estado, abierta["marca"], adaptador, url=abierta.get("url"), motivo=abierta.get("motivo"))
-    if aviso["estado"] == "anadida":
-        aviso["anadida_a"] = next((u for u in aviso.get("ubicaciones", ()) if str(u["id"]) == abierta.get("en")), None)
+    aviso = _aviso(abierta["id"], abierta["estado"], abierta["marca"], adaptador, url=abierta.get("url"), motivo=abierta.get("motivo"))
+    # Recién añadida desde el aviso de un cálculo: no es una consulta histórica («Desde tu cuaderno»). Solo se
+    # anuncia si sigue en ese ejercicio: la dirección se puede volver a abrir más tarde.
+    if aviso["estado"] == "abierta" and abierta.get("tras") == "anadida":
+        lugar = next((u for u in aviso["ubicaciones"] if str(u["id"]) == abierta.get("en")), None)
+        if lugar:
+            aviso.update(estado="anadida", anadida_a=lugar)
     return aviso
 

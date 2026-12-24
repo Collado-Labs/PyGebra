@@ -26,6 +26,7 @@ class Formularios(HTMLParser):
     def __init__(self, html):
         super().__init__()
         self.todos, self.abierto = [], None
+        self.lugares, self.botones, self.fila = {}, [], None  # filas ordenables y sus botones
         self.feed(html)
 
     def handle_starttag(self, etiqueta, atributos):
@@ -33,8 +34,17 @@ class Formularios(HTMLParser):
         if etiqueta == "form":
             self.abierto = {"atributos": a, "campos": []}
             self.todos.append(self.abierto)
+        elif etiqueta == "li" and "id" in a:
+            self.fila = a["id"]
+            self.lugares[self.fila] = a.get("data-id")
+        elif etiqueta == "button":
+            self.botones.append(a | {"fila": self.fila, "texto": ""})
         elif etiqueta == "input" and a.get("name") and self.abierto is not None and "form" not in a:
             self.abierto["campos"].append(a)
+
+    def handle_data(self, texto):
+        if self.botones:
+            self.botones[-1]["texto"] += texto
 
     def handle_endtag(self, etiqueta):
         if etiqueta == "form":
@@ -49,6 +59,17 @@ class Formularios(HTMLParser):
             if campo.get("type") == "hidden" or campo.get("type") == "checkbox" and campo.get("id") in marcadas:
                 envio.setdefault(campo["name"], []).append(campo.get("value", ""))
         return envio | escritos
+
+    def pulsar(self, referencia, rotulo):
+        """El envío de un botón de esa referencia («Subir», «En el documento»…), como sin JavaScript."""
+        boton = next(b for b in self.botones if b["fila"] == f"ref-{referencia}" and rotulo in b["texto"])
+        return self.datos(boton["form"], **{boton["name"]: boton["value"]})
+
+    def ordenar(self, referencia, **vecino):
+        """Lo que envía resoluciones.js al usar ↑ ↓ o al soltar un arrastre: ``antes=`` o ``despues=`` de otra."""
+        (sentido, otra), = vecino.items()
+        return self.datos("op", accion="colocar", tabla="referencias", id=self.lugares[f"ref-{referencia}"],
+                          **{sentido: self.lugares[f"ref-{otra}"]})
 
 
 class IdentidadBase(CuadernoTemporal, SimpleTestCase):
@@ -207,6 +228,10 @@ class PaginaViejaTests(IdentidadBase):
         mover = Formularios(self.enviar(menu | {"accion": "elegir_mover"}, url).content.decode()).datos("cuaderno-elegir")
         self.assertContains(self.enviar(mover | {"accion": "mover_referencia", "ejercicio": dos}, url), "Moviste la resolución")
         self.assertEqual([(r["id"], r["ejercicio"]) for r in almacen().referencias()], [(self.catorce, dos)])
+        # El menú de antes de mover decía «Uno»: ya no quita la referencia, que ahora está en «Dos».
+        self.assertContains(self.enviar(menu | {"accion": "desvincular"}, url), "No cambió nada")
+        self.assertEqual([(r["id"], r["ejercicio"]) for r in almacen().referencias()], [(self.catorce, dos)])
+        menu = self.pagina(url).datos(f"ubicar-ref-{referencia}")
         self.assertContains(self.enviar(menu | {"accion": "desvincular"}, url), "sigue en el cuaderno")
         self.assertEqual(almacen().referencias(), [])
 
@@ -248,6 +273,154 @@ class PaginaViejaTests(IdentidadBase):
         compuesta = self.vieja.post(f"{EXPORTAR}componer/", {"ids": elegidas["ids"], "titulo": "T", "nivel": "esencial",
                                                              "diseno": "compacto", "papel": "carta"})
         self.assertEqual((compuesta.status_code, compuesta.json()["estado"]), (409, "error"))
+
+
+class LugaresTests(IdentidadBase):
+    """7 y 14 en el ejercicio Uno: una página vieja no ordena, excluye, mueve ni quita otro lugar que ese."""
+
+    def setUp(self):
+        super().setUp()
+        self.proyecto = almacen().crear_proyecto("Práctica")
+        self.uno, self.dos = (almacen().crear_ejercicio(n, proyecto=self.proyecto) for n in ("Uno", "Dos"))
+        almacen().anadir([self.siete, self.catorce], self.uno)
+        self.url = f"/resoluciones/proyectos/{self.proyecto}/"
+        self.una, self.otra_ref = (r["ref"] for r in almacen().referencias())
+
+    def envios(self):
+        """Todo lo que la página ofrece sobre 14, o sobre 7 con 14 de vecina."""
+        pagina = self.pagina(self.url)
+        menu = pagina.datos(f"ubicar-ref-{self.otra_ref}")
+        dialogo = Formularios(self.enviar(menu | {"accion": "elegir_mover"}, self.url).content.decode())
+        return {
+            "↑ en 14": pagina.ordenar(self.otra_ref, antes=self.una),
+            "↓ en 7": pagina.ordenar(self.una, despues=self.otra_ref),
+            "Subir 14": pagina.pulsar(self.otra_ref, "Subir"),
+            "Bajar 7": pagina.pulsar(self.una, "Bajar"),
+            "Excluir 14": pagina.pulsar(self.otra_ref, "En el documento"),
+            "Desvincular 14": menu | {"accion": "desvincular"},
+            "Mover 14…": menu | {"accion": "elegir_mover"},
+            "Añadir 14 también a…": menu | {"accion": "elegir_anadir"},
+            "Mover 14 aquí": dialogo.datos("cuaderno-elegir", accion="mover_referencia", ejercicio=self.dos),
+            "Mover 14 a uno nuevo": dialogo.datos("cuaderno-elegir", accion="mover_referencia", ejercicio="nuevo",
+                                                 nombre_ejercicio="Vacío"),
+        }
+
+    def lugares(self):
+        return [(r["ref"], r["id"], r["ejercicio"], r["posicion"], r["incluir"]) for r in almacen().referencias()]
+
+    def rechazados(self, envios):
+        """Ninguno cambia nada, ni en las fichas ni en los ejercicios ni en las referencias, y la página lo dice."""
+        for nombre, datos in envios.items():
+            antes = self.estado()
+            with self.subTest(accion=nombre):
+                respuesta = self.enviar(datos, self.url)
+                self.assertEqual(self.estado(), antes)
+                self.assertRegex(respuesta.content.decode(), "No (cambió|se (movió|quitó|añadió)) nada: la página estaba desactualizada")
+                self.assertNotContains(respuesta, "data-confirmacion")
+
+    def sustituir(self, ejercicio):
+        """La otra ventana borra 14 y calcula 2026, que hereda el número de ficha y el de referencia."""
+        self.reemplazar()
+        almacen().anadir([self.catorce], ejercicio)
+        self.assertEqual(almacen().referencias(resoluciones=[self.catorce])[0]["ref"], self.otra_ref)
+
+    def test_la_sustituta_en_otro_ejercicio(self):
+        envios = self.envios()
+        self.sustituir(self.dos)
+        self.rechazados(envios)
+        self.assertEqual(self.lugares(), [(self.una, self.siete, self.uno, 1, 1), (self.otra_ref, self.catorce, self.dos, 1, 1)])
+
+    def test_la_sustituta_en_el_mismo_ejercicio(self):
+        envios = self.envios()
+        self.sustituir(self.uno)
+        self.rechazados(envios)
+
+    def test_la_misma_ficha_en_otro_ejercicio(self):
+        """La referencia sigue viva, con su número y su ficha, pero la otra ventana la llevó a Dos."""
+        envios = self.envios()
+        menu = self.pagina(self.url).datos(f"ubicar-ref-{self.otra_ref}")
+        almacen().mover_referencias([self.otra_ref], self.dos)
+        self.rechazados(envios)
+        # Eliminar la resolución no depende del lugar: pide confirmación y dice dónde está ahora.
+        self.assertContains(self.enviar(menu | {"accion": "eliminar"}, self.url), "se usa en Práctica › Dos")
+
+    def test_la_referencia_heredada_por_otra_ficha_viva(self):
+        envios = self.envios()
+        almacen().desvincular([self.otra_ref])
+        self.rechazados(envios)  # el lugar ya no existe
+        almacen().anadir([self.convertir(21)], self.uno)
+        self.assertEqual(self.lugares()[1][0], self.otra_ref)
+        self.rechazados(envios)
+
+    def test_lo_que_no_cambio_sigue_funcionando_en_la_pagina_vieja(self):
+        excluir = self.pagina(self.url).pulsar(self.una, "En el documento")
+        self.sustituir(self.dos)
+        self.assertNotContains(self.enviar(excluir, self.url), "No cambió nada")
+        self.assertEqual(self.lugares(), [(self.una, self.siete, self.uno, 1, 0), (self.otra_ref, self.catorce, self.dos, 1, 1)])
+
+    def test_las_acciones_legitimas(self):
+        subida, bajada = [self.catorce, self.siete], [self.siete, self.catorce]
+        for nombre, esperado, datos in (
+                ("↑", subida, lambda p: p.ordenar(self.otra_ref, antes=self.una)),
+                ("↓", bajada, lambda p: p.ordenar(self.otra_ref, despues=self.una)),
+                ("Subir", subida, lambda p: p.pulsar(self.otra_ref, "Subir")),
+                ("Bajar", bajada, lambda p: p.pulsar(self.otra_ref, "Bajar"))):
+            with self.subTest(accion=nombre):
+                self.assertNotContains(self.enviar(datos(self.pagina(self.url)), self.url), "No cambió nada")
+                self.assertEqual([r["id"] for r in almacen().referencias() if r["ejercicio"] == self.uno], esperado)
+        for rotulo, incluida in (("En el documento", 0), ("Fuera", 1)):
+            self.enviar(self.pagina(self.url).pulsar(self.otra_ref, rotulo), self.url)
+            self.assertEqual([r["incluir"] for r in almacen().referencias(resoluciones=[self.catorce])], [incluida])
+        self.assertContains(self.enviar(self.envios()["Mover 14 aquí"], self.url), "Moviste la resolución a «Dos»")
+        self.assertEqual(self.lugares(), [(self.una, self.siete, self.uno, 1, 1), (self.otra_ref, self.catorce, self.dos, 1, 1)])
+        # Solo en su ejercicio: no hay a quién pedirle el sitio.
+        self.assertFalse([b for b in self.pagina(self.url).botones
+                          if b["fila"] == f"ref-{self.una}" and b["texto"].strip() in ("Subir", "Bajar")])
+
+    def test_ordenar_nunca_cambia_de_ejercicio(self):
+        """Dos lugares vigentes de ejercicios distintos: ordenar no es otra forma de mover."""
+        almacen().mover_referencias([self.otra_ref], self.dos)
+        pagina = self.pagina(self.url)
+        self.rechazados({"↑": pagina.ordenar(self.otra_ref, antes=self.una), "↓": pagina.ordenar(self.una, despues=self.otra_ref)})
+        self.assertFalse(almacen().colocar("referencias", self.una, antes=self.otra_ref))
+
+    def test_envios_incompletos_o_sin_identidad(self):
+        propio, vecino = (self.pagina(self.url).lugares[f"ref-{r}"] for r in (self.otra_ref, self.una))
+        colocar = {"accion": "colocar", "tabla": "referencias", "id": propio}
+        partes = propio.split(":")
+        self.rechazados({
+            "sin vecino": colocar, "vecino solo con número": colocar | {"antes": self.una},
+            "propio solo con número": colocar | {"id": self.otra_ref, "antes": vecino}, "él mismo": colocar | {"antes": propio},
+            "otro ejercicio": colocar | {"id": ":".join([partes[0], str(self.dos), *partes[2:]]), "antes": vecino},
+            "otra marca": colocar | {"id": ":".join([*partes[:3], "x"]), "antes": vecino},
+            "mover sin vecino": {"op": f"mover:referencias:{propio}:-1"}, "incluir con número": {"op": f"incluir:referencias:{self.otra_ref}:0"},
+            "número enorme": {"op": f"incluir:referencias:{'9' * 30}:1:1:x:0"},
+            "lote con uno caducado": {"accion": "desvincular", "ref": [vecino, f"{propio}x"],
+                                      "ids": [f"{i}:{almacen().marca(i)}" for i in (self.siete, self.catorce)]},
+        })
+
+
+class VueltaALaHerramientaTests(IdentidadBase):
+    """«Añadida a…» se lee en la dirección a la que vuelve la herramienta, que se puede abrir más tarde."""
+
+    def test_solo_anuncia_lo_que_sigue_siendo_cierto(self):
+        meta = almacen().crear_ejercicio("Meta")
+        aviso = Formularios(self.vieja.get(f"{ROMANOS}?resolucion={self.catorce}").content.decode())
+        respuesta = self.vieja.post(CUADERNO, aviso.datos("resolucion-agrupar-form", ejercicio=meta))
+        vuelta = respuesta["Location"].split("#")[0]
+        self.assertContains(self.vieja.get(vuelta), "Añadida a Meta")
+        almacen().desvincular([almacen().referencias()[0]["ref"]])
+        pagina = self.vieja.get(vuelta)
+        self.assertContains(pagina, "Desde tu cuaderno")
+        self.assertNotContains(pagina, "Añadida")
+        for referencias in (0, 1):
+            with self.subTest(referencias=referencias):
+                self.reemplazar(2026 + referencias)
+                almacen().anadir([self.catorce][:referencias], meta)
+                pagina = self.vieja.get(vuelta)
+                self.assertContains(pagina, "Esa resolución ya no está en tu cuaderno")
+                for falso in ("Añadida", "MMXXVI"):
+                    self.assertNotContains(pagina, falso)
 
 
 class EnvioInvalidoTests(IdentidadBase):
@@ -304,7 +477,7 @@ class FichaHistoricaTests(IdentidadBase):
 class DosConexionesTests(IdentidadBase):
     """La otra ventana llega entre la comprobación y la escritura: debe esperar a que termine."""
 
-    def interrumpir(self, metodo, datos):
+    def interrumpir(self, metodo, datos, ruta=CUADERNO, ejercicio=None):
         real, eliminar = getattr(Almacen, metodo), Almacen.eliminar
         ajena, intrusos = Almacen(self.archivo), []
 
@@ -312,6 +485,8 @@ class DosConexionesTests(IdentidadBase):
             eliminar(ajena, [self.catorce])
             ajena.guardar(huella="nueva", ruta="conversion-romanos", herramienta="conversion-romanos",
                           nombre="Romanos · 2026", documento='{"contrato": "ajeno"}')
+            if ejercicio:
+                ajena.anadir([self.catorce], ejercicio)
 
         def pausa(cuaderno, *args, **kwargs):
             if not intrusos:
@@ -321,7 +496,7 @@ class DosConexionesTests(IdentidadBase):
             return real(cuaderno, *args, **kwargs)
 
         with patch.object(Almacen, metodo, pausa):
-            respuesta = self.enviar(datos)
+            respuesta = self.enviar(datos, ruta)
             intrusos[0].join(10)
         self.assertFalse(intrusos[0].is_alive())
         return respuesta
@@ -344,6 +519,25 @@ class DosConexionesTests(IdentidadBase):
                 self.interrumpir("anadir", self.seleccion(self.catorce, accion="anadir", **destino))
                 self.assertEqual(self.nombres()[self.catorce], "2026")
                 self.assertEqual(almacen().referencias(), [])
+
+
+    def test_lugares(self):
+        """Ordenar, excluir, mover y quitar terminan sobre 14; 2026 llega después y queda como la dejó su ventana."""
+        proyecto = almacen().crear_proyecto("Práctica")
+        uno, dos = (almacen().crear_ejercicio(n, proyecto=proyecto) for n in ("Uno", "Dos"))
+        url = f"/resoluciones/proyectos/{proyecto}/"
+        for metodo, accion in (("colocar", lambda p: p.ordenar(2, antes=1)), ("colocar", lambda p: p.ordenar(1, despues=2)),
+                               ("colocar", lambda p: p.pulsar(2, "Subir")), ("incluir", lambda p: p.pulsar(2, "En el documento")),
+                               ("desvincular", lambda p: p.datos("ubicar-ref-2", accion="desvincular")),
+                               ("mover_referencias", lambda p: p.datos("ubicar-ref-2", accion="mover_referencia", ejercicio=dos))):
+            almacen().eliminar([self.siete, self.catorce])
+            self.assertEqual([self.convertir(7), self.convertir(14)], [self.siete, self.catorce])
+            almacen().anadir([self.siete, self.catorce], uno)
+            datos = accion(self.pagina(url))
+            with self.subTest(metodo=metodo, datos=datos):
+                self.assertNotContains(self.interrumpir(metodo, datos, url, dos), "No cambió nada")
+                self.assertEqual({(r["id"], r["ejercicio"], r["incluir"]) for r in almacen().referencias()},
+                                 {(self.siete, uno, 1), (self.catorce, dos, 1)})
 
 
 class SegundaHerramientaConTextoTests(IdentidadBase):

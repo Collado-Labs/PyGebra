@@ -45,6 +45,8 @@ SOBRE_FICHAS = {
     "anadir": "añadió", "eliminar": "eliminó", "eliminar_confirmado": "eliminó", "renombrar": "cambió",
     "elegir_anadir": "añadió", "elegir_mover": "movió", "mover_referencia": "movió", "desvincular": "quitó",
 }
+LUGAR_CADUCADO = ("No cambió nada: la página estaba desactualizada y alguna de esas resoluciones se eliminó o cambió de "
+                  "lugar. Revisa la lista y vuelve a elegir.")
 HECHOS = {
     "ficha_reemplazada": "No se {e} nada: la página estaba desactualizada y alguna de las resoluciones elegidas "
                          "se eliminó o no se pudo confirmar. Revisa la lista y vuelve a elegir.",
@@ -257,6 +259,9 @@ def _proyecto(identificador, vista):
         r["otras"] = usos.get(r["id"], 1) - 1
     grupos = organizacion.arbol(proyecto, ejercicios, secciones, referencias)
     todos = [e for g in grupos for e in g["ejercicios"]]
+    for ejercicio in todos:  # «Subir» y «Bajar» dicen junto a qué vecino, no solo en qué sentido
+        for previa, siguiente in zip(ejercicio["resoluciones"], ejercicio["resoluciones"][1:]):
+            previa["siguiente"], siguiente["anterior"] = siguiente["lugar"], previa["lugar"]
     activo_proyecto, activo_ejercicio = cuaderno.activo()
     progreso = organizacion.progreso(todos, proyecto["objetivo"])
     documento = organizacion.documento(proyecto, ejercicios, secciones, referencias)
@@ -378,6 +383,19 @@ def _fichas(datos):
     return fichas
 
 
+def _lugares(cuaderno, lugares):
+    """Las referencias de esos «referencia:ejercicio:ficha:marca» (Almacen.lugar), si todos siguen como los
+    mostraba la página. Basta uno que no para no cambiar nada: Conflicto, dentro de la transacción que escribe.
+    """
+    referencias = []
+    for lugar in lugares:
+        numero = (lugar or "").partition(":")[0]
+        if not (numero.isdecimal() and len(numero) <= 18) or cuaderno.lugar(int(numero)) != lugar:
+            raise Conflicto(LUGAR_CADUCADO)
+        referencias.append(int(numero))
+    return referencias
+
+
 def _lugar(cuaderno, valor):
     """«p:<proyecto>:s:<sección|nueva|>» (components/destino.html) → (proyecto, sección) válidos.
 
@@ -439,7 +457,7 @@ def _accion(request):
     try:
         return _aplicar(request)
     except Conflicto as error:
-        motivo = str(error) if str(error).startswith(("No hay", "Un ejercicio")) else ""
+        motivo = str(error) if str(error).startswith(("No hay", "Un ejercicio", LUGAR_CADUCADO)) else ""
         return _destino(request, reverse("calculadora:resoluciones"), **(
             {"hecho": "motivo", "e": motivo} if motivo else {"hecho": "conflicto"}))
 
@@ -452,16 +470,20 @@ def _aplicar(request):
     identificador = _entero(datos.get("id"))
     proyecto = _entero(objetivo) if objetivo else _entero(datos.get("proyecto"))
     volver_cuaderno = _cuaderno_url(filtros)
-    # Botones compactos de una sola acción: op = «mover:tabla:id:±1» o «incluir:tabla:id:0|1».
+    # Botones compactos de una sola acción: op = «mover:tabla:id:±1» o «incluir:tabla:id:0|1». El id de una
+    # referencia es su lugar; para ordenarla hace falta también el del vecino (_ordenar_referencia).
     if datos.get("op"):
-        partes = datos["op"].split(":")
-        if len(partes) == 4 and partes[0] in ("mover", "incluir") and _entero(partes[2]) is not None:
-            tabla, objetivo, valor = partes[1], int(partes[2]), _entero(partes[3])
-            if tabla in ("ejercicios", "referencias", "secciones") and valor is not None:
-                if partes[0] == "mover":
-                    cuaderno.mover(tabla, objetivo, -1 if valor < 0 else 1)
-                else:
-                    cuaderno.incluir(tabla, [objetivo], valor)
+        operacion, tabla, resto = (datos["op"].split(":", 2) + ["", ""])[:3]
+        objetivo, _, valor = resto.rpartition(":")
+        numero, valor = _entero(objetivo), _entero(valor)
+        if tabla == "referencias" and valor is not None:
+            with cuaderno.transaccion():
+                cuaderno.incluir(tabla, _lugares(cuaderno, [objetivo if operacion == "incluir" else None]), valor)
+        elif tabla in ("ejercicios", "secciones") and numero is not None and valor is not None:
+            if operacion == "mover":
+                cuaderno.mover(tabla, numero, -1 if valor < 0 else 1)
+            elif operacion == "incluir":
+                cuaderno.incluir(tabla, [numero], valor)
         return _destino(request, volver_cuaderno)
 
     if accion in SOBRE_FICHAS:
@@ -476,6 +498,8 @@ def _aplicar(request):
             return _sobre_fichas(request, cuaderno, datos, accion, list(fichas), volver_cuaderno)
     if accion == "colocar":
         return _colocar(request, cuaderno, datos, volver_cuaderno)
+    if accion in ("antes", "despues"):  # sin JavaScript: el botón lleva el vecino y su formulario, el lugar propio
+        return _ordenar_referencia(request, cuaderno, datos.get("ref"), accion, objetivo, volver_cuaderno)
 
     nombre = _texto(datos.get("nombre"))
     marcados = _ids(datos, "sel")
@@ -589,7 +613,9 @@ def _sobre_fichas(request, cuaderno, datos, accion, ids, volver):
             enlace = url_reabrir(ficha["ruta"], ficha["id"])
             if enlace:
                 ruta, _, ancla = enlace.partition("#")
-                return HttpResponseRedirect(f"{ruta}&tras=anadida&en={destino}#{ancla}")
+                # Con su marca: si se abre más tarde, la página solo anuncia lo que siga siendo cierto.
+                tras = urlencode({"tras": "anadida", "en": destino, "marca": ficha["marca"]})
+                return HttpResponseRedirect(f"{ruta}&{tras}#{ancla}")
         return _destino(request, volver, hecho="anadidas" if nuevas else "ya_estaban",
                         n=nuevas or len(ids), ejercicio=_nombre_de(cuaderno, destino))
     if accion == "eliminar":
@@ -612,12 +638,13 @@ def _sobre_fichas(request, cuaderno, datos, accion, ids, volver):
         cuaderno.renombrar(ids[0], nombre)
         return _destino(request, volver, hecho="renombrada")
 
-    # Referencias: cada lugar donde se usa una resolución.
-    referencias = _ids(datos, "ref")
+    # Referencias: cada lugar donde se usa una resolución, en el ejercicio en que la mostraba la página.
+    referencias = _lugares(cuaderno, datos.getlist("ref"))
+    if not (referencias or accion == "elegir_anadir") or not set(referencias) <= {
+            r["ref"] for r in cuaderno.referencias(resoluciones=ids)}:
+        raise Conflicto(LUGAR_CADUCADO)
     if accion in ("elegir_mover", "elegir_anadir"):
         return {"elegir": _elegir(cuaderno, ids[0], referencias[0] if referencias else None, accion[7:])}
-    if not referencias or not set(referencias) <= {r["ref"] for r in cuaderno.referencias(resoluciones=ids)}:
-        raise Conflicto("la resolución ya no está en ese lugar")
     if accion == "mover_referencia":
         destino = _ejercicio_destino(cuaderno, datos)
         _, unidas = cuaderno.mover_referencias(referencias, destino)
@@ -678,7 +705,10 @@ def _ubicar(cuaderno, ejercicio, ubicacion, anterior):
 def _colocar(request, cuaderno, datos, volver):
     """Arrastrar o mover con el teclado: «antes» o «después» de un hermano, o al final de una sección."""
     tabla, objetivo = datos.get("tabla"), _entero(datos.get("id"))
-    if tabla not in ("ejercicios", "secciones", "referencias") or objetivo is None:
+    if tabla == "referencias":
+        sentido = "antes" if "antes" in datos else "despues"
+        return _ordenar_referencia(request, cuaderno, datos.get("id"), sentido, datos.get(sentido), volver)
+    if tabla not in ("ejercicios", "secciones") or objetivo is None:
         return _destino(request, volver)
     opciones = {"antes": _entero(datos.get("antes")), "despues": _entero(datos.get("despues"))}
     if tabla == "ejercicios" and opciones["antes"] is None and opciones["despues"] is None and "seccion" in datos:
@@ -686,7 +716,17 @@ def _colocar(request, cuaderno, datos, volver):
         if ejercicio is None or ejercicio["proyecto"] is None:
             return _destino(request, volver)
         opciones["seccion"] = _seccion_valida(cuaderno, ejercicio["proyecto"], datos.get("seccion"))
-    cuaderno.colocar(tabla, objetivo, **opciones)
+    if not cuaderno.colocar(tabla, objetivo, **opciones):
+        return _destino(request, volver, hecho="conflicto")
+    return _destino(request, volver)
+
+
+def _ordenar_referencia(request, cuaderno, lugar, sentido, vecino, volver):
+    """Coloca una referencia antes o después de otra del mismo ejercicio; las dos deben seguir donde estaban."""
+    with cuaderno.transaccion():
+        propia, otra = _lugares(cuaderno, [lugar, vecino])
+        if not cuaderno.colocar("referencias", propia, **{sentido: otra}):
+            raise Conflicto(LUGAR_CADUCADO)
     return _destino(request, volver)
 
 
@@ -702,7 +742,7 @@ def _elegir(cuaderno, resolucion, referencia, modo):
         e = por_id[ejercicio]
         return f"{nombres[e['proyecto']]} › {organizacion.etiqueta(e)}" if e["proyecto"] else organizacion.etiqueta(e)
 
-    return {"id": resolucion, "marca": ficha["marca"], "nombre": ficha["nombre"], "ref": origen and origen["ref"],
+    return {"id": resolucion, "marca": ficha["marca"], "nombre": ficha["nombre"], "lugar": origen and origen["lugar"],
             "modo": "mover" if modo == "mover" and origen else "anadir",
             "origen": origen and lugar(origen["ejercicio"]), "origen_ejercicio": origen and origen["ejercicio"],
             "proyecto_origen": origen and por_id[origen["ejercicio"]]["proyecto"],

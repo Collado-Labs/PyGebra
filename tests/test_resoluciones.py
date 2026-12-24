@@ -93,6 +93,11 @@ def elegidas(*ids):
     return [f"{i}:{modulo_almacen.almacen().marca(i)}" for i in ids]
 
 
+def lugar(referencia):
+    """Ese lugar tal como lo envía la página: «referencia:ejercicio:ficha:marca»."""
+    return modulo_almacen.almacen().lugar(referencia)
+
+
 class CuadernoTemporal:
     """Cada prueba usa su propio archivo; la caché de almacenes no se comparte entre ellas."""
 
@@ -836,7 +841,7 @@ class CuadernoTests(CuadernoTemporal, SimpleTestCase):
         self.accion(accion="anadir", ids=elegidas(self.ids["secante"]), ejercicio="nuevo", nombre_ejercicio="  ")
         self.assertEqual(modulo_almacen.almacen().ejercicios()[-1]["nombre"], "Ejercicio 2")
         referencia = modulo_almacen.almacen().referencias(resoluciones=[self.ids["secante"]])[0]["ref"]
-        self.assertContains(self.accion(accion="desvincular", ref=referencia, ids=elegidas(self.ids["secante"])), "sigue en el cuaderno")
+        self.assertContains(self.accion(accion="desvincular", ref=lugar(referencia), ids=elegidas(self.ids["secante"])), "sigue en el cuaderno")
         self.assertEqual(modulo_almacen.almacen().referencias(resoluciones=[self.ids["secante"]]), [])
 
     def test_buscar_y_filtrar(self):
@@ -1290,7 +1295,7 @@ class ProyectosTests(CuadernoTemporal, SimpleTestCase):
         primero, _, tercero = (self.ejercicio(n) for n in "123")
         ids = [self.resolver(ruta, primero) for ruta in ("matriz-inversa", "determinantes")]
         excluida = next(r["ref"] for r in self.cuaderno.referencias() if r["id"] == ids[1])
-        self.accion(op=f"incluir:referencias:{excluida}:0")
+        self.accion(op=f"incluir:referencias:{lugar(excluida)}:0")
         self.accion(op=f"incluir:ejercicios:{tercero}:0")
         self.reiniciar()
         contexto = self.cliente.get(self.url).context_data
@@ -1312,7 +1317,8 @@ class ProyectosTests(CuadernoTemporal, SimpleTestCase):
                                        cuaderno.referencias(proyecto=self.proyecto))
         self.assertEqual([[r["id"] for r in e["resoluciones"]] for g in arbol for e in g["ejercicios"]], [[ids[0]]])
         # Reordenar resoluciones dentro del ejercicio también persiste.
-        self.accion(op=f"mover:referencias:{excluida}:-1")
+        primera = next(r["ref"] for r in self.cuaderno.referencias() if r["id"] == ids[0])
+        self.accion(accion=f"antes:{lugar(primera)}", ref=lugar(excluida))
         primero_pagina = self.cliente.get(self.url).context_data["grupos"][0]["ejercicios"][0]
         self.assertEqual([r["id"] for r in primero_pagina["resoluciones"]], [ids[1], ids[0]])
 
@@ -1325,7 +1331,7 @@ class ProyectosTests(CuadernoTemporal, SimpleTestCase):
         self.cliente.post("/resoluciones/", {"accion": "anadir", "ids": elegidas(resolucion), "ejercicio": self.ejercicio("7", guia)})
         self.assertEqual(len(self.cuaderno.listar()), 1)  # un solo documento
         aqui, alli = (next(r["ref"] for r in self.cuaderno.referencias(proyecto=p)) for p in (self.proyecto, guia))
-        self.accion(op=f"incluir:referencias:{alli}:0")  # excluida en la guía...
+        self.accion(op=f"incluir:referencias:{lugar(alli)}:0")  # excluida en la guía...
         self.assertEqual(self.cliente.get(self.url).context_data["borrador"]["resoluciones"], 1)  # ...no aquí
         pagina = self.cliente.get(self.url)
         self.assertContains(pagina, "también en 1 lugar más")
@@ -1333,11 +1339,11 @@ class ProyectosTests(CuadernoTemporal, SimpleTestCase):
         self.accion(accion="anadir", ids=elegidas(resolucion), ejercicio=self.ejercicio("2"))
         self.assertEqual(len(self.cuaderno.referencias(proyecto=self.proyecto)), 2)
         self.assertContains(self.accion(accion="anadir", ids=elegidas(resolucion), ejercicio="99999"), "No hay ningún ejercicio elegido")
-        self.accion(accion="mover_referencia", ref=aqui, ids=elegidas(resolucion), ejercicio=self.ejercicio("2"))
+        self.accion(accion="mover_referencia", ref=lugar(aqui), ids=elegidas(resolucion), ejercicio=self.ejercicio("2"))
         self.assertEqual([r["ejercicio"] for r in self.cuaderno.referencias(proyecto=self.proyecto)], [self.ejercicio("2")])
         # Desvincular conserva las demás referencias y el documento; eliminar pide confirmación y dice dónde se usa.
         self.accion(accion="desvincular", ids=elegidas(resolucion),
-                    ref=self.cuaderno.referencias(proyecto=self.proyecto)[0]["ref"])
+                    ref=lugar(self.cuaderno.referencias(proyecto=self.proyecto)[0]["ref"]))
         self.assertEqual([r["ref"] for r in self.cuaderno.referencias()], [alli])
         confirmacion = self.accion(accion="eliminar", ids=elegidas(resolucion))
         self.assertContains(confirmacion, "se usa en Guía 2 › Ejercicio 7")
@@ -1355,7 +1361,7 @@ class ProyectosTests(CuadernoTemporal, SimpleTestCase):
         inversa = self.resolver("matriz-inversa", self.ejercicio("20"))
         aqui = self.cuaderno.referencias(proyecto=self.proyecto)[0]["ref"]
         # Paso previo: muestra dónde está y ofrece el selector jerárquico (sin el ejercicio de origen).
-        paso = self.accion(accion="elegir_anadir", ids=elegidas(inversa), ref=aqui)
+        paso = self.accion(accion="elegir_anadir", ids=elegidas(inversa), ref=lugar(aqui))
         elegir = paso.context_data["elegir"]
         self.assertEqual((elegir["modo"], elegir["origen"]), ("anadir", "Práctica de matrices › Ejercicio 20"))
         self.assertContains(paso, 'data-destino="ejercicio"')
@@ -1367,14 +1373,14 @@ class ProyectosTests(CuadernoTemporal, SimpleTestCase):
         self.assertEqual(len(self.cuaderno.listar()), 1)
         # Excluir la referencia de un proyecto no toca la del otro.
         alli = self.cuaderno.referencias(proyecto=metodos)[0]["ref"]
-        self.accion(op=f"incluir:referencias:{alli}:0")
+        self.accion(op=f"incluir:referencias:{lugar(alli)}:0")
         self.assertEqual({r["ref"]: r["incluir"] for r in self.cuaderno.referencias()}, {aqui: 1, alli: 0})
         # Mover solo la referencia elegida al ejercicio sin número; la otra sigue en su sitio.
-        self.assertEqual(self.accion(accion="elegir_mover", ids=elegidas(inversa), ref=aqui).context_data["elegir"]["modo"], "mover")
-        self.accion(accion="mover_referencia", ref=aqui, ids=elegidas(inversa), ejercicio=sin_numero)
+        self.assertEqual(self.accion(accion="elegir_mover", ids=elegidas(inversa), ref=lugar(aqui)).context_data["elegir"]["modo"], "mover")
+        self.accion(accion="mover_referencia", ref=lugar(aqui), ids=elegidas(inversa), ejercicio=sin_numero)
         self.assertEqual({r["ref"]: r["ejercicio"] for r in self.cuaderno.referencias()}, {aqui: sin_numero, alli: self.ejercicio("20", metodos)})
         # Mover a un ejercicio que ya la tiene la une sin perder la inclusión del destino.
-        self.accion(accion="mover_referencia", ref=aqui, ids=elegidas(inversa), ejercicio=self.ejercicio("20", metodos))
+        self.accion(accion="mover_referencia", ref=lugar(aqui), ids=elegidas(inversa), ejercicio=self.ejercicio("20", metodos))
         self.assertEqual([(r["ref"], r["incluir"]) for r in self.cuaderno.referencias()], [(alli, 0)])
         # Un ejercicio nuevo en otro proyecto y sección, creado desde el mismo selector.
         self.cuaderno.crear_seccion(metodos, "Raíces")

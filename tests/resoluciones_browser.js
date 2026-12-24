@@ -149,11 +149,12 @@
     ];
 
     // Dos ventanas: SQLite reutiliza el número de la última ficha borrada; la página vieja no debe alcanzar a la nueva.
+    const leer = async ruta => new DOMParser().parseFromString(await (await fetch(ruta)).text(), "text/html");
+    const vigentes = async (ruta = "/resoluciones/") => [...new Set([...(await leer(ruta)).querySelectorAll('.hoja [name="ids"], form [name="ids"]')]
+        .map(i => i.value))].sort((a, b) => parseInt(b) - parseInt(a));
+    const anotar = numero => enviar("/romanos/conversion/", {direccion: "decimal_a_romano", numero});
     for (const sinJS of [false, true]) {
         casos.push([`Página vieja${sinJS ? " sin JavaScript" : ""}: borrar, añadir y renombrar no alcanzan a la ficha que heredó el número`, {sinJS}, async (w, frame) => {
-            const vigentes = async () => [...new DOMParser().parseFromString(await (await fetch("/resoluciones/")).text(), "text/html")
-                .querySelectorAll('.hoja-entrada input[name="ids"]')].map(i => i.value).sort((a, b) => parseInt(b) - parseInt(a));
-            const anotar = numero => enviar("/romanos/conversion/", {direccion: "decimal_a_romano", numero});
             // La otra ventana: elimina la última ficha y anota otra.
             const reemplazar = async numero => {
                 const [vieja] = await vigentes();
@@ -190,6 +191,108 @@
             w = await elegir(w, "eliminar");
             w = await navegar(frame, w => q(w, '.confirmation [value="eliminar_confirmado"]').click());
             igual(anuncio(w), "Eliminaste 1 resolución del cuaderno.");
+        }]);
+    }
+
+    // Lo mismo dentro de un proyecto: 7 y 14 en el Ej. 1; la otra ventana cambia 14 por 2026, que va al Ej. 2 con su
+    // número de ficha y de referencia, o lleva la propia 14 al Ej. 2.
+    const enProyecto = async frame => {
+        await reiniciar();
+        const id = await proyectoDePrueba(2);
+        const url = `/resoluciones/proyectos/${id}/`;
+        const [uno, dos] = (await (await fetch(`${url}seleccion/?numeros=1-2`)).json()).ids;
+        await anotar(7);
+        await anotar(14);
+        await enviar(url, {accion: "anadir", ids: (await vigentes()).reverse(), ejercicio: uno});
+        const w = await abrir(frame, url);
+        q(w, `#ejercicio-${uno} details.ejercicio-detalle`).open = true;
+        return {
+            w, dos, fila: romano => todos(w, ".hoja-entrada").find(f => f.querySelector(".hoja-respuesta").textContent.trim().endsWith(romano)),
+            sustituir: async () => {
+                await enviar(url, {accion: "eliminar_confirmado", ids: (await vigentes(url))[0]});
+                await anotar(2026);
+                await enviar(url, {accion: "anadir", ids: (await vigentes())[0], ejercicio: dos});
+            },
+            trasladar: async () => {
+                const menu = [...(await leer(url)).querySelectorAll('form[id^="ubicar-"]')].at(-1);
+                await enviar(url, {accion: "mover_referencia", ids: menu.elements.ids.value, ref: menu.elements.ref.value, ejercicio: dos});
+            },
+            // Cada ejercicio con sus resoluciones en orden: «VII XIV» · «».
+            lugares: async () => [...(await leer(url)).querySelectorAll(".ejercicio")].map(e => [...e.querySelectorAll(".hoja-entrada")].map(f =>
+                f.querySelector(".hoja-respuesta").textContent.trim().split(" ").at(-1) + (f.hasAttribute("data-excluida") ? " fuera" : "")).join(" ")),
+        };
+    };
+    const tecla = (fila, key) => {
+        const asa = fila.querySelector("[data-asa]");
+        asa.focus();
+        asa.dispatchEvent(new asa.ownerDocument.defaultView.KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}));
+    };
+    const arrastrarSobre = (fila, otra) => {
+        fila.scrollIntoView({block: "center"});
+        const asa = fila.querySelector("[data-asa]"), caja = asa.getBoundingClientRect(), hasta = otra.getBoundingClientRect().top + 3;
+        const puntero = (tipo, y) => asa.dispatchEvent(new asa.ownerDocument.defaultView.PointerEvent(tipo,
+            {bubbles: true, button: 0, pointerId: 7, isPrimary: true, clientX: caja.left + 4, clientY: y}));
+        puntero("pointerdown", caja.top + 4);
+        puntero("pointermove", hasta + 12);
+        puntero("pointermove", hasta);
+        puntero("pointerup", hasta);
+    };
+    const opcion = (fila, rotulo) => [...fila.querySelectorAll("button")].find(b => b.textContent.trim().startsWith(rotulo)).click();
+    const CONJS = {
+        "↑ en 14": p => tecla(p.fila("XIV"), "ArrowUp"), "↓ en 7": p => tecla(p.fila("VII"), "ArrowDown"),
+        "Arrastrar 14": p => arrastrarSobre(p.fila("XIV"), p.fila("VII")),
+    };
+    const SINJS = {"Subir 14": p => opcion(p.fila("XIV"), "Subir"), "Bajar 7": p => opcion(p.fila("VII"), "Bajar")};
+    const AMBOS = {
+        "Excluir 14": p => p.fila("XIV").querySelector(".incluir").click(),
+        "Desvincular 14": p => opcion(p.fila("XIV"), "Desvincular"), "Mover 14": p => opcion(p.fila("XIV"), "Mover a otro"),
+    };
+    for (const sinJS of [false, true]) {
+        const modo = sinJS ? " sin JavaScript" : "";
+        casos.push([`Página vieja de un proyecto${modo}: ordenar, excluir, mover y quitar no alcanzan otro lugar`, {sinJS}, async (w, frame) => {
+            await fetch("/resoluciones/");  // cookie CSRF
+            const acciones = {...(sinJS ? SINJS : CONJS), ...AMBOS};
+            // Con la 14 trasladada basta una orden y quitarla: test_resoluciones_identidad cruza todas las acciones.
+            for (const [cambio, esperado, nombres] of [["sustituir", ["VII", "MMXXVI"], Object.keys(acciones)],
+                ["trasladar", ["VII", "XIV"], [sinJS ? "Bajar 7" : "↓ en 7", "Desvincular 14"]]]) {
+                for (const nombre of nombres) {
+                    const accion = acciones[nombre], p = await enProyecto(frame);
+                    await p[cambio]();
+                    igual(await p.lugares(), esperado, "la otra ventana:");
+                    let antes = "";
+                    w = await navegar(frame, () => { accion(p); antes = sinJS ? "" : texto(p.w, ".cuaderno-anuncio"); });
+                    igual(await p.lugares(), esperado, `${nombre} tras ${cambio}:`);
+                    igual(antes, "", `${nombre}: no anuncia un éxito antes de saberlo:`);
+                    cierto(/^No (cambió|se (movió|quitó)) nada: la página estaba desactualizada/.test(anuncio(w)), `${nombre} tras ${cambio}: ${anuncio(w)}`);
+                    cierto(!q(w, "[data-confirmacion]"), `${nombre}: abre un diálogo sobre otro lugar`);
+                    const enfocada = w.document.activeElement?.closest?.(".hoja-entrada");
+                    cierto(!enfocada || nombre === "↓ en 7" && enfocada.querySelector(".hoja-respuesta").textContent.trim().endsWith(" VII"),
+                        `${nombre}: el foco pasa a otra resolución`);
+                }
+            }
+        }]);
+        casos.push([`Proyecto${modo}: ordenar, excluir, mover y quitar una resolución vigente`, {sinJS}, async (w, frame) => {
+            await fetch("/resoluciones/");
+            for (const [nombre, accion] of Object.entries(sinJS ? SINJS : CONJS)) {
+                const p = await enProyecto(frame);
+                w = await navegar(frame, () => accion(p));
+                igual(await p.lugares(), ["XIV VII", ""], `${nombre}:`);
+                if (!sinJS && nombre !== "Arrastrar 14") {
+                    igual(anuncio(w), `Movido a la posición ${nombre.startsWith("↑") ? "1" : "2"} de 2.`);
+                    igual(w.document.activeElement.closest(".hoja-entrada")?.id, p.fila(nombre.startsWith("↑") ? "XIV" : "VII").id, "el foco sigue al asa:");
+                }
+            }
+            const p = await enProyecto(frame);
+            w = await navegar(frame, () => AMBOS["Excluir 14"](p));
+            igual(await p.lugares(), ["VII XIV fuera", ""]);
+            const fila = () => todos(w, ".hoja-entrada").find(f => f.querySelector(".hoja-respuesta").textContent.trim().endsWith("XIV"));
+            w = await navegar(frame, () => opcion(fila(), "Mover a otro"));
+            const forma = q(w, "[data-confirmacion]");
+            forma.elements.ejercicio.value = String(p.dos);
+            w = await navegar(frame, () => forma.querySelector('[value="mover_referencia"]').click());
+            igual(await p.lugares(), ["VII", "XIV fuera"], "mover por el menú conserva la inclusión:");
+            w = await navegar(frame, () => opcion(fila(), "Desvincular"));
+            igual(await p.lugares(), ["VII", ""]);
         }]);
     }
 

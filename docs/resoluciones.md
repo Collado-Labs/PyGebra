@@ -428,8 +428,9 @@ lados y al veredicto archivados ([Exportar a PDF](exportacion.md#fidelidad-matem
 - `tests/test_resoluciones_identidad.py`: **identidad** con los formularios del HTML real: página
   vieja, recreación idéntica en el mismo segundo, lotes mixtos, marcas ausentes o contradictorias,
   fichas históricas, dos conexiones entre la comprobación y la escritura, y una segunda herramienta
-  con texto.
-- `tests/resoluciones_browser.py`/`.js` (29 casos, en la selección de CI): aviso
+  con texto. También **lugares**: ordenar, excluir, mover y quitar desde una página vieja cuando otra
+  ficha heredó la referencia o la misma pasó a otro ejercicio.
+- `tests/resoluciones_browser.py`/`.js` (33 casos, en la selección de CI): aviso
   guardada/añadida, reabrir, selección, renombrar con Enter, eliminar en diálogo y
   Cancelar, flujo sin JavaScript, proyecto completo (crear, preparar, trabajar aquí,
   calcular, añadir con un clic, buscar ejercicio en el menú), excluir, mover con teclado y
@@ -534,9 +535,10 @@ con el cliente de Django. Para comparar con la base, ejecútalo con
 
 ## Limitaciones conocidas
 
-- La [identidad](#identidad-de-una-ficha) protege las resoluciones. Los ejercicios, proyectos, secciones
-  y referencias se siguen reconociendo solo por su número: con dos ventanas, una página vieja puede
-  editar o eliminar el que heredó el número de otro ya eliminado. Las resoluciones no se pierden.
+- La [identidad](#identidad-de-una-ficha) protege las resoluciones y sus lugares. Los ejercicios,
+  proyectos y secciones se siguen reconociendo solo por su número: con dos ventanas, una página vieja
+  puede editar o eliminar el que heredó el número de otro ya eliminado, o añadir o mover una resolución
+  a él si era el destino elegido. Las resoluciones no se pierden.
 - Si el contexto de una herramienta trae un objeto que no es dato, la resolución no se
   anota y el aviso lo dice; las 15 rutas registradas están cubiertas por las pruebas.
 - Arrastrar una resolución la ordena dentro de su ejercicio; para llevarla a otro ejercicio
@@ -576,11 +578,20 @@ campo, desde la primera selección. Añadir, eliminar, renombrar, mover y quitar
 coincide o su ficha ya no existe, no se aplica nada del lote ni se crea el ejercicio, y el aviso lo
 dice. Al confirmar nunca se vuelve a pedir la marca al almacén: se compara con la que se eligió.
 
+**En un ejercicio**, el número de una referencia tampoco basta: se reutiliza igual, y la misma referencia
+puede pasar a otro ejercicio. Cada control envía su **lugar**, `referencia:ejercicio:ficha:marca`
+(`Almacen.lugar`), tal como lo mostraba la página. Ordenar (arrastrar, flechas, *Subir* y *Bajar*) envía
+además el del vecino. Incluir, ordenar, mover y quitar comprueban los lugares y escriben en la misma
+transacción (`_lugares`); si uno ya no es el mismo, no cambia nada y el aviso lo dice. Ordenar nunca
+lleva una resolución a otro ejercicio: para eso está *Mover a otro ejercicio…*. La página anuncia la
+posición nueva solo cuando el cuaderno la aplicó.
+
 **En las herramientas**, el aviso y sus enlaces llevan la marca de la ficha en todas. Lo que depende de
 `Adaptador.editables` (volver a la hoja sin perder el texto escrito) sale de `aviso.con_texto`, no del
 nombre de la ruta: otra herramienta con texto lo recibe al declarar sus `editables`. El borrador, el
 guardado (también el de colores) y la exportación comprueban `marca`. Las direcciones sin ella (reabrir
-y exportar) funcionan como antes.
+y exportar) funcionan como antes. Al añadir desde el aviso, la dirección de vuelta lleva la marca y el
+ejercicio: solo dice «Añadida a…» si esa ficha sigue allí, aunque se abra más tarde.
 
 La propia hoja se arma con la identidad de lo que leyó o guardó: el alta, la repetición y la
 reapertura toman la marca y el texto en la misma operación, y `_aviso` confirma al final que el

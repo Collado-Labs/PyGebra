@@ -5,8 +5,8 @@
     ejercicio (sin copiar nada), desvincular de este ejercicio y eliminar la resolución de todos.
 {% endcomment %}
 {% load componentes %}
-<li class="hoja-entrada" id="{{ r.clave }}" data-estado="{{ r.estado }}"{% if r.ref %} data-orden="referencias" data-id="{{ r.ref }}"{% endif %}{% if en_proyecto and not r.incluir %} data-excluida{% endif %}{% if r.fuera_por %} data-fuera="{{ r.fuera_por }}"{% endif %}>
-    {% if en_proyecto %}{% include "calculadora/pages/_asa.html" with tabla="referencias" objeto_id=r.ref nombre=r.nombre %}{% else %}<input class="hoja-marca" type="checkbox" name="ids" value="{{ r.id }}:{{ r.marca }}" id="marca-{{ r.clave }}" aria-labelledby="nombre-{{ r.clave }}">{% endif %}
+<li class="hoja-entrada" id="{{ r.clave }}" data-estado="{{ r.estado }}"{% if r.ref %} data-orden="referencias" data-id="{{ r.lugar }}"{% endif %}{% if en_proyecto and not r.incluir %} data-excluida{% endif %}{% if r.fuera_por %} data-fuera="{{ r.fuera_por }}"{% endif %}>
+    {% if en_proyecto %}{% include "calculadora/pages/_asa.html" with tabla="referencias" objeto_id=r.lugar nombre=r.nombre %}{% else %}<input class="hoja-marca" type="checkbox" name="ids" value="{{ r.id }}:{{ r.marca }}" id="marca-{{ r.clave }}" aria-labelledby="nombre-{{ r.clave }}">{% endif %}
     <div class="hoja-cuerpo">
         <p class="hoja-meta">{% if r.chip %}<span class="tema-chip" title="{{ r.herramienta_nombre }}" aria-hidden="true">{{ r.chip }}</span>{% endif %}{% if r.mostrar_herramienta %}<span>{{ r.herramienta_nombre }}</span> · {% endif %}{% if r.fecha %}<time datetime="{{ r.creado }}">{{ r.fecha|date:"j b, H:i" }}</time>{% endif %}{% if mostrar_ubicacion %} · <span class="hoja-ubicacion">{{ r.ubicacion|default:"Suelta" }}</span>{% endif %}{% if r.otras %} · <span class="hoja-reutilizada" title="La misma resolución, sin copiarla">también en {{ r.otras }} lugar{{ r.otras|pluralize:"es" }} más</span>{% endif %}{% if r.fuera_por %} · <span class="fuera-efectivo">fuera del documento por su {% if r.fuera_por == "seccion" %}sección{% else %}ejercicio{% endif %}</span>{% endif %}</p>
         <h{{ nivel }} class="hoja-nombre" id="nombre-{{ r.clave }}">{% if r.url %}<a href="{{ r.url }}">{{ r.nombre }}</a>{% else %}{{ r.nombre }}{% endif %}</h{{ nivel }}>
@@ -17,7 +17,7 @@
         {% elif r.estado == "danado" %}<p class="hoja-aviso">No se puede abrir: el registro está dañado. Puedes eliminarlo.</p>{% endif %}
     </div>
     <div class="hoja-controles">
-        {% if en_proyecto %}{% include "calculadora/pages/_incluir.html" with tabla="referencias" ident=r.ref activo=r.incluir nombre=r.nombre %}{% endif %}
+        {% if en_proyecto %}{% include "calculadora/pages/_incluir.html" with tabla="referencias" ident=r.lugar activo=r.incluir nombre=r.nombre %}{% endif %}
         <details class="hoja-editar menu-panel menu-compacto">
             <summary data-clave="mas-{{ r.clave }}" title="Más acciones">{% include "calculadora/components/_icono.html" with i="mas" %}<span class="sr-only">Acciones de «{{ r.nombre }}»</span></summary>
             <div class="menu-lista" role="group" aria-label="Acciones de «{{ r.nombre }}»">
@@ -31,8 +31,8 @@
                 {% if r.ref %}<button class="menu-opcion" type="submit" form="ubicar-{{ r.clave }}" name="accion" value="elegir_mover">{% include "calculadora/components/_icono.html" with i="mover" %}<span>Mover a otro ejercicio…<span class="menu-opcion-nota">Este lugar pasa al destino</span></span></button>{% endif %}
                 <button class="menu-opcion" type="submit" form="ubicar-{{ r.clave }}" name="accion" value="elegir_anadir">{% include "calculadora/components/_icono.html" with i="anadir" %}<span>{% if r.ref %}Añadir también a otro…{% else %}Añadir a un ejercicio…{% endif %}<span class="menu-opcion-nota">Sin copiarla</span></span></button>
                 {% if en_proyecto %}
-                    {% if not forloop.first %}<button class="menu-opcion" type="submit" form="op" name="op" value="mover:referencias:{{ r.ref }}:-1" data-sin-js>{% include "calculadora/components/_icono.html" with i="subir" %}Subir</button>{% endif %}
-                    {% if not forloop.last %}<button class="menu-opcion" type="submit" form="op" name="op" value="mover:referencias:{{ r.ref }}:1" data-sin-js>{% include "calculadora/components/_icono.html" with i="bajar" %}Bajar</button>{% endif %}
+                    {% if r.anterior %}<button class="menu-opcion" type="submit" form="ubicar-{{ r.clave }}" name="accion" value="antes:{{ r.anterior }}" data-sin-js>{% include "calculadora/components/_icono.html" with i="subir" %}Subir</button>{% endif %}
+                    {% if r.siguiente %}<button class="menu-opcion" type="submit" form="ubicar-{{ r.clave }}" name="accion" value="despues:{{ r.siguiente }}" data-sin-js>{% include "calculadora/components/_icono.html" with i="bajar" %}Bajar</button>{% endif %}
                 {% endif %}
                 <hr class="menu-separador">
                 {% if r.ref %}<button class="menu-opcion" type="submit" form="ubicar-{{ r.clave }}" name="accion" value="desvincular">{% include "calculadora/components/_icono.html" with i="desvincular" %}<span>Desvincular de este ejercicio<span class="menu-opcion-nota">Sigue en el cuaderno{% if r.otras %} y en sus otros lugares{% endif %}</span></span></button>{% endif %}

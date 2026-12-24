@@ -288,7 +288,7 @@
         if (ancla && estado.alto !== undefined) scrollBy(0, ancla.getBoundingClientRect().top - estado.alto);
         else scrollTo(0, estado.desplazamiento);
         if (estado.soltado) {
-            const soltado = principal.querySelector(`[data-orden="${estado.soltado.tabla}"][data-id="${estado.soltado.id}"]`);
+            const soltado = principal.querySelector(`[data-orden="${estado.soltado.tabla}"][data-id="${CSS.escape(estado.soltado.id)}"]`);
             soltado?.setAttribute("data-soltado", "");
             setTimeout(() => soltado?.removeAttribute("data-soltado"), 700);
         }
@@ -326,9 +326,11 @@
             history.replaceState(null, "", destino.pathname + destino.search);
             pendiente = null;
             iniciar();
-            restaurar(estado);
             const hecho = principal.querySelector("[data-hecho]");
-            if (hecho) { anunciar(hecho.textContent); hecho.remove(); }
+            if (hecho) delete estado.soltado;  // ordenar solo responde con un mensaje si no se aplicó
+            restaurar(estado);
+            anunciar(hecho?.textContent || estado.logro);
+            hecho?.remove();
             const confirmacion = principal.querySelector("[data-confirmacion]");
             if (confirmacion) { pendiente = estado; dialogo(confirmacion); }
             principal.dispatchEvent(new CustomEvent("cuaderno:actualizado"));
@@ -515,7 +517,8 @@
         return [...elemento.parentElement.children].filter(h => h.dataset.orden === elemento.dataset.orden && !h.hidden);
     }
 
-    function colocar(elemento, opciones, limpiarFoco) {
+    // ``logro`` se anuncia cuando el cuaderno lo aplicó; si lo rechaza, responde con su motivo.
+    function colocar(elemento, opciones, logro) {
         const form = document.getElementById("op");
         const datos = { accion: "colocar", tabla: elemento.dataset.orden, id: elemento.dataset.id };
         const siguiente = elemento.nextElementSibling?.closest(`[data-orden="${elemento.dataset.orden}"]`);
@@ -526,7 +529,8 @@
         else datos.seccion = elemento.parentElement.dataset.seccion ?? "";
         pendiente = null;
         const estado = capturar(elemento.querySelector("[data-asa]"));
-        if (!limpiarFoco) estado.foco = `asa-${datos.tabla}-${datos.id}`;
+        estado.foco = `asa-${datos.tabla}-${datos.id}`;
+        estado.logro = logro;
         estado.soltado = { tabla: datos.tabla, id: datos.id };
         pendiente = estado;
         enviar(form, null, datos);
@@ -549,8 +553,8 @@
         const destino = { ArrowUp: actual - 1, ArrowDown: actual + 1, Home: 0, End: lista.length - 1 }[evento.key];
         if (destino < 0 || destino >= lista.length || destino === actual) return;
         const vecino = lista[destino];
-        colocar(elemento, destino < actual ? { antes: vecino.dataset.id } : { despues: vecino.dataset.id });
-        anunciar(`Movido a la posición ${destino + 1} de ${lista.length}.`);
+        colocar(elemento, destino < actual ? { antes: vecino.dataset.id } : { despues: vecino.dataset.id },
+            `Movido a la posición ${destino + 1} de ${lista.length}.`);
     });
 
     // FLIP: se miden los vecinos antes y después de mover el elemento en el DOM y se anima la
@@ -654,8 +658,8 @@
             if (cancelar || !arrastrando || destinoPlegado) {
                 if (cambio) origen.padre.insertBefore(elemento, origen.siguiente);
                 if (!cancelar && arrastrando && destinoPlegado) {
-                    colocar(elemento, { seccion: destinoPlegado.dataset.id ?? "" });
-                    anunciar(`Movido al final de «${destinoPlegado.querySelector("[data-titulo-grupo]")?.textContent.trim() ?? "la sección"}».`);
+                    colocar(elemento, { seccion: destinoPlegado.dataset.id ?? "" },
+                        `Movido al final de «${destinoPlegado.querySelector("[data-titulo-grupo]")?.textContent.trim() ?? "la sección"}».`);
                 }
                 return;
             }
