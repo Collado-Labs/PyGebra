@@ -83,7 +83,9 @@ def venn(nombres, universo, regiones, contenido):
         if not texto:
             continue
         x, y = _ANCLAS[n].get(region["mascara"], (52, 40))
-        partes.append(f'<text x="{x}" y="{y}" text-anchor="middle" font-size="11" fill="{TINTA}" {FUENTE}>{escape(texto)}</text>')
+        # SVG junta los espacios seguidos: «"a  b"» se pintaría como «"a b"», que es otro elemento.
+        espacios = ' xml:space="preserve"' if "  " in texto else ""
+        partes.append(f'<text x="{x}" y="{y}" text-anchor="middle" font-size="11" fill="{TINTA}" {FUENTE}{espacios}>{escape(texto)}</text>')
     partes.append("</svg>")
     return "\n".join(partes)
 
