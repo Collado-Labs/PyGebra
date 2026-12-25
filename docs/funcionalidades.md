@@ -89,7 +89,9 @@ de línea nunca multiplica: `6` y `x` en dos líneas no son `6x`.
 
 Si una línea puede continuar la ecuación anterior o empezar la siguiente,
 PyGebra no elige: rechaza el sistema, cita las dos líneas y conserva el texto. Solo
-hay duda si las dos divisiones se pueden leer como ecuaciones completas.
+hay duda si las dos divisiones se pueden leer, con los mismos límites que si estuvieran
+escritas con `;`, también para cada suma intermedia. Si la única que se puede leer es
+otra, el aviso da el motivo y dice dónde poner el `;`.
 Con un `;` entre las ecuaciones no hay duda:
 
 ```text

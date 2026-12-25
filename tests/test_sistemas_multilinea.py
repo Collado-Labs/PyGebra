@@ -51,6 +51,36 @@ class PruebasEcuacionPartidaWeb(CuadernoTemporal, SimpleTestCase):
                 self.assertNotIn("no queda claro", error)
         self.assertEqual(Almacen(self.archivo).listar(), [])
 
+    def test_una_suma_intermedia_que_no_cabe_decide_igual_en_los_cuatro_metodos(self):
+        # Solo cambia cuántas fracciones se suman y se cancelan: 36, dos lecturas; 37, una; 38, ninguna.
+        def sistema(cuantas, salto):
+            d = [10**99 + 2 * i + 1 for i in range(cuantas)]
+            suma = "".join(f"+1/{n}" for n in d) + "".join(f"-1/{n}" for n in d[:0:-1])
+            return f"x=1-1/{d[0]}{salto}{suma}{salto}+y=2"
+
+        for ruta, metodo in self.RECORRIDOS[:2] + self.RECORRIDOS[3:5]:
+            for salto in ("\n", "\r\n"):
+                for cuantas, aviso in ((36, "no queda claro"), (38, "números demasiado grandes")):
+                    with self.subTest(metodo=metodo, salto=salto, cuantas=cuantas):
+                        texto = sistema(cuantas, salto)
+                        respuesta = self.enviar(ruta, metodo, texto)
+                        self.assertNotContains(respuesta, 'id="resultado"')
+                        self.assertEqual(respuesta.context["form"]["sistema"].value(), texto)
+                        error, = respuesta.context["form"].errors["sistema"]
+                        self.assertIn(aviso, error)
+                        self.assertEqual("no queda claro" in error, cuantas == 36)
+                        self.assertEqual(Almacen(self.archivo).listar(), [])
+        for ruta, metodo in self.RECORRIDOS[:2] + self.RECORRIDOS[3:5]:
+            for salto in ("\n", "\r\n"):
+                with self.subTest(metodo=metodo, salto=salto):
+                    respuesta = self.enviar(ruta, metodo, sistema(37, salto))
+                    self.assertEqual(respuesta.context["form"].errors, {})
+                    if ruta == self.REDUCCION:
+                        self.assertEqual(respuesta.context["resultado"]["solucion_general"], ["x1 = 1", "x2 = 2"])
+                    else:
+                        m, = respuesta.context["iterativos"]["metodos"]
+                        self.assertEqual((m["estado"], tuple(m["final"]["x"])), ("convergio", (1, 2)))
+
     def test_una_continuacion_con_una_sola_lectura_se_resuelve(self):
         for ruta, metodo in self.RECORRIDOS:
             for salto, sistema in product(

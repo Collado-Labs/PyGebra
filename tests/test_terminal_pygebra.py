@@ -233,8 +233,21 @@ class ConsolaInteractivaTests(unittest.IsolatedAsyncioTestCase):
             await teclas.press("f2")
             self.assertEqual((app.campo_actual().id, editor.text), ("sistema", sin_comprobar))
 
+            # Un corte vale si caben también sus sumas intermedias: con 37 fracciones solo hay una lectura.
+            def cancelar(cuantas):
+                d = [10**99 + 2 * i + 1 for i in range(cuantas)]
+                suma = "".join(f"+1/{n}" for n in d) + "".join(f"-1/{n}" for n in d[:0:-1])
+                return f"x=1-1/{d[0]}\n{suma}\n+y=2"
+
+            for cuantas, motivo in ((36, "no queda claro"), (38, "números demasiado grandes")):
+                editor.load_text(cancelar(cuantas))
+                await teclas.pause()
+                self.assertIn(motivo, str(app.query_one("#aviso").content))
+                await teclas.press("f2")
+                self.assertEqual((app.campo_actual().id, editor.text), ("sistema", cancelar(cuantas)))
+
             tramos = ";".join(f"x={n}" + "\n+1" * 220 + f"\n+1/{p}\n+1/{q}+y=2" for n in range(1, 7))
-            for texto in (tramos, "4=5\n+x\n-y\n+2.=y", "4x+y=6;\nx\n+3y=7"):
+            for texto in (tramos, cancelar(37), "4=5\n+x\n-y\n+2.=y", "4x+y=6;\nx\n+3y=7"):
                 editor.load_text(texto)
                 await teclas.pause()
                 self.assertFalse(app.query_one("#aviso").display, texto)

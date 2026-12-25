@@ -460,15 +460,22 @@ class PruebasSeparacionPorLineas(unittest.TestCase):
         def leer(texto):
             try:
                 return parsear_sistema(texto, limitar_entrada=limitar)
-            except ValueError:
-                return None
+            except ValueError as error:
+                return str(error)
 
         cortes = [leer(f"{' '.join(lineas[:i])}; {' '.join(lineas[i:])}") for i in range(1, len(lineas))]
-        validos = [matriz for matriz in cortes if matriz is not None]
-        esperado = cortes[-1] if len(validos) == 1 else None
+        validos = [matriz for matriz in cortes if isinstance(matriz, list)]
         for salto in ("\n", "\r\n", "\u2028"):
             with self.subTest(lineas=lineas, salto=salto, limitar=limitar):
-                self.assertEqual(leer(salto.join(lineas)), esperado)
+                leido = leer(salto.join(lineas))
+                if len(validos) > 1:
+                    self.assertIn("no queda claro", leido)
+                elif validos and isinstance(cortes[-1], str):
+                    # La única lectura es otra: el motivo de la habitual y cómo separarlas, sin hablar de duda.
+                    self.assertTrue(str(leido).startswith(cortes[-1]), leido)
+                    self.assertIn("empieza otra ecuación, pon ;", leido)
+                else:
+                    self.assertEqual(leido, cortes[-1])
         return len(validos)
 
     def test_solo_es_dudosa_una_division_que_se_puede_leer(self):
@@ -504,6 +511,93 @@ class PruebasSeparacionPorLineas(unittest.TestCase):
             self.assertEqual(len(parsear_sistema(texto.format(p, q), limitar_entrada=True)), 3)
         with self.assertRaisesRegex(ValueError, r"si «\+y» continúa «x=1»"):
             parsear_sistema("\n".join(lineas), limitar_entrada=True)
+
+    def suma_que_se_cancela(self, cuantos, incognita=""):
+        """Tres líneas; empezar en la segunda añade 1/d₀, que en la primera ya está restado.
+
+        Los totales son pequeños, pero la mayor suma intermedia ocupa unos 328 bits por denominador.
+        """
+        d = [10**99 + 2 * i + 1 for i in range(cuantos)]
+        ida, vuelta = (f"{signo}1/{{}}{incognita}" for signo in "+-")
+        return [f"x=1{vuelta.format(d[0])}",
+                "".join(map(ida.format, d)) + "".join(map(vuelta.format, d[:0:-1])), "+y=2"]
+
+    def test_un_corte_cuya_suma_intermedia_no_cabe_no_es_una_lectura(self):
+        # 36: caben los dos cortes. 37: solo el habitual. 38 y 39: ninguno, y entonces tampoco hay duda.
+        for incognita in ("", "x", "y"):
+            validos = [self.comprobar_cortes(self.suma_que_se_cancela(n, incognita)) for n in (36, 37, 38, 39)]
+            self.assertEqual(validos, [2, 1, 0, 0])
+        self.assertEqual(parsear_sistema("\n".join(self.suma_que_se_cancela(37)), limitar_entrada=True),
+                         [[1, 0, 1], [0, 1, 2]])
+        with self.assertRaisesRegex(ValueError, "números demasiado grandes"):
+            parsear_sistema("\n".join(self.suma_que_se_cancela(38)), limitar_entrada=True)
+        # Con un entero de 100 cifras delante es el numerador el que llega antes al límite.
+        grande = "9" * 100
+        validos = []
+        for n in (35, 36, 37):
+            primera, suma, ultima = self.suma_que_se_cancela(n)
+            validos.append(self.comprobar_cortes([primera, f"+{grande}{suma}-{grande}", ultima]))
+        self.assertEqual(validos, [2, 1, 0])
+
+    def test_muchos_cortes_con_sumas_intermedias_grandes_caben_en_el_presupuesto(self):
+        for cuantos in (232, 700):
+            with self.subTest(cuantos):
+                primera, *resto = self.suma_que_se_cancela(37)
+                texto = "\n".join([primera, *["+1"] * cuantos, *resto])
+                self.assertEqual(parsear_sistema(texto, limitar_entrada=True), [[1, 0, cuantos + 1], [0, 1, 2]])
+
+    def test_las_sumas_intermedias_se_miran_en_el_orden_escrito(self):
+        # Con un límite de 4 bits (15) bastan fracciones pequeñas para pasarlo en cualquier punto de la suma.
+        piezas = ("+1/2", "-1/2", "+1/3-1/3", "+1/5x", "-1/5x", "+7+7-14", "+1/2+1/5-1/5")
+        vistos = set()
+        with patch("backend.seguridad_numerica.BITS_MAXIMOS", 4):
+            for primera, ultima in (("x=1", "+y=2"), ("x=1-1/2", "+1/3+y=2"), ("1/5x=1", "-1/3+x=y")):
+                for cuantas in (1, 2, 3):
+                    for medias in product(piezas, repeat=cuantas):
+                        vistos.add(min(self.comprobar_cortes([primera, *medias, ultima]), 2))
+            # Desde la última línea dudosa no cabe (31/30), pero una antes sí: -1/3 cancela a tiempo.
+            self.assertEqual(self.comprobar_cortes(["x=1/2", "-1/3", "+1/3+1/2+1/5-1/5", "+y=2"]), 2)
+            # Al revés: la segunda línea no cabe sola, y eso no dice nada de empezar en la tercera.
+            lineas = ["x=-1/2", "+1/2+1/3+1/5-1/3-1/5-1/2", "+1/7-1/7", "+y=2"]
+            self.assertEqual(self.comprobar_cortes(lineas), 2)
+        self.assertEqual(vistos, {0, 1, 2})
+
+    def test_una_sola_lectura_que_no_es_la_habitual_explica_el_error_y_la_separacion(self):
+        casos = (
+            ("x1 = 6\n- x2\n= 1", "- x2", "a ambos lados"),
+            ("x1 = 6\n- x2 +\nx3 = 1", "- x2 +", "cada \\+ o - debe ir seguido"),
+            ("x = 6\n+ y\n- 3 = 4", "+ y", "al menos una variable"),
+        )
+        for texto, linea, motivo in casos:
+            for salto, limitar in product(("\n", "\r\n"), (False, True)):
+                with self.subTest(texto=texto, salto=salto, limitar=limitar):
+                    with self.assertRaisesRegex(ValueError, motivo) as contexto:
+                        parsear_sistema(texto.replace("\n", salto), limitar_entrada=limitar)
+                    mensaje = str(contexto.exception)
+                    self.assertIn(f"Si «{linea}» empieza otra ecuación, pon ; al final de la anterior.", mensaje)
+                    self.assertNotIn("no queda claro", mensaje)
+                    self.assertEqual(parsear_sistema(mensaje.partition("Ejemplo: ")[2].rstrip(".")),
+                                     [[4, 1, 6], [1, 3, 7]])
+
+    def test_ninguna_division_se_puede_leer_si_sobran_variables(self):
+        self.assertEqual(self.comprobar_cortes(["x1=6", "-x12", "=1"]), 1)
+        self.assertEqual(self.comprobar_cortes(["x1=6", "-x13", "=1"]), 0)
+        self.assertEqual(self.comprobar_cortes(["x1=6", "-x13", "=1"], limitar=False), 1)
+
+    def test_no_hay_duda_si_otra_parte_del_sistema_no_se_puede_leer(self):
+        for otra, motivo in (("5x", "único signo '='"), ("5=5", "al menos una variable"), ("x1=3", "sin mezclar"),
+                             ("z=2*x", r"sin \*"), ("x=y=2", "único signo '='")):
+            for texto in (f"x=1\n+y\n+z=2;{otra}", f"{otra};x=1\n+y\n+z=2"):
+                with self.subTest(texto):
+                    with self.assertRaisesRegex(ValueError, motivo) as contexto:
+                        parsear_sistema(texto, limitar_entrada=True)
+                    self.assertNotIn("no queda claro", str(contexto.exception))
+
+    def test_un_sistema_muy_largo_sin_limites_no_agota_la_pila(self):
+        for ultima, motivo in (("x=1", "no queda claro"), ("5=5", "no queda claro|al menos una variable")):
+            with self.subTest(ultima):
+                with self.assertRaisesRegex(ValueError, motivo):
+                    parsear_sistema("x=1\n" + "+y\n-z=2\n" * 1500 + ultima)
 
     P, Q = "9" * 99, "9" * 98 + "7"  # 1/P y 1/Q no caben juntas en una ecuación.
 
@@ -583,8 +677,7 @@ class PruebasSeparacionPorLineas(unittest.TestCase):
             ("4x+y=6\n-x\n+3y=5", "-x", "4x+y=6"),
             ("4x + y = 6\n\n−x\n+ 3y = 5", "−x", "4x + y = 6"),
             ("x1 = 6\n- 2\nx2 = 1", "- 2", "x1 = 6"),              # ¿-2 o -2x2?
-            ("x1 = 6\n- x2 +\nx3 = 1", "- x2 +", "x1 = 6"),
-            ("x1 = 6\n- x2\n= 1", "- x2", "x1 = 6"),
+            ("x = 6\n+ y\n+ z\n- 3 = 4", "+ y", "x = 6"),         # sin «;» no se puede leer; con él, de dos formas
             ("6 = 5\n+ x\n- y\n+ z = -2", "- y", "6 = 5 + x"),    # «6 = 5» no cuenta; «6 = 5 + x», sí
             ("x1 + x2\n= 6\nx1\n- x2 = 2", "x1", "x1 + x2 = 6"),
             # Falta un «=»: un salto de línea no multiplica 6 por x ni 3 por x.
