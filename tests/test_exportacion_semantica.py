@@ -8,15 +8,17 @@ resoluciones reales calculadas por la app y comprueban fórmulas, veredictos y g
 import json
 import math
 import re
+import subprocess
 import tempfile
 import threading
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
+from xml.etree import ElementTree
 
 from django.test import Client, SimpleTestCase
 
-from frontend.web.calculadora.exportacion import escritura, fuente, modelo, servicio, trabajos
+from frontend.web.calculadora.exportacion import escritura, fuente, matematica as m, modelo, motor, servicio, trabajos
 from frontend.web.calculadora.resoluciones import almacen as modulo_almacen
 from tests import exportacion_casos as casos
 from tests.test_exportacion import CON_MOTOR
@@ -1368,3 +1370,75 @@ class PruebasToleranciaEfectiva(_Archivo):
         self.assertEqual((medida, operador), (0, "<="))
         self.assertNotIn(": no cumplido.", linea)
         self.assertIn("no declaró convergencia", linea)
+
+
+class PruebasLiteralesDeConjuntos(CuadernoTemporal, SimpleTestCase):
+    """PDF-01: lo escrito entre comillas es un elemento de texto, no notación matemática."""
+
+    # Cada uno cambiaba al escribirse: alias (sin→sen, log→ln), subíndice, espacios, signos o escapes.
+    LITERALES = ('"sin"', '"log"', '"ln"', '"x1"', '"x 1"', '"dos  espacios"', '" borde "', '"árbol"', '"pingüino"',
+                 r'"di \"sin\""', r'"a\\log"', '"-1"', '"x^2"', '"a|b"', '"{ln}"', '"F2 <-> F3"', '""')
+
+    def test_la_notacion_lineal_conserva_cada_literal_de_una_pieza(self):
+        for literal in self.LITERALES:
+            with self.subTest(literal=literal):
+                self.assertEqual(escritura.mat(m.lineal("{%s}" % literal)),
+                                 "lr(\\{ %s \\})" % escritura.cadena(literal))
+
+    def test_la_prosa_no_toca_lo_escrito_entre_comillas(self):
+        texto = r'{"x1 = -2^3", "di \"x2\""} y x3 = -2^3'
+        self.assertEqual(m.prosa(texto), r'{"x1 = -2^3", "di \"x2\""} y x₃ = −2³')
+        self.assertEqual(m.prosa(texto, incognitas=False), r'{"x1 = -2^3", "di \"x2\""} y x3 = −2³')
+
+    def test_las_funciones_fuera_de_comillas_conservan_su_notacion(self):
+        self.assertEqual(escritura.mat(m.lineal("2x1 − sin(x) + log(x)")),
+                         '2 x_(1) - op("sen") lr(\\( x \\)) + op("ln") lr(\\( x \\))')
+
+    def test_la_ficha_archivada_sale_literal_en_ambos_disenos_y_en_cada_nivel(self):
+        cuaderno = modulo_almacen.almacen()
+        ficha = casos.resolver(Client(), cuaderno, "conjuntos",
+                               casos.conjuntos("A ∖ B", ("A", '{"sin","log","x 1"}'), ("B", '{"sen","x1"}')))
+        resultado = 'A ∖ B = {"log", "sin", "x 1"}'
+        for diseno in ("editorial", "compacto"):
+            for nivel in modelo.NIVELES:
+                with self.subTest(diseno=diseno, nivel=nivel):
+                    documento = modelo.documento(fuente.resolucion(ficha), opciones(diseno=diseno, nivel=nivel))
+                    texto = limpio(escritura.fuente(documento, opciones(diseno=diseno, nivel=nivel)))
+                    recuadro = texto[texto.index("#resultado("):]
+                    for literal in ('"sin"', '"log"', '"x 1"'):
+                        self.assertIn(escritura.cadena(literal), recuadro, resultado)
+                    for alterado in ('"sen"', 'op("sen")', 'op("ln")', "x_(1)"):
+                        self.assertNotIn(alterado, recuadro)
+                    definiciones = texto[texto.index("Conjuntos definidos"):texto.index("Expresión")]
+                    for literal in ('"sin"', '"log"', '"x 1"', '"sen"', '"x1"'):
+                        self.assertIn(escritura.cadena(literal), definiciones)
+
+    @CON_MOTOR
+    def test_el_venn_dibuja_distintos_dos_literales_que_solo_difieren_en_espacios(self):
+        cuaderno, carpeta = modulo_almacen.almacen(), self.carpeta / "venn"
+        carpeta.mkdir()
+        ordenes = (('"a b"', '"a  b"'), ('"a  b"', '"a b"'))
+        fichas = [casos.resolver(Client(), cuaderno, "conjuntos",
+                                 casos.conjuntos("A ∖ B", ("A", "{%s}" % a), ("B", "{%s}" % b))) for a, b in ordenes]
+
+        def dibujo(svg):
+            """El SVG tal como lo pinta el compilador del PDF; el texto extraído no distingue estos espacios."""
+            (carpeta / "v.svg").write_text(svg, encoding="utf-8")
+            (carpeta / "v.typ").write_text('#set page(width: 420pt, height: 262pt, margin: 0pt)\n'
+                                           '#image("v.svg", width: 100%)', encoding="utf-8")
+            subprocess.run(motor.orden(carpeta, "v.typ", "v.png"), check=True, capture_output=True)
+            return (carpeta / "v.png").read_bytes()
+
+        for diseno in ("editorial", "compacto"):
+            for nivel in modelo.NIVELES:
+                with self.subTest(diseno=diseno, nivel=nivel):
+                    recursos = [modelo.documento(fuente.resolucion(f), opciones(diseno=diseno, nivel=nivel))["recursos"]
+                                for f in fichas]
+                    if nivel == modelo.RESPUESTAS:
+                        self.assertEqual(recursos, [{}, {}])
+                        continue
+                    (uno,), (dos,) = (r.values() for r in recursos)
+                    for svg, (a, b) in zip((uno, dos), ordenes):
+                        rotulos = {t.get("x"): t.text for t in ElementTree.fromstring(svg).findall("{*}text")}
+                        self.assertEqual((rotulos["130"], rotulos["290"]), (a, b))  # solo en A · solo en B
+                    self.assertTrue(dibujo(uno) != dibujo(dos), "los dos órdenes pintan el mismo diagrama")
