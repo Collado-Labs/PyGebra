@@ -68,7 +68,8 @@ Sin JavaScript, «Ver vista previa» vuelve a cargar la página con el PDF compu
 
 El documento sigue el árbol del borrador: secciones → ejercicios con número, título y
 enunciado → resoluciones incluidas. Portada, índice, numeración de páginas y marcadores
-del PDF (secciones y ejercicios) se generan solos.
+del PDF (secciones y ejercicios) se generan solos. Si no hay ninguna sección ni
+ejercicio que listar (solo resoluciones sueltas), el índice se omite junto con su página.
 
 - **Editorial:** pensado para leer e imprimir. Libertinus Serif y Libertinus Math para
   el texto y la matemática, Source Sans 3 para la estructura; márgenes amplios, portada
