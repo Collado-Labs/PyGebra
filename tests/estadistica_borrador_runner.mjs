@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 
-const { hoja, almacen, tipo, acciones } = JSON.parse(fs.readFileSync(0, "utf8"));
+const { hoja, almacen, tipo, acciones, vigente } = JSON.parse(fs.readFileSync(0, "utf8"));
 const codigo = fs.readFileSync(new URL("../frontend/web/calculadora/static/calculadora/estadistica.js", import.meta.url), "utf8");
 
 function nodo(propiedades = {}) {
@@ -22,7 +22,9 @@ function nodo(propiedades = {}) {
 const texto = nodo({ value: hoja.valor, defaultValue: hoja.valor,
     hasAttribute: atributo => atributo === "data-pendiente" && hoja.pendiente });
 const nota = { hidden: true };
-const formulario = hoja.formulario ? nodo({ elements: { interpretacion: texto, marca: { value: hoja.marca } },
+const formulario = hoja.formulario ? nodo({
+    elements: { interpretacion: texto, marca: { value: hoja.marca }, resolucion: { value: hoja.resolucion } },
+    getAttribute: () => "/estadistica/frecuencias/",
     querySelector: selector => selector === "[data-borrador]" ? nota : null }) : null;
 const enlace = hoja.descartar ? nodo() : null;
 const presentes = {
@@ -38,17 +40,41 @@ const sessionStorage = {
     removeItem: clave => { delete almacen[clave]; },
 };
 const performance = { getEntriesByType: () => [{ type: tipo }] };
-vm.runInNewContext(codigo, { document, window, sessionStorage, performance });
+// Lo que el servidor respondería si la hoja vuelve a preguntar por su ficha; sin ello, no hay red. La respuesta
+// llega después de las acciones (o nunca), para probar lo que se hace mientras tanto.
+const peticiones = [];
+let responder = () => {};
+const fetch = url => {
+    peticiones.push(url);
+    return new Promise((llega, falla) => {
+        responder = () => vigente ? llega({ ok: vigente.ok, text: () => Promise.resolve(JSON.stringify(vigente)) })
+            : falla(new Error("sin red"));
+    });
+};
+class DOMParser {
+    parseFromString(cuerpo) {
+        const otra = JSON.parse(cuerpo);
+        return { querySelector: () => otra.formulario
+            ? { elements: { marca: { value: otra.marca }, interpretacion: { value: otra.valor } } } : null };
+    }
+}
+const reposar = () => new Promise(listo => setImmediate(listo));
+vm.runInNewContext(codigo, { document, window, sessionStorage, performance, fetch, DOMParser });
+await reposar();
 
 for (const [accion, argumento] of acciones) {
     if (accion === "escribir") { texto.value = argumento; texto.emitir("input"); }
     else if (accion === "enviar") formulario.emitir("submit");
     else if (accion === "descartar") enlace.emitir("click", argumento || {});
+    else if (accion === "almacen") for (const clave of Object.keys(almacen)) almacen[clave] = argumento;
     else if (accion === "exportar") document.emitir("click", { target: {
         closest: selector => selector === "[data-exportar-guardado]" ? { removeAttribute() {} } : null } });
     else throw new Error(`acción desconocida: ${accion}`);
 }
 
+if (vigente !== "nunca") responder();
+await reposar();
+
 process.stdout.write(JSON.stringify({
-    almacen, valor: texto.value, recuperado: !nota.hidden, advierte: window.emitir("beforeunload").defaultPrevented,
+    peticiones, almacen, valor: texto.value, recuperado: !nota.hidden, advierte: window.emitir("beforeunload").defaultPrevented,
 }));
