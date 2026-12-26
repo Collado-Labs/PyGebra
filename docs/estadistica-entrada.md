@@ -6,7 +6,9 @@
 Cada observación y cada categoría de la escala pasan por
 [`normalizar_etiqueta`](../backend/estadistica.py) antes de contarse. Da igual
 que se escriban, se peguen o vengan de una columna de un CSV, y la vista previa
-del CSV muestra ya el resultado.
+del CSV muestra ya el resultado. El recuento bajo «Observaciones» y las fichas
+para ordenar de [estadistica.js](../frontend/web/calculadora/static/calculadora/estadistica.js)
+leen las líneas igual.
 
 1. El texto se normaliza a Unicode NFC: «Sí» compuesto y descompuesto son la
    misma categoría.
@@ -48,8 +50,5 @@ junto a un aviso de categorías repetidas: para volver a contar hay que dejar un
   de la etiqueta.
 - El nombre de la variable, la definición y los encabezados del CSV no pasan
   por este contrato.
-- Un texto de más de 4000 caracteres solo se recorta, sin normalizar: no es una
-  etiqueta y la hoja lo rechaza por largo.
-- El recuento que el navegador dibuja bajo «Observaciones» y las fichas para
-  ordenar son ayudas que todavía leen el texto sin normalizar: la tabla la
-  cuenta el servidor.
+- Un texto de más de 4000 caracteres no se normaliza y tampoco se cuenta: el
+  motor y la hoja lo rechazan, sea una observación o una categoría de la escala.

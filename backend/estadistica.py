@@ -10,15 +10,15 @@ from .parser_sistemas import convertir_a_numero
 
 # No se ven y no son espacios para Python: el de ancho cero y la marca de orden de bytes.
 _INVISIBLES = "\u200b\ufeff"
-# NFC ordena las marcas combinantes en tiempo cuadrático.
-_MAX_NFC = 4000
+# NFC ordena las marcas combinantes en tiempo cuadrático: lo más largo no se normaliza y no se cuenta.
+MAX_NORMALIZABLE = 4000
 
 
 def normalizar_etiqueta(texto):
     """La etiqueta que se cuenta: en NFC y sin espacios ni invisibles en los extremos.
 
-    El interior no se toca. Un texto de más de 4000 caracteres solo se recorta: no es
-    una etiqueta y la hoja lo rechaza por largo. Contrato en docs/estadistica-entrada.md.
+    El interior no se toca. Un texto de más de ``MAX_NORMALIZABLE`` caracteres solo se
+    recorta; el motor lo rechaza. Contrato en docs/estadistica-entrada.md.
     """
     inicio, fin = 0, len(texto)
     while inicio < fin and (texto[inicio].isspace() or texto[inicio] in _INVISIBLES):
@@ -26,7 +26,7 @@ def normalizar_etiqueta(texto):
     while fin > inicio and (texto[fin - 1].isspace() or texto[fin - 1] in _INVISIBLES):
         fin -= 1
     texto = texto[inicio:fin]
-    return unicodedata.normalize("NFC", texto) if len(texto) <= _MAX_NFC else texto
+    return unicodedata.normalize("NFC", texto) if len(texto) <= MAX_NORMALIZABLE else texto
 
 
 def _orden_ordinal(orden):
@@ -36,6 +36,8 @@ def _orden_ordinal(orden):
     for categoria in orden:
         if not isinstance(categoria, str) or not (categoria := normalizar_etiqueta(categoria)):
             raise ValueError("Cada categoría del orden debe ser texto no vacío.")
+        if len(categoria) > MAX_NORMALIZABLE:
+            raise ValueError(f"Cada categoría del orden admite hasta {MAX_NORMALIZABLE} caracteres.")
         if categoria in niveles:
             raise ValueError("El orden contiene categorías repetidas.")
         niveles[categoria] = None
@@ -71,6 +73,8 @@ def tabla_frecuencias(
         if not valor:
             ausentes += 1
             continue
+        if len(valor) > MAX_NORMALIZABLE:
+            raise ValueError(f"Celda {posicion}: supera los {MAX_NORMALIZABLE} caracteres.")
         if niveles is not None and valor not in niveles:
             raise ValueError(f"Celda {posicion}: categoría fuera del orden declarado.")
         if tipo == "numerico":

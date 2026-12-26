@@ -10,11 +10,22 @@
         const fichas = document.querySelector("[data-fichas]");
         const escala = document.querySelector("#id_escala");
         const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+        // Como normalizar_etiqueta en el servidor. Los espacios de los dos lenguajes no coinciden: aquí \s
+        // no incluye U+001C a U+001F ni U+0085, y sí incluye U+FEFF.
+        const borde = /[\s\x1c-\x1f\x85\u200b]/;
+        const etiqueta = linea => {
+            let inicio = 0, fin = linea.length;
+            while (inicio < fin && borde.test(linea[inicio])) inicio += 1;
+            while (fin > inicio && borde.test(linea[fin - 1])) fin -= 1;
+            const limpia = linea.slice(inicio, fin);
+            // El servidor cuenta caracteres, no unidades UTF-16, y rechaza lo que pasa de 4000.
+            return [...limpia].length > 4000 ? limpia : limpia.normalize("NFC");
+        };
         // La misma lectura que el servidor: el último salto termina la línea, no añade otra vacía.
         const celdas = texto => {
             const lineas = texto.split("\n");
             if (lineas.at(-1) === "") lineas.pop();
-            return lineas.map(linea => linea.trim());
+            return lineas.map(etiqueta);
         };
         const desplazar = () => { numeros.scrollTop = datos.scrollTop; };
         function ordenar(valores) {

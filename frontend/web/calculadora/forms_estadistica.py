@@ -4,6 +4,8 @@ import unicodedata
 
 from django import forms
 
+from backend.estadistica import MAX_NORMALIZABLE
+
 from .forms_feedback import FormularioDeHoja
 from .servicios_estadistica import MAX_CSV_KB, MAX_ETIQUETA, MAX_OBSERVACIONES, MAX_VARIABLE, TIPOS, celdas_de, lineas_de
 
@@ -79,6 +81,8 @@ class FrecuenciasForm(FormularioDeHoja):
             observadas = list(dict.fromkeys(c for c in celdas if c))
             if not datos["escala"]:
                 self.add_error("escala", f"Escribe las categorías de menor a mayor. En tus datos aparecen {_nombrar(observadas)}.")
+            elif any(len(nivel) > MAX_NORMALIZABLE for nivel in datos["escala"]):
+                self.add_error("escala", f"Cada categoría admite hasta {MAX_NORMALIZABLE} caracteres.")
             elif len(set(datos["escala"])) < len(datos["escala"]):
                 self.add_error("escala", f"Hay categorías repetidas: "
                                f"{_nombrar([n for n in dict.fromkeys(datos['escala']) if datos['escala'].count(n) > 1])}.")

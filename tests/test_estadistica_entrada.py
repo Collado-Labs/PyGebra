@@ -1,14 +1,18 @@
 """Contrato de las etiquetas: docs/estadistica-entrada.md. Datos inventados."""
 
 import json
+import shutil
+import subprocess
 import unicodedata
 from contextlib import contextmanager
 from fractions import Fraction
+from pathlib import Path
+from unittest import skipUnless
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
-from backend.estadistica import tabla_frecuencias
+from backend.estadistica import MAX_NORMALIZABLE, normalizar_etiqueta, tabla_frecuencias
 from frontend.web.calculadora.exportacion import fuente, modelo
 from frontend.web.calculadora.resoluciones.almacen import almacen
 from frontend.web.calculadora.servicios_estadistica import MAX_ETIQUETA, MAX_OBSERVACIONES, texto_de
@@ -21,6 +25,11 @@ SI_NFD = unicodedata.normalize("NFD", SI)
 ZWSP, BOM, NBSP, ZWJ = "\u200b", "\ufeff", "\u00a0", "\u200d"
 INVISIBLE = f" {ZWSP}{NBSP}{BOM}\u2003{ZWSP} "
 PROGRAMADORA = f"👩{ZWJ}💻"
+NODE = shutil.which("node")
+RUNNER = Path(__file__).with_name("estadistica_entrada_runner.mjs")
+# Todo lo que Python o JavaScript consideran espacio, los dos invisibles del contrato y otros que no se quitan.
+BORDES = [chr(i) for i in range(0x3100) if chr(i).isspace() and chr(i) not in "\r\n"] + list(
+    f"{ZWSP}{BOM}\x00\x07\x08\x1b\x7f\x9f\xad\u180e\u200c{ZWJ}\u200e\u2060")
 
 
 def filas(tabla):
@@ -39,6 +48,11 @@ def contrato_anterior():
         yield
 
 
+def datos_de(formulario):
+    """Lo que manda la hoja reabierta si se vuelve a pulsar «Crear tabla»."""
+    return {campo: formulario[campo].value() or "" for campo in formulario.fields} | {"accion": "calcular"}
+
+
 class MotorTests(SimpleTestCase):
     def test_una_celda_invisible_es_ausente_y_no_se_pierde(self):
         for celda in (ZWSP, BOM, INVISIBLE, "", None):
@@ -55,10 +69,16 @@ class MotorTests(SimpleTestCase):
         distintas = ["01", "1", "１", "①", "A", "Ａ", "a b", f"a{NBSP}b", f"a{ZWSP}b", f"a{BOM}b", "ab", PROGRAMADORA, "👩💻"]
         self.assertEqual(filas(tabla_frecuencias(distintas, tipo="nominal")), [(v, 1) for v in distintas])
 
-    def test_un_texto_demasiado_largo_para_ser_etiqueta_no_se_normaliza(self):
-        # NFC es cuadrático con marcas combinantes: un CSV hostil no debe detener la hoja.
+    def test_un_texto_demasiado_largo_para_normalizarse_no_se_cuenta(self):
+        # NFC es cuadrático con marcas combinantes: un texto hostil ni se normaliza ni entra sin normalizar.
         hostil = "e" + "\u0301\u0323" * 100_000
-        self.assertEqual(filas(tabla_frecuencias([f"{ZWSP}{hostil} "], tipo="nominal")), [(hostil, 1)])
+        self.assertEqual(normalizar_etiqueta(f"{ZWSP}{hostil} "), hostil)
+        with self.assertRaisesRegex(ValueError, "Celda 2: supera"):
+            tabla_frecuencias(["a", hostil], tipo="nominal")
+        with self.assertRaisesRegex(ValueError, "admite hasta"):
+            tabla_frecuencias([], tipo="ordinal", orden=[hostil])
+        limite = "x" * MAX_NORMALIZABLE
+        self.assertEqual(filas(tabla_frecuencias([f" {limite}{ZWSP}"], tipo="nominal")), [(limite, 1)])
 
     def test_la_escala_usa_el_mismo_contrato(self):
         tabla = tabla_frecuencias([SI, f"{ZWSP}No"], tipo="ordinal", orden=[f"No{BOM}", SI_NFD])
@@ -143,6 +163,12 @@ class EntradaTests(HojaTests):
                 self.assertIn(esperado, errores(respuesta)["escala"])
         self.assertEqual(almacen().listar(), [])
 
+    def test_un_nivel_demasiado_largo_se_rechaza_en_su_campo(self):
+        respuesta = self.calcular([SI], "ordinal", escala=f"{SI}\n" + "a" * (MAX_NORMALIZABLE + 1))
+        self.assertIsNone(respuesta.context["resultado"])
+        self.assertIn("admite hasta", errores(respuesta)["escala"])
+        self.assertEqual(almacen().listar(), [])
+
     def test_numerico_recorta_los_invisibles_de_los_extremos_y_nada_mas(self):
         tabla, aviso = self.resultado([f"{BOM}3{ZWSP}", "03", ZWSP, f"{ZWSP}2,5"], "numerico", decimal="coma")
         self.assertEqual(recuento(tabla), (4, 3, 1))
@@ -161,6 +187,8 @@ class EntradaTests(HojaTests):
         for celdas, esperado in (
             (["é" * (MAX_ETIQUETA + 1)], "caracteres"),
             ([f"a{ZWSP}\t{ZWSP}"], "tabuladores"),
+            ([f"{BOM}\ta{ZWSP}"], "tabuladores"),
+            (["a" + "\u0301" * MAX_NORMALIZABLE], "caracteres"),
             ([f"{ZWSP}a\x07{ZWSP}"], "carácter de control"),
             (["a\x00b"], ""),
             ([ZWSP] * (MAX_OBSERVACIONES + 1), "observaciones"),
@@ -170,6 +198,39 @@ class EntradaTests(HojaTests):
                 respuesta = self.calcular(celdas)
                 self.assertIsNone(respuesta.context["resultado"])
                 self.assertIn(esperado, errores(respuesta)["datos"])
+
+
+@skipUnless(NODE, "Sin Node: no se puede ejecutar estadistica.js")
+class NavegadorTests(HojaTests):
+    """El recuento y las fichas de estadistica.js leen cada línea como el servidor."""
+
+    def navegador(self, *casos):
+        proceso = subprocess.run([NODE, str(RUNNER)], input=json.dumps(casos), capture_output=True, encoding="utf-8", timeout=60)
+        self.assertEqual(proceso.returncode, 0, proceso.stderr)
+        return json.loads(proceso.stdout)
+
+    def test_cada_linea_se_lee_como_en_el_servidor(self):
+        lineas = [f"{c}x{c}" for c in BORDES] + [c for c in BORDES] + [
+            f"{INVISIBLE}\x85\x1c{SI_NFD}\x1f{INVISIBLE}", f"{ZWSP}{PROGRAMADORA}{BOM}", f"a{ZWSP}b", f"a{NBSP}b", f"a\x85b",
+            f"a{BOM}b", "01", "１", "A\u030a", "\u2126", "\u2000x\u2000y", "𝔸" * 2500 + "e\u0301",
+            "a" + "\u0301" * MAX_NORMALIZABLE]
+        for linea, visto in zip(lineas, self.navegador(*({"datos": f"{linea}\n"} for linea in lineas)), strict=True):
+            with self.subTest(linea=ascii(linea[:30])):
+                esperada = normalizar_etiqueta(linea)
+                self.assertEqual(visto["fichas"], [esperada] if esperada else [])
+                self.assertEqual(visto["recuento"], "1 observación" + ("" if esperada else ", 1 en blanco (dato ausente)"))
+
+    def test_las_fichas_y_el_recuento_dan_una_escala_que_el_servidor_acepta(self):
+        celdas = [f"{SI_NFD}{ZWSP}", ZWSP, "\x85", f"{BOM}No", SI, "", f"No{ZWSP}"]
+        datos = "".join(f"{celda}\n" for celda in celdas)
+        visto, escrita = self.navegador({"datos": datos, "pulsar": True}, {"datos": datos, "escala": f"{SI_NFD}{ZWSP}\n"})
+        self.assertEqual((visto["fichas"], visto["escala"], visto["restantes"]), ([SI, "No"], f"{SI}\nNo", 0))
+        self.assertEqual(visto["recuento"], "7 observaciones, 3 en blanco (datos ausentes)")
+        self.assertEqual(escrita["fichas"], ["No"])
+        respuesta = self.calcular(datos=datos, tipo="ordinal", escala=visto["escala"])
+        self.assertEqual(errores(respuesta), {})
+        tabla = respuesta.context["resultado"]
+        self.assertEqual((recuento(tabla), filas(tabla)), ((7, 4, 3), [(SI, 2), ("No", 2)]))
 
 
 class FichasAnterioresTests(HojaTests):
@@ -230,6 +291,22 @@ class FichasAnterioresTests(HojaTests):
         self.assertFalse(nueva.context.get("interpretacion"))
         self.assertFalse(nueva.context.get("apariencia"))
         self.assertEqual(self.fila(vieja), antes)
+
+    def test_una_ficha_uniforme_sin_normalizar_se_conserva_aunque_recalcular_cree_otra(self):
+        # Límite conocido: se ve y cuenta igual, pero la entrada archivada no es la normalizada.
+        for nombre, celda in (("Descompuesta", SI_NFD), ("Con ancho cero", f"{SI}{ZWSP}")):
+            with self.subTest(caso=nombre):
+                vieja = self.archivada_antes([celda, "No", celda], variable=nombre)
+                antes = self.fila(vieja)
+                guardado, _ = self.reabrir(vieja)
+                reenviada = self.cliente.post(RUTA, datos_de(guardado.context["form"]))
+                aviso = reenviada.context["resolucion_cuaderno"]
+                self.assertEqual(filas(reenviada.context["resultado"]), [(SI, 2), ("No", 1)])
+                self.assertEqual(recuento(reenviada.context["resultado"]), recuento(guardado.context["resultado"]))
+                self.assertEqual(aviso["estado"], "guardada")
+                self.assertNotEqual(aviso["id"], vieja)
+                self.assertFalse(reenviada.context.get("interpretacion"))
+                self.assertEqual(self.fila(vieja), antes)
 
     def test_dos_niveles_que_ahora_son_uno_se_reabren_intactos(self):
         identificador = self.archivada_antes([SI, SI_NFD], tipo="ordinal", escala=f"{SI}\n{SI_NFD}")
