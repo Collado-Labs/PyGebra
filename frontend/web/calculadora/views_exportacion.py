@@ -23,7 +23,7 @@ from .resoluciones.almacen import AlmacenFuturo, AlmacenNoDisponible, almacen
 from .resoluciones.servicio import NO_DISPONIBLE
 
 ESPERA_SIN_JS = 150
-FICHA_REEMPLAZADA = ("La página desde la que exportas ya no es de una ficha del cuaderno: se eliminó, y su número "
+FICHA_REEMPLAZADA = ("Alguna ficha de la página desde la que exportas ya no está en el cuaderno: se eliminó, y su número "
                      "puede pertenecer ahora a otra. No se compuso nada. Abre la ficha que quieras desde el cuaderno.")
 # Autor e institución de la última exportación, solo mientras la app sigue abierta (WebView2 es privado).
 _RECORDADAS, _CANDADO = {}, threading.Lock()
@@ -41,23 +41,28 @@ def _alcance(datos):
         return "proyecto", entero(datos.get("proyecto")), ()
     if entero(datos.get("resolucion")):
         return "resolucion", entero(datos.get("resolucion")), ()
-    ids = tuple(i for i in (entero(v) for v in datos.getlist("ids")) if i)
+    ids = tuple(i for i in (entero(v.partition(":")[0]) for v in datos.getlist("ids")) if i)
     if ids:
         return "seleccion", None, ids
     raise Http404("Elige un proyecto o resoluciones para exportar.")
 
 
-def _consulta_alcance(alcance, identificador, ids):
+def _consulta_alcance(alcance, identificador, datos):
     if alcance == "proyecto":
         return {"proyecto": identificador}
     if alcance == "resolucion":
         return {"resolucion": identificador}
-    return {"ids": list(ids)}
+    return {"ids": datos.getlist("ids")}  # con su marca, si la traían
 
 
 def _reemplazada(datos, alcance, identificador):
-    """Solo las salidas que dicen qué ficha esperan («marca»); las demás direcciones no cambian."""
-    return alcance == "resolucion" and "marca" in datos and datos["marca"] != almacen().marca(identificador)
+    """Solo las salidas que dicen qué ficha esperan («marca» o «ids=número:marca»); las demás direcciones no cambian."""
+    esperadas = []
+    if alcance == "resolucion" and "marca" in datos:
+        esperadas = [(identificador, datos["marca"])]
+    elif alcance == "seleccion":
+        esperadas = [(numero, marca) for numero, separador, marca in (v.partition(":") for v in datos.getlist("ids")) if separador]
+    return any(almacen().marca(numero) != marca for numero, marca in esperadas)
 
 
 def _cifras(arbol):
@@ -107,7 +112,7 @@ def exportar(request):
             "sin_alcance": True, "volver": reverse("calculadora:resoluciones"),
             "migas": _migas(None, None)})
     contexto = {"alcance": alcance, "escritorio": escritorio.disponible(), "descripciones": DESCRIPCIONES,
-                "canal": f"pagina-{secrets.token_hex(8)}", "consulta": _consulta_alcance(alcance, identificador, ids)}
+                "canal": f"pagina-{secrets.token_hex(8)}", "consulta": _consulta_alcance(alcance, identificador, request.GET)}
     if "marca" in request.GET:
         contexto["consulta"]["marca"] = request.GET["marca"]  # viaja con el formulario a «componer»
     try:

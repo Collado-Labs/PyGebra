@@ -11,6 +11,8 @@ coeficientes implícitos, fracciones, decimales con punto y términos a ambos la
 del `=`. Una variable que no aparece en una ecuación vale 0 en esa fila. Escribe
 tantas ecuaciones como incógnitas y en orden: la ecuación `i` forma la fila `i` de A,
 así que debe contener `xi`. El resultado es el mismo que con A y b en celdas.
+Si una ecuación ocupa varias líneas,
+[separa las ecuaciones con `;`](funcionalidades.md#sistemas-de-ecuaciones).
 
 **Métodos cerrados** y **Métodos abiertos** buscan raíces de funciones.
 **Métodos iterativos** aproxima las componentes de la solución de un sistema

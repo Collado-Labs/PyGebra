@@ -225,8 +225,8 @@
                 const acciones = document.querySelector("#resolucion-aviso .resolucion-aviso-acciones");
                 const otras = documento.querySelector("#resolucion-aviso .resolucion-aviso-acciones");
                 // Si el número de esta ficha ya es de otra, sus acciones no sustituyen a las de la página.
-                const marca = caja => caja.querySelector('[name="marca"]')?.value;
-                if (acciones && otras && (!marca(acciones) || !marca(otras) || marca(acciones) === marca(otras))) {
+                const ficha = caja => caja.querySelector('[name="ids"]')?.value;  // «número:marca»
+                if (acciones && otras && ficha(acciones) === ficha(otras)) {
                     acciones.replaceWith(otras); iniciarMenu(otras);
                 }
                 document.dispatchEvent(new CustomEvent("cuaderno:menu"));
@@ -288,7 +288,7 @@
         if (ancla && estado.alto !== undefined) scrollBy(0, ancla.getBoundingClientRect().top - estado.alto);
         else scrollTo(0, estado.desplazamiento);
         if (estado.soltado) {
-            const soltado = principal.querySelector(`[data-orden="${estado.soltado.tabla}"][data-id="${estado.soltado.id}"]`);
+            const soltado = principal.querySelector(`[data-orden="${estado.soltado.tabla}"][data-id="${CSS.escape(estado.soltado.id)}"]`);
             soltado?.setAttribute("data-soltado", "");
             setTimeout(() => soltado?.removeAttribute("data-soltado"), 700);
         }
@@ -326,9 +326,11 @@
             history.replaceState(null, "", destino.pathname + destino.search);
             pendiente = null;
             iniciar();
-            restaurar(estado);
             const hecho = principal.querySelector("[data-hecho]");
-            if (hecho) { anunciar(hecho.textContent); hecho.remove(); }
+            if (hecho) delete estado.soltado;  // ordenar solo responde con un mensaje si no se aplicó
+            restaurar(estado);
+            anunciar(hecho?.textContent || (respuesta.ok && estado.logro?.()));
+            hecho?.remove();
             const confirmacion = principal.querySelector("[data-confirmacion]");
             if (confirmacion) { pendiente = estado; dialogo(confirmacion); }
             principal.dispatchEvent(new CustomEvent("cuaderno:actualizado"));
@@ -515,7 +517,20 @@
         return [...elemento.parentElement.children].filter(h => h.dataset.orden === elemento.dataset.orden && !h.hidden);
     }
 
-    function colocar(elemento, opciones, limpiarFoco) {
+    // Qué se anuncia al ordenar, leído en la página que devolvió el cuaderno: mientras tanto, otra ventana
+    // pudo cambiar la lista. Si el elemento ya no está en ella, no hay movimiento que confirmar.
+    function movimiento(tabla, id, alFinal) {
+        const elemento = principal.querySelector(`[data-orden="${tabla}"][data-id="${CSS.escape(id)}"]`);
+        if (!elemento) return "";
+        const lista = hermanos(elemento);
+        // Un filtro oculta ejercicios: su posición entre todos los de la sección es la de Editar.
+        const campo = tabla === "ejercicios" && elemento.querySelector('[name="posicion"]');
+        const [posicion, total] = campo ? [campo.value, campo.max] : [lista.indexOf(elemento) + 1, lista.length];
+        const seccion = alFinal && posicion === total && elemento.closest(".proyecto-grupo").querySelector("[data-titulo-grupo]");
+        return seccion ? `Movido al final de «${seccion.textContent.trim()}».` : `Movido a la posición ${posicion} de ${total}.`;
+    }
+
+    function colocar(elemento, opciones) {
         const form = document.getElementById("op");
         const datos = { accion: "colocar", tabla: elemento.dataset.orden, id: elemento.dataset.id };
         const siguiente = elemento.nextElementSibling?.closest(`[data-orden="${elemento.dataset.orden}"]`);
@@ -526,7 +541,11 @@
         else datos.seccion = elemento.parentElement.dataset.seccion ?? "";
         pendiente = null;
         const estado = capturar(elemento.querySelector("[data-asa]"));
-        if (!limpiarFoco) estado.foco = `asa-${datos.tabla}-${datos.id}`;
+        estado.foco = `asa-${datos.tabla}-${datos.id}`;
+        // Al arrastrar entre los demás (sin ``opciones``) el resultado está a la vista y no se anuncia.
+        estado.logro = opciones && (() => movimiento(datos.tabla, datos.id, "seccion" in opciones));
+        anuncio.textContent = "";  // el del movimiento anterior no vale para este
+        anuncio.removeAttribute("data-visible");
         estado.soltado = { tabla: datos.tabla, id: datos.id };
         pendiente = estado;
         enviar(form, null, datos);
@@ -550,7 +569,6 @@
         if (destino < 0 || destino >= lista.length || destino === actual) return;
         const vecino = lista[destino];
         colocar(elemento, destino < actual ? { antes: vecino.dataset.id } : { despues: vecino.dataset.id });
-        anunciar(`Movido a la posición ${destino + 1} de ${lista.length}.`);
     });
 
     // FLIP: se miden los vecinos antes y después de mover el elemento en el DOM y se anima la
@@ -655,7 +673,6 @@
                 if (cambio) origen.padre.insertBefore(elemento, origen.siguiente);
                 if (!cancelar && arrastrando && destinoPlegado) {
                     colocar(elemento, { seccion: destinoPlegado.dataset.id ?? "" });
-                    anunciar(`Movido al final de «${destinoPlegado.querySelector("[data-titulo-grupo]")?.textContent.trim() ?? "la sección"}».`);
                 }
                 return;
             }
