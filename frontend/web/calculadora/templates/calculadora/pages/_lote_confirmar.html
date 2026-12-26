@@ -1,10 +1,11 @@
-{% comment %}Vista previa de Organizar antes de aplicar: qué ejercicios y cuántos, y lo que no se entendió. Eliminar siempre pasa por aquí.{% endcomment %}
+{% comment %}Vista previa de Organizar antes de aplicar: qué ejercicios y cuántos, y lo que no se entendió. Eliminar siempre pasa por aquí. «vistos» son los ejercicios que se muestran: un número escrito puede ser de otro al aplicar.{% endcomment %}
 <form class="confirmation proyecto-lote" method="post" action="{{ pagina }}" data-confirmacion tabindex="-1" aria-labelledby="lote-titulo">
-    {% csrf_token %}
-    <input type="hidden" name="accion" value="lote"><input type="hidden" name="proyecto" value="{{ proyecto.id }}">
+    {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off">
+    <input type="hidden" name="accion" value="lote"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}">
     <input type="hidden" name="numeros" value="{{ lote.texto }}"><input type="hidden" name="operacion" value="{{ lote.operacion }}">
     <input type="hidden" name="destino_{{ lote.operacion }}" value="{{ lote.destino }}"><input type="hidden" name="nueva_seccion" value="{{ lote.nueva_seccion }}">
-    {% for id in lote.marcados %}<input type="hidden" name="sel" value="{{ id }}">{% endfor %}
+    {% for e in lote.elegidos %}{% if e.id in lote.marcados %}<input type="hidden" name="sel" value="{{ e.ident }}">{% endif %}{% endfor %}
+    <input type="hidden" name="vistos" value="{% for e in lote.elegidos %}{{ e.ident }} {% endfor %}">
     <input type="hidden" name="confirmado" value="1"><input type="hidden" name="volver" value="{{ pagina }}">
     <div class="confirmation-body">
         <h2 id="lote-titulo" class="confirmation-title">{% if lote.errores %}Revisa la selección{% else %}{{ lote.rotulo }}{% if lote.destino_nombre %}: «{{ lote.destino_nombre }}»{% endif %} · {{ lote.elegidos|length }} ejercicio{{ lote.elegidos|length|pluralize }}{% endif %}</h2>

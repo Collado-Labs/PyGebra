@@ -181,8 +181,9 @@ restaura el contexto; si algo falla, envía el formulario de la forma normal.
 El selector de destino es `components/destino.html` (y `_destino_secciones.html` para el
 nivel proyecto y sección), alimentado por `organizacion.destinos()`, que lee el árbol en
 una sola consulta y solo si la página dibuja un selector (`SimpleLazyObject` en el context
-processor). Los valores son ids (`ejercicio`) o `p:<proyecto>:s:<sección|nueva|>`; la vista
-los valida con `_lugar` y nunca adivina un destino que ya no existe.
+processor). Los valores son [identidades](#identidad-de-ejercicios-proyectos-y-secciones)
+(`ejercicio`) o `p:<proyecto>:s:<sección|nueva|>`; la vista los valida con `_lugar` y nunca
+adivina un destino que ya no existe.
 
 **Arrastrar.** Al reordenar en vivo, mover el elemento en el DOM libera la captura del
 puntero (`lostpointercapture`); por eso los oyentes de `pointermove`/`pointerup` van en el
@@ -199,12 +200,33 @@ resoluciones(id, huella UNIQUE, ruta, herramienta, nombre, creado, usado, docume
 referencias(id, resolucion → resoluciones CASCADE, ejercicio → ejercicios CASCADE,
             posicion, incluir, creado, UNIQUE (ejercicio, resolucion))
 ajustes(clave, valor)        -- activo_proyecto: el destino de los nuevos cálculos
+instancias(numero AUTOINCREMENT, tabla, fila, marca, UNIQUE (tabla, fila))
+                             -- la identidad de cada ejercicio, proyecto y sección
 ```
 
-Las migraciones (`almacen.MIGRACIONES`) se aplican en orden, cada una en su
-transacción (`BEGIN … PRAGMA user_version … COMMIT`): si una falla, el cuaderno queda
-en su versión anterior, intacto. Antes de migrar un cuaderno con datos se copia completo
-a `resoluciones.v<N>-respaldo.sqlite3` (API de respaldo de SQLite).
+`instancias` la escriben tres disparadores `AFTER INSERT` (`instancia_ejercicios`,
+`instancia_proyectos`, `instancia_secciones`), así que también registra las altas de una
+versión anterior de PyGebra que use el mismo archivo. Se añadió **sin cambiar
+`user_version`**: v0.22.0 la ignora y sigue abriendo el cuaderno. Para qué sirve:
+[Identidad de ejercicios, proyectos y secciones](#identidad-de-ejercicios-proyectos-y-secciones).
+
+**Preparar un archivo.** Al abrirlo por primera vez, `_pendientes` dice qué le falta:
+migraciones (`almacen.MIGRACIONES`), las cuatro piezas de identidad y un registro por cada
+ejercicio, proyecto y sección que ya existía. Todo se aplica en **una sola transacción**
+(`BEGIN IMMEDIATE`, comprobación, `COMMIT`) o en ninguna: si algo falla, el cuaderno queda
+como estaba y la página dice por qué y qué hacer. El registro histórico solo lee tabla e id;
+no cambia ni una fila existente. En un cuaderno de 240 MB tarda unos 3 s, una vez.
+
+**La copia.** Si el archivo ya tenía algo, antes del primer cambio se copia completo a
+`resoluciones.v<N>-respaldo.sqlite3` (o `-2`, `-3`…: nunca se pisa una anterior). Se escribe
+como `.parcial` con la API de respaldo de SQLite, que incluye lo que siga en un diario WAL; se
+vuelve a abrir, se comprueba (`integrity_check`, `foreign_key_check` y versión), se sincroniza
+con el disco y solo entonces recibe su nombre. Si después el cambio falla, la copia se retira.
+
+**Lo que no se entiende no se toca.** Solo hay dos estados buenos: sin identidades o con las
+cuatro piezas intactas y su secuencia al día. Con cualquier otro (un disparador que falta, la
+secuencia atrasada…) el cuaderno no se abre ni se arregla solo: quien lo dejó así pudo repetir un
+registro. Una prueba fija el texto exacto de esas piezas: cambiarlo exige una migración nueva.
 
 - **v2** añadió proyectos, secciones, numeración, orden e inclusión.
 - **v3** separa la organización del documento histórico: reconstruye `resoluciones` sin
@@ -294,13 +316,36 @@ El documento y sus referencias se mantienen intactos.
 | Situación | Comportamiento |
 | --- | --- |
 | Bloqueo de otra ventana, permisos o disco | `AlmacenNoDisponible`. El resultado se muestra igual con «no se guardó»; el archivo no se toca. |
-| Archivo que no es SQLite, `SQLITE_CORRUPT`/`SQLITE_NOTADB` o `quick_check` ≠ ok | Se renombra a `resoluciones.apartado-AAAAMMDD-HHMMSS.sqlite3` (con sus diarios), se crea uno nuevo y el cuaderno lo informa. Si no se puede renombrar, no se toca. |
+| Archivo que no es SQLite, `SQLITE_CORRUPT`/`SQLITE_NOTADB` o `quick_check` ≠ ok | Se renombra a `resoluciones.apartado-AAAAMMDD-HHMMSS.sqlite3` (con sus diarios), se crea uno nuevo y el cuaderno lo informa. Si no se puede renombrar, no se toca. Ver [varias ventanas](#un-archivo-dañado-y-varias-ventanas). |
 | Fila con JSON inválido o de otro contrato | Se lista como «No se puede abrir» y se puede eliminar. |
 | Documento de una versión más reciente | Se conserva intacto; esta versión no lo interpreta. |
 | Base con `user_version` mayor | No se modifica (`AlmacenFuturo`). |
+| No se puede preparar (sin espacio, solo lectura, otra ventana ocupándolo, copia que no se verifica) | No cambia nada; la página dice el motivo y qué hacer (`AlmacenExplicado`). Nunca se trata como un archivo dañado. |
+| Identidades incompletas o alteradas, al abrir o con el cuaderno en uso | No se abre ni se modifica; la página dice qué falta. No se reponen. |
+| Un ejercicio, proyecto o sección sin su registro | Se ve y el cuaderno lo avisa, pero no se puede cambiar, ni quitar la sección o el proyecto que lo contiene. No se le inventa uno. |
 | `esquema` con adaptador de lectura | Se abre con el procedimiento y el significado archivados. |
 | `esquema` sin adaptador de lectura | Se abre con sus datos en el formulario; calcular es decisión del usuario. |
 | La plantilla no puede mostrar un documento | Se muestra la página sin resultado y el aviso de registro dañado. |
+
+### Un archivo dañado y varias ventanas
+
+Dos ventanas pueden descubrir el mismo daño y una tardar más en actuar. Para que no aparte el cuaderno
+nuevo de la otra, `Almacen._apartar`:
+
+1. toma el turno: una transacción exclusiva sobre `resoluciones.lock`, un archivo vacío que solo sirve para
+   eso. Si el proceso muere, el sistema lo suelta;
+2. vuelve a abrir el cuaderno. Si ya está sano, lo usa y no aparta nada;
+3. elige un nombre que nadie use (`-2`, `-3`… dentro del mismo segundo): nunca pisa un apartado anterior;
+4. copia los diarios que queden y comprueba la copia. Va antes de renombrar porque, en cuanto el archivo falta,
+   quien empiece otro hace que SQLite los borre;
+5. renombra el archivo dañado.
+
+Si algo falla o el proceso muere, el dañado está entero en su sitio o ya apartado con sus diarios. Una versión
+anterior de PyGebra abierta a la vez no respeta este turno.
+
+**Restaurar una copia.** Cierra **todas** las ventanas de PyGebra, pon la copia en el lugar de
+`resoluciones.sqlite3` (sin los `-journal`, `-wal` o `-shm` del anterior) y vuelve a abrir. Se
+pierde lo posterior a la copia. Cambiar el archivo con PyGebra abierto no está admitido ni protegido.
 
 Límites: 4 MB por documento y 256 MB por cuaderno. Al superarlos no se guarda y se
 avisa; nada se borra automáticamente.
@@ -430,15 +475,32 @@ lados y al veredicto archivados ([Exportar a PDF](exportacion.md#fidelidad-matem
   fichas históricas, dos conexiones entre la comprobación y la escritura, y una segunda herramienta
   con texto. También **lugares**: ordenar, excluir, mover y quitar desde una página vieja cuando otra
   ficha heredó la referencia o la misma pasó a otro ejercicio.
-- `tests/resoluciones_browser.py`/`.js` (35 casos, en la selección de CI): aviso
+- `tests/test_resoluciones_destinos.py`: **identidad de ejercicios, proyectos y secciones**. Envía,
+  sobre piezas sustituidas, todos los botones, destinos elegibles y arrastres que ofrece cada página
+  (los enumera del HTML: una acción nueva entra sola), con sus controles vigentes; confirmaciones
+  antiguas, lotes mixtos, números escritos, dos conexiones, envíos con solo el número y números en el
+  límite de JavaScript y de SQLite. El reloj y el azar están parados: una pieza borrada y vuelta a
+  crear es idéntica en todo menos en ser otra. También un ejercicio vivo que **otra ventana llevó a otra
+  lista**: qué se rechaza, qué sigue valiendo y los controles con la página al día.
+- `tests/test_resoluciones_instancias.py`: **preparación del archivo** (cada pieza con su registro, un
+  error en cada orden, un proceso que muere a medias, cuatro a la vez, un lector que no suelta el
+  archivo, solo lectura, sin espacio, WAL, copias que no se verifican, piezas alteradas o ausentes, v1 y
+  v2), **el registro alterado con el cuaderno en uso** (cada pieza, todos los formularios y un cálculo; la
+  sustituta y sus resoluciones siguen ahí) y **aperturas** (reinicio, copia restaurada, otro cuaderno,
+  archivo apartado por este u otro proceso, todos los formularios).
+- `tests/test_resoluciones_recuperacion.py`: **un archivo dañado y varias ventanas**, con procesos reales
+  que se detienen justo antes de apartarlo: la retrasada (en el mismo segundo y en otro), cuatro a la vez,
+  una que muere antes o después de renombrar, sin permiso, sin espacio y con nombres ya usados.
+- `tests/resoluciones_browser.py`/`.js` (45 casos, en la selección de CI): aviso
   guardada/añadida, reabrir, selección, renombrar con Enter, eliminar en diálogo y
   Cancelar, flujo sin JavaScript, proyecto completo (crear, preparar, trabajar aquí,
   calcular, añadir con un clic, buscar ejercicio en el menú), excluir, mover con teclado y
   con arrastre, **Organizar** (vista previa, errores, Mayús + clic, aplicar y eliminar),
   **excluir en el ejercicio 56 sin volver arriba** (misma posición, desplegado y foco) y
   controles estables al abrir *Editar* o *Preparar varios*, **dos ventanas** (borrar, añadir y
-  renombrar desde una página vieja, con y sin JavaScript), los cinco estilos en claro y
-  oscuro, cabecera de 481 a 1600 px y móvil (paneles dentro de la pantalla).
+  renombrar desde una página vieja; actuar sobre un ejercicio o un proyecto sustituido, sobre uno que otra
+  ventana llevó a otra lista, o desde una página de antes de reiniciar, con y sin JavaScript), los cinco
+  estilos en claro y oscuro, cabecera de 481 a 1600 px y móvil (paneles dentro de la pantalla).
 - WebView2 real con ratón de confianza (CDP `Input.dispatchMouseEvent`, la misma vía de
   entrada que el ratón físico: reprodujo el fallo antes de corregirlo): arrastrar dentro de
   una sección, entre secciones, secciones contraídas, resoluciones de un ejercicio,
@@ -535,10 +597,10 @@ con el cliente de Django. Para comparar con la base, ejecútalo con
 
 ## Limitaciones conocidas
 
-- La [identidad](#identidad-de-una-ficha) protege las resoluciones y sus lugares. Los ejercicios,
-  proyectos y secciones se siguen reconociendo solo por su número: con dos ventanas, una página vieja
-  puede editar o eliminar el que heredó el número de otro ya eliminado, o añadir o mover una resolución
-  a él si era el destino elegido. Las resoluciones no se pierden.
+- v0.22.0 y anteriores siguen reconociendo ejercicios, proyectos y secciones solo por su número: mientras
+  se usen, sus propias páginas viejas conservan ese riesgo, también en un cuaderno ya preparado.
+- Al reiniciar la app, lo que quedara a medio escribir en una pestaña del cuaderno no se puede enviar:
+  la página pide volver a elegir.
 - Si el contexto de una herramienta trae un objeto que no es dato, la resolución no se
   anota y el aviso lo dice; las 15 rutas registradas están cubiertas por las pruebas.
 - Arrastrar una resolución la ordena dentro de su ejercicio; para llevarla a otro ejercicio
@@ -598,3 +660,74 @@ La propia hoja se arma con la identidad de lo que leyó o guardó: el alta, la r
 reapertura toman la marca y el texto en la misma operación, y `_aviso` confirma al final que el
 número sigue siendo de esa ficha. Si otra ventana la borró o la reemplazó, o no se puede
 confirmar, la página conserva la tabla y el texto en solo lectura, sin número ni acciones.
+
+## Identidad de ejercicios, proyectos y secciones
+
+Su número también vuelve a usarse al borrar el último. Por eso cada uno tiene un registro en
+`instancias` con un `numero` que **no se repite nunca en ese cuaderno** (`AUTOINCREMENT`: SQLite recuerda
+el mayor aunque se borre) y una `marca` aleatoria, que lo separa además de los de otros cuadernos. La
+garantía es el número; la marca es complementaria. Editarlo, moverlo u ordenarlo no cambia su registro.
+
+Los formularios envían esa **identidad**, `número:registro-marca`. Las consultas del almacén la devuelven
+en `ident` y solo `almacen._identidad` decide cómo se forma. Es texto de principio a fin: JavaScript nunca
+la convierte en número. Las direcciones, las anclas y los `id` de la página llevan solo el número. El
+lugar de una resolución (`lugar`) lleva dentro la del ejercicio.
+
+Cada POST del cuaderno es **una sola transacción**: primero comprueba todo lo que nombra y después
+escribe. Si algo ya no es lo que era, no cambia nada y la página dice «No cambió nada: la página estaba
+desactualizada…». Se comprueba:
+
+- **la pieza**, con `_numero`. Un formulario que solo trae el número se rechaza, aunque exista;
+- **el destino completo**, con `_lugar`: proyecto y sección. Una sección que ya no está es un rechazo, no
+  «Sin sección»;
+- **la pertenencia**, si la acción depende de ella (abajo): el ejercicio sigue en la lista o en el proyecto
+  donde lo mostraba la página, y el vecino junto al que se suelta, en la suya;
+- **la página**: si el proyecto que muestra ya no existe, se rechaza y se vuelve al cuaderno.
+
+Otra ventana también puede **llevar un ejercicio a otro sitio** sin borrarlo: es el mismo, pero la página ya
+no lo muestra donde está. Decide de qué depende la acción:
+
+| Depende de | Acciones | Si otra ventana lo movió |
+|---|---|---|
+| La **lista** (proyecto y sección, o ninguna) | La *Posición* de *Editar*, *Subir* y *Bajar*, arrastrar y flechas | Se rechaza todo el envío, también el nombre |
+| El **proyecto** de la página, o ser independiente en la del cuaderno | *Trabajar en…*, *Eliminar ejercicio* y su confirmación, incluir, *Organizar* | Se rechaza si salió de él; cambiar de sección no importa |
+| Solo el **ejercicio** | Su número, nombre y enunciado, llevarlo a un destino elegido, elegirlo en el selector de proyecto y ejercicio, añadirle resoluciones | Vale esté donde esté |
+
+La lista viaja en `lista` («p:…:s:…», con las identidades) y la comprueba `_en_su_lista`; el proyecto,
+`_en_la_pagina`. Una posición que no se tocó no se comprueba ni se aplica.
+
+En *Organizar*, un número escrito puede pasar a otro ejercicio. La vista previa envía en `vistos` la
+identidad de los que mostró; si al aplicar no son los mismos, se vuelve a mostrar. En *Editar*, la
+ubicación sin tocar significa «donde está»: guardar el nombre no deshace un traslado de otra ventana.
+Desde una herramienta, el aviso sale en su propia página y el resultado sigue a la vista.
+
+Un registro solo se da en el alta o al preparar el archivo; nunca después, porque se lo daría a lo que hoy
+tenga ese número. **Si a una pieza le falta el suyo**, se ve pero no se cambia: el envío que la nombra se
+rechaza entero y lo dice. Tampoco cambia de rebote: no se puede quitar la sección ni el proyecto que la
+contiene, porque la llevaría a otro sitio o la borraría. Su posición sí puede correrse, porque es relativa a
+las demás de la lista.
+
+**Las piezas que mantienen el registro** (la tabla, sus tres disparadores y su secuencia) se comprueban al
+abrir y otra vez en cada escritura, ya con el archivo reservado (`Almacen.transaccion`). Sin ellas, quien
+hereda un número heredaría también el registro. Si algo falta o cambió con el cuaderno en uso, no se escribe
+nada, ni siquiera un cálculo nuevo, y tampoco se repone: la página dice qué pieza es. Solo una apertura prepara
+un archivo, y únicamente si no tiene ninguna. Esta comprobación no recorre los ejercicios; las piezas sin
+registro se cuentan solo al abrir.
+
+### Aperturas
+
+Una copia restaurada trae las mismas identidades que el original: nada de lo que guarda distingue una
+historia de la otra. Por eso cada formulario que cambia el cuaderno lleva además `apertura`, un valor que
+el servidor crea al abrir el archivo y que **solo vive en su memoria**. Cada POST lo comprueba antes que
+nada, también si no nombra ninguna pieza. Si no coincide o falta, no cambia nada: «No cambió nada: el
+cuaderno se volvió a abrir…».
+
+Cambia al reiniciar la app, al usar otro cuaderno y al apartar un archivo dañado, aunque lo aparte otro
+proceso (se compara el archivo del disco en cada conexión). No cambia con las operaciones normales ni
+entre ventanas. La página lleva la apertura con la que **empezó** a leer; si el archivo cambia mientras se
+arma, no podrá escribir. Los formularios de cálculo no la llevan: guardar un resultado añade una
+resolución nueva y no nombra nada. En Estadística la llevan la interpretación y los colores; al
+rechazarlos, el texto escrito sigue en la página para copiarlo.
+
+No protege de sustituir el archivo mientras PyGebra lo usa. Restaurar una copia se hace con
+[todo cerrado](#robustez-y-recuperación).

@@ -13,7 +13,7 @@ from django.urls import NoReverseMatch, reverse
 
 from .. import catalogo
 from . import contrato, registro
-from .almacen import AlmacenFuturo, AlmacenNoDisponible, CuadernoLleno, ahora, almacen
+from .almacen import AlmacenExplicado, AlmacenNoDisponible, CuadernoLleno, ahora, almacen
 
 
 LOG = logging.getLogger(__name__)
@@ -174,7 +174,7 @@ def abrir(valor, resolver_match, marca=None):
     except ValueError:
         return {"estado": "inexistente"}
     except AlmacenNoDisponible as error:
-        return {"estado": "no_disponible", "motivo": str(error) if isinstance(error, AlmacenFuturo) else NO_DISPONIBLE}
+        return {"estado": "no_disponible", "motivo": str(error) if isinstance(error, AlmacenExplicado) else NO_DISPONIBLE}
     if encontrado is None or marca is not None and encontrado[0]["marca"] != marca:
         return {"estado": "inexistente"}
     ficha, texto = encontrado

@@ -11,6 +11,8 @@ Errores, de menor a mayor gravedad:
   el resto del cuaderno sigue intacto.
 - Archivo dañado (SQLite informa SQLITE_CORRUPT o SQLITE_NOTADB, o ``quick_check`` falla):
   se aparta con otro nombre, nunca se borra, y se empieza un archivo nuevo.
+- Preparación imposible o identidades alteradas (``AlmacenExplicado``): el archivo no se toca
+  ni se usa, y la página dice por qué y qué hacer.
 
 Organización (versión 3 de la base): Proyecto → Sección (opcional) → Ejercicio → Referencias.
 Una resolución es el documento histórico (inmutable salvo su nombre); una referencia la coloca en
@@ -19,13 +21,22 @@ puede servir en varios ejercicios o proyectos sin copiarse. Sin referencias, que
 Excluir algo del documento nunca lo borra. Quitar un proyecto, una sección o un ejercicio deja las
 resoluciones en el cuaderno. Los proyectos abiertos y el ejercicio activo de cada uno viven en
 ``proyectos``; el destino de los nuevos cálculos, en ``ajustes``.
+
+SQLite da el número de la última fila borrada a la siguiente. Por eso cada ejercicio, proyecto y
+sección tiene además un registro en ``instancias``, que nunca repite el suyo: lo escriben los
+disparadores en la misma alta, también en las que haga una versión anterior de PyGebra.
 """
 
+import errno
+import os
 import re
+import secrets
+import shutil
 import sqlite3
 import threading
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from datetime import datetime
+from itertools import count
 from pathlib import Path
 
 from django.conf import settings
@@ -40,6 +51,8 @@ MAX_TOTAL = 256 * 1024 * 1024
 MAX_NOMBRE = 120
 # Códigos primarios de SQLite que significan un archivo dañado, no un problema de acceso.
 _CORRUPCION = {11, 26}  # SQLITE_CORRUPT, SQLITE_NOTADB
+# Lo que SQLite deja junto al archivo mientras escribe: puede tener cambios que él todavía no.
+_DIARIOS = ("-wal", "-shm", "-journal")
 
 _TABLAS = """
 CREATE TABLE IF NOT EXISTS ejercicios (
@@ -132,6 +145,45 @@ UPDATE proyectos SET abierto = creado,
 DELETE FROM ajustes WHERE clave = 'activo_ejercicio';
 """
 MIGRACIONES = {1: _TABLAS, 2: _MIGRACION_2, 3: _MIGRACION_3}
+
+# Identidades. Se añaden a la versión 3 sin cambiarla: las versiones anteriores las ignoran y sus altas también
+# pasan por los disparadores. «numero» no se repite ni después de borrar (AUTOINCREMENT); «marca» separa además
+# cuadernos distintos. Al abrir se compara con lo que hay en el archivo: cambiar este texto exige una migración.
+_CON_IDENTIDAD = ("ejercicios", "proyectos", "secciones")
+_INSTANCIAS = """
+CREATE TABLE instancias (
+    numero INTEGER PRIMARY KEY AUTOINCREMENT,
+    tabla TEXT NOT NULL,
+    fila INTEGER NOT NULL,
+    marca TEXT NOT NULL DEFAULT (lower(hex(randomblob(16)))),
+    UNIQUE (tabla, fila)
+);
+""" + "".join(f"""
+CREATE TRIGGER instancia_{tabla} AFTER INSERT ON {tabla} BEGIN
+    DELETE FROM instancias WHERE tabla = '{tabla}' AND fila = NEW.id;
+    INSERT INTO instancias (tabla, fila) VALUES ('{tabla}', NEW.id);
+END;
+""" for tabla in _CON_IDENTIDAD)
+# Lo que ya existía al instalarlas recibe la suya en la misma transacción.
+_REGISTRO_HISTORICO = "".join(
+    f"INSERT INTO instancias (tabla, fila) SELECT '{tabla}', id FROM {tabla} ORDER BY id;\n" for tabla in _CON_IDENTIDAD)
+
+
+def _sentencias(texto):
+    """Las órdenes de un texto SQL, una a una (``executescript`` confirmaría la transacción en curso)."""
+    orden = ""
+    for linea in texto.splitlines(True):
+        orden += linea
+        if sqlite3.complete_statement(orden):  # sabe que los «;» de un disparador no lo terminan
+            yield orden.strip().rstrip(";")
+            orden = ""
+
+
+def _objetos(filas):
+    return {nombre: " ".join(sql.split()) for nombre, sql in filas}
+
+
+_IDENTIDADES = _objetos((orden.split()[2], orden) for orden in _sentencias(_INSTANCIAS))
 # Contenedor de cada elemento ordenable: se reordena solo entre sus hermanos.
 _HERMANOS = {"ejercicios": ("proyecto", "seccion"), "referencias": ("ejercicio",), "secciones": ("proyecto",)}
 
@@ -151,8 +203,22 @@ _MARCA = """
     COALESCE(CASE WHEN json_valid(documento) THEN NULLIF(CAST(json_extract(documento, '$.instancia') AS TEXT), '') END,
              creado || ' ' || huella)
 """
-# Identidad de un lugar (una referencia «f» de la resolución «r»): qué ficha es y en qué ejercicio está.
-_LUGAR = "f.id || ':' || f.ejercicio || ':' || r.id || ':' || r.marca"
+
+
+def _identidad(tabla, alias=None):
+    """Identidad de un ejercicio, un proyecto o una sección: «número:registro». Es lo que viaja en los formularios
+    (``ident``). Editarla no la cambia y ninguna alta posterior del cuaderno la repite. Sin registro termina en «:»:
+    no identifica nada y no se acepta (``Almacen.identidad``)."""
+    alias = alias or tabla
+    return (f"{alias}.id || ':' || COALESCE((SELECT i.numero || '-' || i.marca FROM instancias i"
+            f" WHERE i.tabla = '{tabla}' AND i.fila = {alias}.id), '')")
+
+
+# Identidad de un lugar (una referencia «f» de la resolución «r»): en qué ejercicio está y qué ficha es.
+_LUGAR = f"""
+    f.id || ':' || (SELECT replace({_identidad("ejercicios", "x")}, ':', '-') FROM ejercicios x WHERE x.id = f.ejercicio)
+         || ':' || r.id || ':' || r.marca
+"""
 _COLUMNAS = f"""
     id, ruta, herramienta, nombre, creado, usado, {_MARCA} AS marca, {_ESTADO} AS estado,
     CASE WHEN json_valid(documento) THEN json_extract(documento, '$.herramienta.esquema') END AS esquema,
@@ -186,12 +252,24 @@ class AlmacenNoDisponible(Exception):
     """Bloqueo, permisos o disco: los datos siguen a salvo, el acceso falló esta vez."""
 
 
-class AlmacenFuturo(AlmacenNoDisponible):
+class AlmacenExplicado(AlmacenNoDisponible):
+    """Además, su texto dice a la persona qué pasó y qué puede hacer."""
+
+
+class AlmacenFuturo(AlmacenExplicado):
     """Una versión más reciente de PyGebra cambió el archivo: esta no lo modifica."""
 
 
 class Conflicto(ValueError):
     """La operación chocaría con la integridad del cuaderno (p. ej. un ejercicio que ya no existe)."""
+
+
+class OtraApertura(Conflicto):
+    """El formulario salió de una apertura anterior del cuaderno (ver ``Almacen.exigir_apertura``)."""
+
+
+class SinIdentidad(Conflicto):
+    """El elemento existe pero no tiene registro: no se puede saber si es el de la página."""
 
 
 class CuadernoLleno(Exception):
@@ -207,6 +285,69 @@ def _es_corrupcion(error):
         return True
     codigo = getattr(error, "sqlite_errorcode", None)
     return codigo is not None and codigo & 0xFF in _CORRUPCION
+
+
+def _alterado(detalle):
+    return AlmacenExplicado(
+        f"El registro que distingue un ejercicio de otro está incompleto o alterado ({detalle}). Para no "
+        "confundirlos, PyGebra no abre ni modifica el cuaderno: tus resoluciones siguen en su archivo. Conserva ese archivo "
+        "y sus respaldos, y repórtalo con este detalle.")
+
+
+def _pendientes(db):
+    """Las órdenes que dejan el archivo en VERSION_BASE con sus identidades; ninguna si ya lo está.
+
+    Solo hay dos estados buenos: sin identidades o con todas sus piezas intactas. Cualquier otro es ambiguo (quien lo
+    dejó así pudo repetir un registro), y ni se usa ni se arregla solo.
+    """
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version > VERSION_BASE:
+        raise AlmacenFuturo("El cuaderno lo creó una versión más reciente de PyGebra.")
+    hay = _objetos(db.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' OR name = 'instancias'"))
+    if not hay:
+        migraciones = "".join(MIGRACIONES[numero] for numero in range(version + 1, VERSION_BASE + 1))
+        return [*_sentencias(f"{migraciones}\nPRAGMA user_version = {VERSION_BASE};\n{_INSTANCIAS}{_REGISTRO_HISTORICO}")]
+    mal = sorted(nombre for nombre in _IDENTIDADES.keys() | hay.keys() if _IDENTIDADES.get(nombre) != hay.get(nombre))
+    if not mal:
+        mayor, secuencia = db.execute("SELECT (SELECT MAX(numero) FROM instancias),"
+                                      " (SELECT MIN(seq) FROM sqlite_sequence WHERE name = 'instancias')").fetchone()
+        if mayor is not None and not (isinstance(secuencia, int) and secuencia >= mayor):
+            mal = ["secuencia"]
+    if mal or version != VERSION_BASE:
+        raise _alterado(", ".join(mal) or "versión")
+    return []
+
+
+def _sin_registro(tabla):
+    return f"NOT EXISTS (SELECT 1 FROM instancias WHERE tabla = '{tabla}' AND fila = {tabla}.id)"
+
+
+def _sin_identidad(db):
+    """Cuántos ejercicios, proyectos y secciones no tienen registro. Recorre los tres: solo al abrir, no en cada envío."""
+    return sum(db.execute(f"SELECT COUNT(*) FROM {tabla} WHERE {_sin_registro(tabla)}").fetchone()[0] for tabla in _CON_IDENTIDAD)
+
+
+def _exigir_registro(db, tabla, contenedor, valor):
+    """SinIdentidad si a alguna pieza de ese proyecto o sección le falta: tampoco se cambia de sitio ni se borra de rebote."""
+    if db.execute(f"SELECT 1 FROM {tabla} WHERE {contenedor} = ? AND {_sin_registro(tabla)}", (valor,)).fetchone():
+        raise SinIdentidad
+
+
+def _rotas(db):
+    """Relaciones que ya apuntaban a algo que no existe: no impiden preparar el cuaderno, pero no puede haber más."""
+    return len(db.execute("PRAGMA foreign_key_check").fetchall())
+
+
+def _motivo(error):
+    """Por qué falló y qué hacer, para la persona."""
+    codigo = (getattr(error, "sqlite_errorcode", None) or 0) & 0xFF
+    if codigo == sqlite3.SQLITE_FULL or getattr(error, "errno", None) == errno.ENOSPC:
+        return "no queda espacio en el disco", "Libera espacio"
+    if codigo in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        return "otra ventana o programa lo está usando", "Espera a que termine o ciérralo"
+    if codigo in (sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_PERM) or isinstance(error, PermissionError):
+        return "no hay permiso para modificar el archivo o su carpeta", "Revisa los permisos"
+    return str(error), "Cierra las demás ventanas de PyGebra"
 
 
 def clave_numero(numero):
@@ -229,9 +370,14 @@ class Almacen:
         self.espera = espera
         # Archivo dañado que este proceso apartó; el cuaderno lo informa.
         self.apartado = None
-        self._verificado = False
+        # Ejercicios, proyectos y secciones sin registro que se encontraron al abrir; el cuaderno lo informa.
+        self.sin_identidad = 0
+        # El archivo ya comprobado (disco e índice) y la generación de esa apertura; ver «exigir_apertura».
+        self._verificado = None
+        self._apertura = None
         self._candado = threading.Lock()
-        # La conexión de la «transaccion» abierta en este hilo, si la hay.
+        # De este hilo: «db», la conexión de la «transaccion» abierta, si la hay; «apertura», la de su última
+        # conexión; «primera», la de la primera de esta página (ver «empezar_pagina»).
         self._hilo = threading.local()
 
     # ---- Conexión y recuperación ----
@@ -243,52 +389,137 @@ class Almacen:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys = ON")
             with self._candado:
-                if not self._verificado:
-                    # Una vez por proceso: detecta un archivo dañado antes de escribir en él.
+                datos = self.archivo.stat()
+                if self._verificado != (datos.st_dev, datos.st_ino):
+                    # Una vez por proceso y archivo (otro pudo apartarlo y empezar uno nuevo): detecta uno dañado
+                    # antes de escribir en él, lo prepara y deja sin efecto las páginas anteriores.
                     if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                         raise _Corrupto("quick_check")
                     self._migrar(db)
-                    self._verificado = True
+                    self.sin_identidad = _sin_identidad(db)
+                    self._verificado, self._apertura = (datos.st_dev, datos.st_ino), secrets.token_hex(8)
+                self._hilo.apertura = self._apertura
+                self._hilo.primera = getattr(self._hilo, "primera", None) or self._apertura
         except BaseException:
             db.close()
             raise
         return db
 
     def _migrar(self, db):
-        """Aplica las migraciones pendientes, cada una en su transacción, con respaldo previo."""
-        version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > VERSION_BASE:
-            raise AlmacenFuturo("El cuaderno lo creó una versión más reciente de PyGebra.")
-        if 0 < version < VERSION_BASE:
-            # Una copia íntegra antes de tocar un cuaderno con datos; se conserva la primera.
-            respaldo = self.archivo.with_name(f"{self.archivo.stem}.v{version}-respaldo{self.archivo.suffix}")
-            if not respaldo.exists():
-                with closing(sqlite3.connect(respaldo)) as copia:
-                    db.backup(copia)
-        for numero in range(version + 1, VERSION_BASE + 1):
-            # executescript confirma lo pendiente; el BEGIN propio hace atómica cada migración.
-            db.executescript(f"BEGIN;\n{MIGRACIONES[numero]}\nPRAGMA user_version = {numero};\nCOMMIT;")
+        """Prepara el archivo (migraciones pendientes e identidades) en una sola transacción: o queda todo o sigue
+        como estaba. Si ya tenía algo, antes hace una copia."""
+        if not _pendientes(db):
+            return
+        copia = None
+        try:
+            db.execute("BEGIN IMMEDIATE")  # desde aquí nadie más escribe
+            if ordenes := _pendientes(db):  # otra ventana pudo adelantarse mientras esperaba
+                rotas = _rotas(db)
+                if db.execute("SELECT 1 FROM sqlite_master").fetchone():
+                    copia = self._respaldar(db.execute("PRAGMA user_version").fetchone()[0], rotas)
+                for orden in ordenes:
+                    db.execute(orden)
+                if _pendientes(db) or _sin_identidad(db) or _rotas(db) > rotas:
+                    raise sqlite3.DatabaseError("la comprobación posterior no pasó")
+            db.commit()  # si otra ventana está leyendo, SQLite reintenta durante «espera»
+            if _pendientes(db):
+                raise sqlite3.DatabaseError("el cambio no quedó guardado")
+        except BaseException as error:
+            db.rollback()
+            if copia is not None:
+                with suppress(sqlite3.Error, OSError):
+                    if _pendientes(db):  # el cuaderno sigue como antes: la copia sobra y los reintentos no las acumulan
+                        copia.unlink()
+            if isinstance(error, AlmacenNoDisponible) or _es_corrupcion(error) or not isinstance(error, (sqlite3.Error, OSError)):
+                raise
+            motivo, remedio = _motivo(error)
+            raise AlmacenExplicado(
+                f"PyGebra tiene que preparar el cuaderno una sola vez para esta versión y no pudo: {motivo}. No cambió nada y tus "
+                f"resoluciones siguen en su archivo. {remedio} y vuelve a cargar esta página.") from error
+
+    def _respaldar(self, version, rotas):
+        """Copia comprobada del cuaderno, sin pisar ninguna anterior; devuelve su ruta.
+
+        Quien llama tiene reservada la escritura, así que nadie confirma nada entre esta copia y el cambio. Se escribe
+        con otro nombre y solo toma el suyo al final: una copia con nombre de respaldo está completa. Ningún fallo de
+        aquí dice que el cuaderno esté dañado.
+        """
+        nombre = f"{self.archivo.stem}.v{version}-respaldo"
+        parcial = self.archivo.with_name(f"{nombre}.parcial")
+        try:
+            parcial.unlink(missing_ok=True)  # el resto de un intento interrumpido
+            parcial.touch(exist_ok=False)
+            # Otra conexión: solo ve lo confirmado, también lo que siga en un diario WAL.
+            with closing(sqlite3.connect(self.archivo, timeout=self.espera)) as origen, closing(sqlite3.connect(parcial)) as copia:
+                tamano = origen.execute("PRAGMA page_count").fetchone()[0] * origen.execute("PRAGMA page_size").fetchone()[0]
+                if shutil.disk_usage(self.archivo.parent).free < tamano:
+                    raise OSError(errno.ENOSPC, "copia")
+                origen.backup(copia)
+                copia.execute("PRAGMA journal_mode = DELETE")  # un solo archivo, sin diario aparte
+            with closing(sqlite3.connect(parcial)) as copia:  # vuelta a abrir, como la abriría cualquiera
+                if (copia.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or _rotas(copia) != rotas
+                        or copia.execute("PRAGMA user_version").fetchone()[0] != version):
+                    raise OSError("la copia de seguridad no quedó íntegra")
+            with open(parcial, "rb+") as archivo:
+                os.fsync(archivo.fileno())
+            destino = next(ruta for n in count(1) if not (ruta := self.archivo.with_name(
+                f"{nombre}{f'-{n}' if n > 1 else ''}{self.archivo.suffix}")).exists())
+            return parcial.rename(destino)
+        except sqlite3.DatabaseError as error:
+            if not _es_corrupcion(error):
+                raise
+            raise OSError("la copia de seguridad no quedó íntegra") from error
+        finally:
+            with suppress(OSError):
+                parcial.unlink(missing_ok=True)
 
     def _apartar(self):
-        """Renombra el archivo dañado (y sus diarios) para empezar uno nuevo sin perderlo."""
-        marca = datetime.now().strftime("%Y%m%d-%H%M%S")
-        destino = self.archivo.with_name(f"{self.archivo.stem}.apartado-{marca}{self.archivo.suffix}")
+        """Aparta el archivo dañado y sus diarios con un nombre libre, para empezar uno nuevo sin perderlos. False si no
+        se pudo, y entonces todo sigue en su sitio.
+
+        Desde que esta ventana lo vio dañado, otra pudo apartarlo y empezar el nuevo. Por eso se vuelve a abrir antes de
+        tocarlo, y con el turno: mientras tanto ninguna otra aparta nada.
+        """
+        copias = []
         try:
-            self.archivo.replace(destino)
-        except OSError:
-            # Otro proceso lo tiene abierto (Windows) o no hay permiso: mejor no tocar nada.
+            # Vacío: solo sirve de turno. El sistema lo suelta aunque el proceso muera.
+            with closing(sqlite3.connect(self.archivo.with_suffix(".lock"), timeout=self.espera)) as turno:
+                turno.execute("BEGIN EXCLUSIVE")
+                try:
+                    self._abrir().close()
+                    return True  # el que hay ahora está sano
+                except sqlite3.DatabaseError as error:
+                    if not _es_corrupcion(error):
+                        return False
+                marca = datetime.now().strftime("%Y%m%d-%H%M%S")
+                for n in count(1):
+                    destino = self.archivo.with_name(
+                        f"{self.archivo.stem}.apartado-{marca}{f'-{n}' if n > 1 else ''}{self.archivo.suffix}")
+                    if not any(destino.with_name(destino.name + sufijo).exists() for sufijo in ("", *_DIARIOS)):
+                        break
+                # Los diarios se copian antes: en cuanto el archivo falta, quien empiece otro hace que SQLite los borre.
+                for sufijo in _DIARIOS:
+                    with suppress(FileNotFoundError):
+                        diario = self.archivo.with_name(self.archivo.name + sufijo).read_bytes()
+                        copia = destino.with_name(destino.name + sufijo)
+                        with open(copia, "xb") as archivo:
+                            copias.append(copia)
+                            archivo.write(diario)
+                            archivo.flush()
+                            os.fsync(archivo.fileno())
+                        if copia.read_bytes() != diario:
+                            raise OSError("la copia del diario no quedó íntegra")
+                self._verificado = None
+                self.archivo.rename(destino)  # falla si otro proceso lo tiene abierto (Windows) o no hay permiso
+                copias.clear()
+                self.apartado = destino
+                return True
+        except (sqlite3.Error, OSError):
             return False
-        for sufijo in ("-wal", "-shm", "-journal"):
-            diario = self.archivo.with_name(self.archivo.name + sufijo)
-            try:
-                diario.replace(destino.with_name(destino.name + sufijo))
-            except FileNotFoundError:
-                pass
-            except OSError:
-                pass  # El diario se queda; SQLite no lo usará con un archivo nuevo.
-        self.apartado = destino
-        self._verificado = False
-        return True
+        finally:
+            for copia in copias:
+                with suppress(OSError):
+                    copia.unlink()
 
     @contextmanager
     def conexion(self):
@@ -317,19 +548,49 @@ class Almacen:
         except sqlite3.DatabaseError as error:
             if _es_corrupcion(error):
                 # Se confirma con quick_check en la próxima apertura antes de apartar nada.
-                self._verificado = False
+                self._verificado = None
             raise AlmacenNoDisponible(str(error)) from error
         except OSError as error:
             raise AlmacenNoDisponible(str(error)) from error
+
+    # ---- Aperturas ----
+
+    def empezar_pagina(self):
+        """Lo llama cada petición antes de leer nada (el middleware): los hilos del servidor se reutilizan."""
+        self._hilo.primera = None
+
+    def apertura(self):
+        """La generación con la que esta página empezó a leer el cuaderno, para sus formularios; «» si no lo leyó.
+
+        Si el archivo cambia mientras se arma la página, la suya es la anterior y no podrá escribir: es lo seguro.
+        """
+        return getattr(self._hilo, "primera", None) or ""
+
+    def exigir_apertura(self, apertura):
+        """OtraApertura si el formulario no salió de esta apertura del cuaderno. Se llama dentro de «transaccion».
+
+        Una copia restaurada trae las mismas identidades que el original, así que dentro del archivo nada distingue una
+        historia de la otra. Esta generación vive solo en la memoria del proceso y cambia al reiniciar la aplicación,
+        al usar otro archivo y al apartar uno dañado; las demás ventanas y las operaciones normales no la cambian.
+        """
+        with self.conexion():
+            if apertura != self._hilo.apertura:
+                raise OtraApertura
 
     # ---- Resoluciones ----
 
     @contextmanager
     def transaccion(self):
         """Lo que este hilo haga dentro es una sola escritura, que se confirma entera o nada: ninguna
-        otra ventana puede cambiar el cuaderno entre una comprobación y lo que depende de ella."""
+        otra ventana puede cambiar el cuaderno entre una comprobación y lo que depende de ella.
+
+        El registro de identidades se comprobó al abrir, pero pudo cambiar con el cuaderno en uso: sin sus piezas, quien
+        hereda un número heredaría también su identidad. Se mira otra vez aquí, y si algo falta no se escribe ni se repone:
+        eso solo lo hace una apertura, que además deja sin efecto las páginas anteriores."""
         with self.conexion() as db:
             db.execute("BEGIN IMMEDIATE")
+            if _pendientes(db):
+                raise _alterado("faltan todas sus piezas: instancias y sus disparadores")
             self._hilo.db = db
             try:
                 yield
@@ -406,7 +667,8 @@ class Almacen:
         """Cambia claves del resultado que escribe la persona (``Adaptador.editables``); lo calculado y la
         huella no se tocan. False si la resolución no existe, es de otra ruta o ya no es la de ``marca``."""
         with self.conexion() as db:
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
             fila = db.execute(f"SELECT documento, {_MARCA} AS marca FROM resoluciones WHERE id = ? AND ruta = ?",
                               (identificador, ruta)).fetchone()
             if fila is None or marca is not None and marca != fila["marca"]:
@@ -445,11 +707,13 @@ class Almacen:
             return [_metadatos(f) for f in db.execute(f"{consulta} ORDER BY f.ejercicio, f.posicion, f.id", parametros)]
 
     def lugar(self, referencia):
-        """«referencia:ejercicio:ficha:marca», o None si no existe. Como ``marca``, distingue este lugar del que
-        reciba después su número, y también de la misma ficha cuando pasa a otro ejercicio."""
+        """«referencia:ejercicio:ficha:marca», con la identidad del ejercicio y de la ficha, o None si no existe. Como
+        ``marca``, distingue este lugar del que reciba después su número, y de la misma ficha en otro ejercicio."""
         with self.conexion() as db:
             fila = db.execute(f"SELECT {_LUGAR} FROM referencias f JOIN (SELECT id, {_MARCA} AS marca FROM resoluciones) r"
                               " ON r.id = f.resolucion WHERE f.id = ?", (referencia,)).fetchone()
+        if fila and fila[0].split(":")[1].endswith("-"):
+            raise SinIdentidad
         return fila and fila[0]
 
     def anadir(self, resoluciones, ejercicio):
@@ -488,6 +752,15 @@ class Almacen:
         """Quita referencias; la resolución sigue en el cuaderno y en sus demás ubicaciones."""
         with self.conexion() as db:
             return db.executemany("DELETE FROM referencias WHERE id = ?", [(r,) for r in referencias]).rowcount
+
+    def identidad(self, tabla, identificador):
+        """La de ese ejercicio, proyecto o sección, como la muestran las consultas en ``ident``; None si no existe.
+        SinIdentidad si no tiene registro: no se crea uno aquí, porque se lo daría a lo que hoy tenga ese número."""
+        with self.conexion() as db:
+            fila = db.execute(f"SELECT {_identidad(tabla)} FROM {tabla} WHERE id = ?", (identificador,)).fetchone()
+        if fila and fila[0].endswith(":"):
+            raise SinIdentidad
+        return fila and fila[0]
 
     # ---- Orden, selección y ajustes ----
 
@@ -579,21 +852,22 @@ class Almacen:
         with self.conexion() as db:
             fila = db.execute("SELECT CAST(valor AS INTEGER) FROM ajustes WHERE clave = 'activo_proyecto'").fetchone()
             activo = fila and fila[0]
-            abiertos = [dict(f) for f in db.execute("""
-                SELECT p.id, p.nombre, p.objetivo, e.id AS ejercicio, e.numero, e.nombre AS titulo,
+            abiertos = [dict(f) for f in db.execute(f"""
+                SELECT p.id, {_identidad("proyectos", "p")} AS ident, p.nombre, p.objetivo, e.id AS ejercicio, e.numero, e.nombre AS titulo,
                        (SELECT COUNT(*) FROM ejercicios x WHERE x.proyecto = p.id) AS ejercicios,
                        (SELECT COUNT(DISTINCT f.ejercicio) FROM referencias f JOIN ejercicios x ON x.id = f.ejercicio
                         WHERE x.proyecto = p.id) AS resueltos
                 FROM proyectos p LEFT JOIN ejercicios e ON e.id = p.ejercicio_activo AND e.proyecto = p.id
                 WHERE p.abierto IS NOT NULL OR p.id IS ? ORDER BY p.abierto, p.id""", (activo,))]
             proyecto = next((p for p in abiertos if p["id"] == activo), None)
-            ejercicios = [dict(f) for f in db.execute("""
-                SELECT e.id, e.nombre, e.numero, e.proyecto, e.seccion FROM ejercicios e
+            ejercicios = [dict(f) for f in db.execute(f"""
+                SELECT e.id, {_identidad("ejercicios", "e")} AS ident, e.nombre, e.numero, e.proyecto, e.seccion FROM ejercicios e
                 LEFT JOIN secciones s ON s.id = e.seccion
                 WHERE e.proyecto = ? ORDER BY s.id IS NOT NULL, s.posicion, s.id, e.posicion, e.id""",
                 (proyecto["id"],))] if proyecto else []
             cerrados = [dict(f) for f in db.execute(
-                "SELECT id, nombre FROM proyectos WHERE abierto IS NULL AND id IS NOT ? ORDER BY nombre, id", (activo,))]
+                f"SELECT id, {_identidad('proyectos')} AS ident, nombre FROM proyectos"
+                " WHERE abierto IS NULL AND id IS NOT ? ORDER BY nombre, id", (activo,))]
         if not abiertos:
             return None
         return {"abiertos": abiertos, "proyecto": proyecto, "ejercicios": ejercicios, "cerrados": cerrados}
@@ -602,11 +876,14 @@ class Almacen:
         """(proyectos, secciones, ejercicios) mínimos para elegir un destino, en una conexión."""
         with self.conexion() as db:
             proyectos = [dict(f) for f in db.execute(
-                "SELECT id, nombre, abierto FROM proyectos ORDER BY abierto IS NULL, nombre COLLATE NOCASE, id")]
+                f"SELECT id, {_identidad('proyectos')} AS ident, nombre, abierto FROM proyectos"
+                " ORDER BY abierto IS NULL, nombre COLLATE NOCASE, id")]
             secciones = [dict(f) for f in db.execute(
-                "SELECT id, proyecto, titulo FROM secciones ORDER BY proyecto, posicion, id")]
+                f"SELECT id, {_identidad('secciones')} AS ident, proyecto, titulo FROM secciones"
+                " ORDER BY proyecto, posicion, id")]
             ejercicios = [dict(f) for f in db.execute(
-                "SELECT id, nombre, numero, proyecto, seccion FROM ejercicios ORDER BY proyecto, posicion, id")]
+                f"SELECT id, {_identidad('ejercicios')} AS ident, nombre, numero, proyecto, seccion FROM ejercicios"
+                " ORDER BY proyecto, posicion, id")]
         return proyectos, secciones, ejercicios
 
     def activar(self, proyecto, ejercicio=...):
@@ -633,8 +910,8 @@ class Almacen:
     def proyectos(self):
         """Cada proyecto con sus ejercicios, cuántos tienen alguna resolución y su última actividad."""
         with self.conexion() as db:
-            return [dict(f) for f in db.execute("""
-                SELECT p.id, p.nombre, p.objetivo, p.creado, p.abierto, p.solo_con_resolucion,
+            return [dict(f) for f in db.execute(f"""
+                SELECT p.id, {_identidad("proyectos", "p")} AS ident, p.nombre, p.objetivo, p.creado, p.abierto, p.solo_con_resolucion,
                        COUNT(DISTINCT e.id) AS ejercicios,
                        COUNT(DISTINCT f.ejercicio) AS resueltos,
                        COALESCE(MAX(r.usado), p.creado) AS ultima
@@ -663,6 +940,8 @@ class Almacen:
     def eliminar_proyecto(self, identificador):
         """Quita el proyecto y sus secciones; sus ejercicios y resoluciones siguen en el cuaderno."""
         with self.conexion() as db:
+            for tabla in ("ejercicios", "secciones"):
+                _exigir_registro(db, tabla, "proyecto", identificador)
             db.execute("UPDATE ejercicios SET proyecto = NULL, seccion = NULL WHERE proyecto = ?", (identificador,))
             db.execute("DELETE FROM ajustes WHERE clave = 'activo_proyecto' AND valor = ?", (str(identificador),))
             return db.execute("DELETE FROM proyectos WHERE id = ?", (identificador,)).rowcount
@@ -670,8 +949,8 @@ class Almacen:
     def secciones(self, proyecto):
         with self.conexion() as db:
             return [dict(f) for f in db.execute(
-                "SELECT id, proyecto, titulo, posicion, incluir FROM secciones WHERE proyecto = ? ORDER BY posicion, id",
-                (proyecto,))]
+                f"SELECT id, {_identidad('secciones')} AS ident, proyecto, titulo, posicion, incluir FROM secciones"
+                " WHERE proyecto = ? ORDER BY posicion, id", (proyecto,))]
 
     def crear_seccion(self, proyecto, titulo):
         with self.conexion() as db:
@@ -688,6 +967,7 @@ class Almacen:
             fila = db.execute("SELECT proyecto FROM secciones WHERE id = ?", (identificador,)).fetchone()
             if fila is None:
                 return 0
+            _exigir_registro(db, "ejercicios", "seccion", identificador)
             for (ejercicio,) in db.execute("SELECT id FROM ejercicios WHERE seccion = ? ORDER BY posicion, id",
                                            (identificador,)).fetchall():
                 db.execute("UPDATE ejercicios SET seccion = NULL, posicion = ? WHERE id = ?",
@@ -698,7 +978,8 @@ class Almacen:
 
     def ejercicios(self, proyecto=...):
         """Todos los ejercicios, o los de un proyecto (None: los independientes), en su orden."""
-        consulta = "SELECT id, nombre, numero, enunciado, proyecto, seccion, posicion, incluir, creado FROM ejercicios"
+        consulta = (f"SELECT id, {_identidad('ejercicios')} AS ident, nombre, numero, enunciado, proyecto, seccion, posicion,"
+                    " incluir, creado FROM ejercicios")
         with self.conexion() as db:
             if proyecto is ...:
                 filas = db.execute(f"{consulta} ORDER BY proyecto, posicion, id")
@@ -754,10 +1035,6 @@ class Almacen:
             for seccion in {f["seccion"] for f in filas}:
                 propias = [f for f in filas if f["seccion"] == seccion]
                 self._renumerar(db, "ejercicios", [f["id"] for f in sorted(propias, key=lambda f: clave_numero(f["numero"]))])
-
-    def existe_ejercicio(self, identificador):
-        with self.conexion() as db:
-            return db.execute("SELECT 1 FROM ejercicios WHERE id = ?", (identificador,)).fetchone() is not None
 
     def eliminar_ejercicios(self, identificadores):
         """Quita ejercicios (número, título y enunciado) y sus referencias. Las resoluciones siguen en

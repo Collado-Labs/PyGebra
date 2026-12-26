@@ -17,16 +17,16 @@
             <div class="resolucion-aviso-acciones">
                 {% if activo and not aviso.en_activo %}
                     <form class="resolucion-anadir" method="post" action="{% url 'calculadora:resoluciones' %}"{% if aviso.con_texto %} data-anadir-ficha target="_blank"{% endif %}>
-                        {% csrf_token %}
+                        {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off">
                         <input type="hidden" name="accion" value="anadir"><input type="hidden" name="ids" value="{{ aviso.id }}:{{ aviso.marca }}">
-                        <input type="hidden" name="ejercicio" value="{{ activo.id }}"><input type="hidden" name="volver_a" value="herramienta">
+                        <input type="hidden" name="ejercicio" value="{{ activo.ident }}"><input type="hidden" name="volver_a" value="herramienta">
                         <button class="btn btn-primary" type="submit">Añadir a {{ activo.corta }}</button>
                     </form>
                 {% endif %}
                 <details class="resolucion-agrupar">
                     <summary>{% if activo %}Otro ejercicio{% else %}Añadir a un ejercicio{% endif %}</summary>
                     <form class="resolucion-agrupar-form" method="post" action="{% url 'calculadora:resoluciones' %}"{% if aviso.con_texto %} data-anadir-ficha target="_blank"{% endif %}>
-                        {% csrf_token %}
+                        {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off">
                         <input type="hidden" name="accion" value="anadir"><input type="hidden" name="ids" value="{{ aviso.id }}:{{ aviso.marca }}">
                         <input type="hidden" name="volver_a" value="herramienta">
                         {% include "calculadora/components/destino.html" with nuevo=True actual=activo.id actual_p=destino.id %}

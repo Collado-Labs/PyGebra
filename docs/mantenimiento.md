@@ -149,12 +149,14 @@ Node 22 en `.github/workflows/ci.yml`, y las acciones externas de GitHub por SHA
   [release](https://github.com/Collado-Labs/PyGebra/releases),
   [verifica su SHA-256](releases.md#verificar-una-descarga) y vuelve a instalar. Los
   datos de `%LOCALAPPDATA%\PyGebra` no se tocan.
-- **Respaldo del cuaderno:** copia `resoluciones.sqlite3` con PyGebra cerrada. Antes de
-  migrar, la app ya guarda `resoluciones.v<N>-respaldo.sqlite3`; un archivo dañado se
-  aparta con otro nombre en lugar de borrarse
-  ([robustez](resoluciones.md#robustez-y-recuperación)).
+- **Respaldo del cuaderno:** copia `resoluciones.sqlite3` con PyGebra cerrada, y restáuralo
+  también con todas sus ventanas cerradas. Antes de prepararlo para una versión nueva, la app
+  ya guarda `resoluciones.v<N>-respaldo.sqlite3`; un archivo dañado se aparta con otro nombre
+  en lugar de borrarse ([robustez](resoluciones.md#robustez-y-recuperación)).
 - **Volver a una versión anterior:** una versión antigua no modifica un cuaderno creado
-  por otra más reciente; muestra los resultados sin guardarlos.
+  por otra más reciente; muestra los resultados sin guardarlos. Las identidades de ejercicios,
+  proyectos y secciones no cuentan como versión nueva: v0.22.0 sigue usando ese cuaderno
+  ([base de datos](resoluciones.md#base-de-datos-versión-3)).
 - **Publicación fallida:** sigue [Fallos y reintentos](releases.md#fallos-y-reintentos).
   No muevas tags ni borres releases publicadas; una corrección es otra versión.
 

@@ -1,7 +1,7 @@
 {% comment %}
     Selector de destino del cuaderno, el mismo en todas partes: Proyecto → Sección → Ejercicio.
-    Sin JavaScript es un solo <select> agrupado por «Proyecto › Sección» cuyos valores son ids
-    internos (los números de ejercicio se repiten entre proyectos). resoluciones.js lo convierte
+    Sin JavaScript es un solo <select> agrupado por «Proyecto › Sección» cuyos valores son las
+    identidades (``ident``: los números se repiten entre proyectos y, tras borrar, entre piezas). resoluciones.js lo convierte
     en niveles: proyecto (con búsqueda si hay muchos), sección solo si el proyecto tiene
     secciones, y ejercicio con búsqueda por número o título; debajo dice el destino completo.
 
@@ -12,10 +12,10 @@
       excluir=<id>        ejercicio que no se puede elegir (el de origen al mover).
       sin_independientes  no ofrecer los ejercicios independientes.
       etiqueta, nombre    rótulo del campo; nombre del campo en modo sección (por defecto «destino»).
-    Campos que envía: ejercicio (id o «nuevo»); destino_nuevo, numero y nombre_ejercicio para uno
+    Campos que envía: ejercicio (identidad o «nuevo»); destino_nuevo, numero y nombre_ejercicio para uno
     nuevo; en modo sección, <nombre> = «p:<proyecto>:s:<sección|nueva|>» y nueva_seccion.
 {% endcomment %}
-<div class="destino" data-destino="{% if modo == 'seccion' %}seccion{% else %}ejercicio{% endif %}"{% if actual_p %} data-actual-p="{{ actual_p }}"{% endif %}>
+<div class="destino" data-destino="{% if modo == 'seccion' %}seccion{% else %}ejercicio{% endif %}">
     {% if modo == "seccion" %}
         {% include "calculadora/components/_destino_secciones.html" with nombre=nombre|default:"destino" nueva_seccion=nuevo %}
     {% else %}
@@ -23,8 +23,8 @@
             <select class="field-select" name="ejercicio" data-destino-ejercicios>
                 {% if nuevo %}<option value="nuevo">＋ Un ejercicio nuevo…</option>{% endif %}
                 {% for p in destinos_cuaderno %}{% if not p.independiente or not sin_independientes %}{% for g in p.grupos %}
-                    <optgroup label="{{ p.nombre }}{% if g.titulo %} › {{ g.titulo }}{% endif %}" data-p="{{ p.id|default:'' }}" data-pn="{{ p.nombre }}" data-s="{{ g.id|default:'' }}" data-sn="{{ g.titulo|default:'' }}">
-                        {% for e in g.ejercicios %}<option value="{{ e.id }}" data-n="{{ e.numero|default:'' }}"{% if e.id == actual %} selected{% endif %}{% if e.id == excluir %} disabled{% endif %}>{{ e.etiqueta }}</option>{% endfor %}
+                    <optgroup label="{{ p.nombre }}{% if g.titulo %} › {{ g.titulo }}{% endif %}" data-p="{{ p.ident|default:'' }}" data-pn="{{ p.nombre }}" data-s="{{ g.ident|default:'' }}" data-sn="{{ g.titulo|default:'' }}">
+                        {% for e in g.ejercicios %}<option value="{{ e.ident }}" data-n="{{ e.numero|default:'' }}"{% if e.id == actual %} selected{% endif %}{% if e.id == excluir %} disabled{% endif %}>{{ e.etiqueta }}</option>{% endfor %}
                     </optgroup>
                 {% endfor %}{% endif %}{% endfor %}
             </select>

@@ -20,7 +20,7 @@ from frontend.web.calculadora.servicios_estadistica import (
     MAX_COLUMNAS, MAX_CSV_KB, MAX_DISTINTOS, MAX_OBSERVACIONES, MAX_VARIABLE, CsvAmbiguo, CsvInvalido, celdas_de, columna_de, decodificar_csv,
     leer_csv, rotulo_numero, texto_de)
 from tests.test_exportacion import CON_MOTOR, componer, opciones
-from tests.test_resoluciones import CuadernoTemporal, principal
+from tests.test_resoluciones import CuadernoTemporal, Navegador, principal
 from tests.test_vectores_web import setUpModule, tearDownModule  # noqa: F401 (respuestas con `context`)
 
 RUTA = "/estadistica/frecuencias/"
@@ -43,7 +43,7 @@ def errores(respuesta):
 class HojaTests(CuadernoTemporal, SimpleTestCase):
     def setUp(self):
         super().setUp()
-        self.cliente = Client()
+        self.cliente = Navegador()
 
     def calcular(self, *args, **otros):
         return self.cliente.post(RUTA, datos(*args, **otros))
