@@ -1,7 +1,8 @@
 # Cómo se lee cada etiqueta en Estadística
 
 [Contrato del motor](estadistica.md) · [Uso de la tabla](estadistica-frecuencias.md) ·
-[Pruebas](../tests/test_estadistica_entrada.py)
+[Pruebas](../tests/test_estadistica_entrada.py) ·
+[en navegador](../tests/estadistica_entrada_browser.js)
 
 Cada observación y cada categoría de la escala pasan por
 [`normalizar_etiqueta`](../backend/estadistica.py) antes de contarse. Da igual
