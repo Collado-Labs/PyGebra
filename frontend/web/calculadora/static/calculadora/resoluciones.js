@@ -365,7 +365,8 @@
         if (form.method !== "post" || evento.defaultPrevented) return;
         evento.preventDefault();
         const boton = evento.submitter;
-        const lote = form.matches("[data-lote], .proyecto-lote") || boton?.form?.id?.endsWith("-lote");
+        // getAttribute: el campo «id» de Editar tapa la propiedad form.id.
+        const lote = form.matches("[data-lote], .proyecto-lote") || boton?.form?.getAttribute("id")?.endsWith("-lote");
         const menu = form.closest("[data-proyecto-activo]") && sigueAbierto(form, boton);
         await enviar(form, boton, {}, lote);
         if (menu) reabrirMenu(principal.querySelector("[data-proyecto-activo]"));
