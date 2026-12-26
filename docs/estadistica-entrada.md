@@ -41,6 +41,21 @@ Al volver a calcular, el cuaderno compara la entrada ya normalizada:
   extremos, se crea otra ficha sin nota ni colores. Ocurre aunque el recuento
   coincida, por ejemplo con una columna escrita entera en forma descompuesta.
 
+### Límite conocido: la continuidad de una ficha antigua
+
+Una ficha antigua que escribía una etiqueta siempre igual, en forma
+descompuesta o con U+200B al final, se ve y cuenta como la normalizada. Aun así:
+
+1. se abre desde el cuaderno, con su nota y sus colores;
+2. se pulsa «Crear tabla» sin cambiar nada;
+3. aparece la misma tabla, pero guardada en una ficha nueva, sin la nota ni los
+   colores.
+
+La ficha original no cambia: conserva datos, resultado, nota, colores y huella,
+y la nota se puede copiar desde ella. No se pierde ningún dato guardado; se
+pierde la continuidad entre las dos fichas. Desde la segunda vez, el texto
+descompuesto y el compuesto llegan a la misma ficha nueva.
+
 Una escala antigua con dos niveles que ahora son el mismo se reabre tal cual,
 junto a un aviso de categorías repetidas: para volver a contar hay que dejar uno.
 
