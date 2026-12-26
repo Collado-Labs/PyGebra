@@ -206,30 +206,52 @@
     const formulario = document.querySelector("[data-interpretacion]");
     if (formulario) {
         const texto = formulario.elements.interpretacion;
+        // El servidor marca el texto que no está en el cuaderno (envío rechazado): su valor inicial no es lo archivado.
+        const pendiente = texto.hasAttribute("data-pendiente");
         let enviado = false;
-        // Aplicar colores no envía el texto: la advertencia de salida sigue en pie.
-        formulario.addEventListener("submit", event => { if (!event.defaultPrevented) enviado = true; });
         window.addEventListener("pageshow", () => { enviado = false; });
 
         // El borrador vive solo en esta pestaña: sobrevive a ir a exportar y volver, sin guardarse en el cuaderno.
         // La marca, no el número: el número de una ficha borrada vuelve a usarse.
         const marca = formulario.elements.marca.value;
         const clave = `pygebra-borrador-${marca}`;
+        // Tras un rechazo, hasta los espacios cuentan; si no, lo guardado es el texto recortado.
+        const rechazo = `${clave}-rechazado`;
+        const archivado = valor => sessionStorage.getItem(rechazo)
+            ? valor === texto.defaultValue : valor.trim() === texto.defaultValue.trim();
+        const olvidar = () => { sessionStorage.removeItem(clave); sessionStorage.removeItem(rechazo); };
         const recordar = () => {
             if (!marca) return;
             try {
-                if (texto.value.trim() === texto.defaultValue.trim()) sessionStorage.removeItem(clave);
+                if (!pendiente && archivado(texto.value)) olvidar();
                 else sessionStorage.setItem(clave, texto.value);
             } catch { /* sin almacenamiento, queda el aviso al salir */ }
         };
         texto.addEventListener("input", recordar);
+        // Aplicar colores no envía el texto: la advertencia de salida sigue en pie.
+        formulario.addEventListener("submit", event => {
+            if (event.defaultPrevented) return;
+            enviado = true;
+            try { sessionStorage.removeItem(rechazo); } catch { /* ídem */ }
+        });
         try {
             const borrador = marca ? sessionStorage.getItem(clave) : null;
-            if (borrador !== null && borrador.trim() !== texto.defaultValue.trim()) {
+            const carga = performance.getEntriesByType("navigation")[0]?.type ?? "navigate";
+            // Una página de rechazo recién llegada trae el último texto. Si es la de antes (atrás o
+            // recargar), no pisa un borrador más nuevo ni resucita uno ya guardado o descartado.
+            if (marca && pendiente && (carga === "navigate" || (carga === "reload" && (borrador === null || borrador === texto.value)))) {
+                sessionStorage.setItem(clave, texto.value);
+                sessionStorage.setItem(rechazo, "1");
+            } else if (borrador !== null && !archivado(borrador)) {
                 texto.value = borrador;
                 formulario.querySelector("[data-borrador]").hidden = false;
-            } else sessionStorage.removeItem(clave);
+            } else if (!pendiente) olvidar();
         } catch { /* ídem */ }
+        document.querySelector("[data-descartar]")?.addEventListener("click", event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey) return; // se abre aparte: aquí no se sale
+            try { olvidar(); } catch { /* ídem */ }
+            enviado = true;
+        });
         // Sin JavaScript el enlace abre otra pestaña para no perder el texto; con borrador guardado no hace falta.
         document.addEventListener("click", event => {
             const enlace = event.target.closest?.("[data-exportar-guardado]");
@@ -239,7 +261,10 @@
             enviado = true;
         });
         window.addEventListener("beforeunload", event => {
-            if (!enviado && texto.value !== texto.defaultValue) event.preventDefault();
+            if (!enviado && (pendiente || texto.value !== texto.defaultValue)) event.preventDefault();
         });
+    } else if (document.querySelector("#id_interpretacion[data-pendiente]")) {
+        // Texto rechazado sin ficha a la que volver: solo queda copiarlo antes de salir.
+        window.addEventListener("beforeunload", event => event.preventDefault());
     }
 })();

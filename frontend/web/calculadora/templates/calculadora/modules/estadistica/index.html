@@ -12,13 +12,13 @@
     {% if interpretacion_pendiente.solo_texto %}{# No hay ficha segura a la que escribir: ni formulario ni acciones, solo el texto para copiarlo. #}
     <div class="field-group">
         <label for="id_interpretacion">Tu texto, sin guardar</label>
-        <textarea class="field-input estadistica-texto" id="id_interpretacion" rows="7" readonly>
+        <textarea class="field-input estadistica-texto" id="id_interpretacion" rows="7" readonly data-pendiente>
 {{ interpretacion_pendiente.texto }}</textarea>
     </div>
     {% else %}
     {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=interpretacion_pendiente.texto id=interpretacion_pendiente.id marca=interpretacion_pendiente.marca %}
     {% endif %}
-    {% if interpretacion_pendiente.id %}<p><a class="resolucion-aviso-enlace" href="{{ request.path }}?resolucion={{ interpretacion_pendiente.id }}#resultado">Volver a la tabla sin este texto</a></p>{% endif %}
+    {% if interpretacion_pendiente.id %}<p><a class="resolucion-aviso-enlace" href="{{ request.path }}?resolucion={{ interpretacion_pendiente.id }}#resultado" data-descartar>Volver a la tabla sin este texto</a></p>{% endif %}
 </section>
 {% else %}
 <section class="panel workspace" aria-label="Datos de la variable">
