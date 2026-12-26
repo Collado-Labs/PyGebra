@@ -1,11 +1,14 @@
 """Pruebas del parser de sistemas de ecuaciones escritos como texto."""
 
+import sys
 import unittest
 from fractions import Fraction
 from itertools import product
+from operator import length_hint
 from unittest.mock import patch
 
 from backend.parser_sistemas import (
+    _RELECTURA_MAXIMA,
     _leer_termino,
     analizar_sistema,
     construir_matriz_aumentada,
@@ -647,6 +650,78 @@ class PruebasSeparacionPorLineas(unittest.TestCase):
         self.assertNotIn("no queda claro", str(contexto.exception))
         self.assertRegex(str(contexto.exception), "demasiadas líneas.*Separa las ecuaciones con ;")
         self.assertEqual(len(parsear_sistema(self.explicito(texto), limitar_entrada=True)), 12)
+
+    def medir_comparacion(self, texto, presupuesto=_RELECTURA_MAXIMA):
+        """(lectura o error, sumas y restas hechas al comparar, cuántas sin pagar antes, presupuesto gastado)."""
+        operaciones = {Fraction.__add__.__code__, Fraction.__sub__.__code__}
+        saldo, pagada, hechas, sin_pagar = (), False, 0, 0
+
+        def anotar(marco, evento, _):
+            nonlocal saldo, pagada, hechas, sin_pagar
+            if evento != "call":
+                return
+            if marco.f_code.co_name == "gastar":
+                saldo, pagada = marco.f_locals["relectura"], True
+            elif marco.f_code in operaciones:
+                # Leer los miembros («acumular») crece con el texto, no con las divisiones: va aparte.
+                while marco and marco.f_code.co_name not in ("acumular", "_buscar_otra_lectura"):
+                    marco = marco.f_back
+                if marco and marco.f_code.co_name != "acumular":
+                    hechas += 1
+                    sin_pagar += not pagada
+                    pagada = False
+
+        anterior = sys.getprofile()
+        with patch("backend.parser_sistemas._RELECTURA_MAXIMA", presupuesto):
+            sys.setprofile(anotar)
+            try:
+                leido = parsear_sistema(texto, limitar_entrada=True)
+            except ValueError as error:
+                leido = str(error)
+            finally:
+                sys.setprofile(anterior)
+        return leido, hechas, sin_pagar, presupuesto - length_hint(saldo)
+
+    def test_cada_suma_al_comparar_lecturas_se_paga_antes_de_hacerla(self):
+        primera, suma, ultima = self.suma_que_se_cancela(37)
+        suma += "+1-1" * 160  # Tras pasar el límite quedan 356 sumas que no hace falta hacer.
+        tramos = ["\n".join([primera, suma, ultima]), self.con_dos_fronteras(153), self.con_cortes(14), "x=1\n+1\n+2.=y"]
+        for texto in (";".join(tramos), ";".join(tramos[::-1])):
+            with self.subTest(primero=texto[:9]):
+                matriz, hechas, sin_pagar, gastado = self.medir_comparacion(texto)
+                self.assertEqual(matriz, parsear_sistema(self.explicito(texto), limitar_entrada=True))
+                self.assertEqual(sin_pagar, 0)
+                self.assertGreater(hechas, 24_000)
+                self.assertLessEqual(hechas, gastado)
+                # No queda saldo: con una línea más ya no se puede afirmar que haya una sola lectura.
+                texto = texto.replace("x=1\n+1\n+2.", "x=1\n+1\n+1\n+2.")
+                error, hechas, sin_pagar, gastado = self.medir_comparacion(texto)
+                self.assertIn("demasiadas líneas", error)
+                self.assertNotIn("no queda claro", error)
+                self.assertEqual(sin_pagar, 0)
+                self.assertLessEqual(hechas, gastado)
+        # Muchos cortes que pasan el límite en el mismo punto: lo que falta tras él se suma y se paga una vez.
+        texto = "\n".join([primera, *["+1"] * 232, suma, ultima])
+        matriz, hechas, sin_pagar, gastado = self.medir_comparacion(texto)
+        self.assertEqual((matriz, sin_pagar), ([[1, 0, 233], [0, 1, 2]], 0))
+        self.assertLessEqual(hechas, gastado)
+        self.assertLess(gastado, 6_000)
+
+    def test_con_cualquier_presupuesto_se_lee_bien_o_se_piden_separadores(self):
+        # Ninguna otra división cabe en 4 bits, y las dos primeras pasan el límite en el mismo punto que la tercera.
+        texto = "x=-2-1/2\n+1\n+1\n+1/2+1/3+1/5-1/3-1/5+1-1+1-1\n+y=2"
+        with patch("backend.seguridad_numerica.BITS_MAXIMOS", 4):
+            matriz, _, _, necesario = self.medir_comparacion(texto)
+            self.assertEqual(matriz, [[1, 0, 0], [0, 1, 2]])
+            for presupuesto in range(necesario + 1):
+                with self.subTest(presupuesto):
+                    leido, hechas, sin_pagar, _ = self.medir_comparacion(texto, presupuesto)
+                    self.assertEqual(sin_pagar, 0)
+                    self.assertLessEqual(hechas, presupuesto)
+                    if presupuesto < necesario:
+                        self.assertIn("demasiadas líneas", leido)
+                    else:
+                        self.assertEqual(leido, matriz)
 
     def test_muchos_cortes_no_tapan_un_error_de_la_ecuacion(self):
         largo = "\n+1" * 3000

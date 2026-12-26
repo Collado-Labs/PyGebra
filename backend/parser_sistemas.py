@@ -301,7 +301,8 @@ def _buscar_otra_lectura(lineas, inicios, dudas, habitual_valida, limitar_entrad
     los términos salen de su gramática, y las sumas, de sus mismas funciones exactas y en el
     orden escrito, porque una suma intermedia puede pasar el límite aunque el total no lo haga.
     Hacen falta dos lecturas para que haya duda: si la habitual no vale, se buscan dos más.
-    Hay un presupuesto para toda la entrada; si se agota no se afirma nada: (None, None).
+    Hay un presupuesto para toda la entrada y cada suma al comparar se paga antes de hacerla;
+    si se agota no se afirma nada: (None, None).
     """
     buscadas = 1 if habitual_valida else 2
     relectura = iter(range(_RELECTURA_MAXIMA)) if limitar_entrada else count()
@@ -387,9 +388,13 @@ def _buscar_otra_lectura(lineas, inicios, dudas, habitual_valida, limitar_entrad
         # Lo que pasó el límite empezando en otra línea suele pasarlo también desde esta.
         for borde, indice, resto in excesos[n]:
             if inicio <= borde:
-                gastar(total[indice].denominator.bit_length(), resto)
+                while len(resto) > 1:  # Solo la primera vez que hace falta: después queda ya sumado.
+                    valor = resto.pop()
+                    gastar(resto[0].denominator.bit_length(), valor)
+                    resto[0] += valor
+                gastar(total[indice].denominator.bit_length(), resto[0])
                 try:
-                    validar_valor_exacto(total[indice] - resto)
+                    validar_valor_exacto(total[indice] - resto[0])
                 except ValueError:
                     return False
         terminos = [
@@ -410,8 +415,8 @@ def _buscar_otra_lectura(lineas, inicios, dudas, habitual_valida, limitar_entrad
             expresion_desde_terminos(ir_sumando())
         except ValueError:
             borde, indice, _ = sumados[-1]
-            resto = sum((valor for _, otro, valor in terminos[len(sumados):] if otro == indice), Fraction(0))
-            excesos[n].append((borde, indice, resto))
+            resto = [valor for _, otro, valor in terminos[len(sumados):] if otro == indice]
+            excesos[n].append((borde, indice, resto or [Fraction(0)]))
             return False
         return True
 
