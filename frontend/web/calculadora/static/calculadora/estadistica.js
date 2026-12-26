@@ -207,7 +207,7 @@
     if (formulario) {
         const texto = formulario.elements.interpretacion;
         // El servidor marca el texto que no está en el cuaderno (envío rechazado): su valor inicial no es lo archivado.
-        const pendiente = texto.hasAttribute("data-pendiente");
+        let pendiente = texto.hasAttribute("data-pendiente");
         let enviado = false;
         window.addEventListener("pageshow", () => { enviado = false; });
 
@@ -228,6 +228,14 @@
             } catch { /* sin almacenamiento, queda el aviso al salir */ }
         };
         texto.addEventListener("input", recordar);
+        // La nota que hoy tiene esa ficha; null si no se puede confirmar, por ejemplo si otra heredó su número.
+        const notaVigente = async () => {
+            const direccion = `${formulario.getAttribute("action")}?resolucion=${formulario.elements.resolucion.value}`;
+            const respuesta = await fetch(direccion, { cache: "no-store" });
+            if (!respuesta.ok) return null;
+            const hoja = new DOMParser().parseFromString(await respuesta.text(), "text/html").querySelector("[data-interpretacion]");
+            return hoja?.elements.marca.value === marca ? hoja.elements.interpretacion.value : null;
+        };
         // Aplicar colores no envía el texto: la advertencia de salida sigue en pie.
         formulario.addEventListener("submit", event => {
             if (event.defaultPrevented) return;
@@ -244,7 +252,20 @@
                 sessionStorage.setItem(rechazo, "1");
             } else if (borrador !== null && !archivado(borrador)) {
                 texto.value = borrador;
-                formulario.querySelector("[data-borrador]").hidden = false;
+                const nota = formulario.querySelector("[data-borrador]");
+                nota.hidden = false;
+                // «Atrás» puede repintar una hoja anterior al guardado. Sin respuesta, quedan borrador y aviso.
+                if (carga === "back_forward") notaVigente().then(vigente => {
+                    if (vigente === null) return;
+                    texto.defaultValue = vigente; // desde aquí, el aviso y «salir» comparan con la nota de verdad
+                    nota.hidden = texto.value === vigente;
+                    // Solo se borra si todo sigue como al preguntar: lo escrito, enviado o descartado después manda.
+                    if (enviado || texto.value !== borrador || sessionStorage.getItem(clave) !== borrador || !archivado(borrador)) return;
+                    pendiente = false;
+                    texto.value = vigente;
+                    nota.hidden = true;
+                    olvidar();
+                }).catch(() => { /* ídem */ });
             } else if (!pendiente) olvidar();
         } catch { /* ídem */ }
         document.querySelector("[data-descartar]")?.addEventListener("click", event => {

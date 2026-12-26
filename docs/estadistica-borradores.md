@@ -14,6 +14,9 @@ espacios y saltos. El recorte de los extremos solo se aplica a lo que sí se gua
 - Un guardado válido limpia el borrador.
 - «Volver a la tabla sin este texto» lo descarta sin preguntar.
 - Volver atrás o recargar no sustituye un borrador más nuevo ni recupera uno ya guardado.
+- «Atrás» puede repintar la hoja de antes de guardar. La hoja vuelve a pedir la nota de la
+  ficha y retira el borrador solo si es la misma ficha, ya tiene ese texto y nada cambió
+  mientras respondía. Sin respuesta, con error o con otra nota, el borrador y su aviso se quedan.
 
 El borrador pertenece a la marca de la ficha, no a su número: una ficha nueva con el mismo
 número, aunque repita la pregunta y los datos, no lo recibe.
