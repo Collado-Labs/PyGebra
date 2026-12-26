@@ -40,7 +40,9 @@ def _expresion(nodo, precedencia=0):
         fila = _elemento("mrow", _simbolo(signo), _expresion(nodo.operand, 3))
         return _parentesis(fila) if precedencia > 3 else fila
     if isinstance(nodo.op, ast.Div):
-        return _elemento("mfrac", _expresion(nodo.left), _expresion(nodo.right))
+        fraccion = _elemento("mfrac", _expresion(nodo.left), _expresion(nodo.right))
+        # La barra ya agrupa el cociente, salvo como base de una potencia: sin paréntesis, (x/2)² se lee x²/2.
+        return _parentesis(fraccion) if precedencia > 4 else fraccion
     if isinstance(nodo.op, ast.Pow):
         potencia = _elemento("msup", _expresion(nodo.left, 5), _expresion(nodo.right))
         return _parentesis(potencia) if precedencia > 4 else potencia
