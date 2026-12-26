@@ -1,5 +1,6 @@
 """Frecuencias de una variable sin agrupar. Contrato en docs/estadistica.md."""
 
+import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence, Set
 from fractions import Fraction
@@ -7,15 +8,34 @@ from typing import Literal
 
 from .parser_sistemas import convertir_a_numero
 
+# No se ven y no son espacios para Python: el de ancho cero y la marca de orden de bytes.
+_INVISIBLES = "\u200b\ufeff"
+# NFC ordena las marcas combinantes en tiempo cuadrático.
+_MAX_NFC = 4000
+
+
+def normalizar_etiqueta(texto):
+    """La etiqueta que se cuenta: en NFC y sin espacios ni invisibles en los extremos.
+
+    El interior no se toca. Un texto de más de 4000 caracteres solo se recorta: no es
+    una etiqueta y la hoja lo rechaza por largo. Contrato en docs/estadistica-entrada.md.
+    """
+    inicio, fin = 0, len(texto)
+    while inicio < fin and (texto[inicio].isspace() or texto[inicio] in _INVISIBLES):
+        inicio += 1
+    while fin > inicio and (texto[fin - 1].isspace() or texto[fin - 1] in _INVISIBLES):
+        fin -= 1
+    texto = texto[inicio:fin]
+    return unicodedata.normalize("NFC", texto) if len(texto) <= _MAX_NFC else texto
+
 
 def _orden_ordinal(orden):
     if not isinstance(orden, Sequence) or isinstance(orden, str) or not orden:
         raise ValueError("La variable ordinal requiere una secuencia de categorías en orden.")
     niveles = {}
     for categoria in orden:
-        if not isinstance(categoria, str) or not categoria.strip():
+        if not isinstance(categoria, str) or not (categoria := normalizar_etiqueta(categoria)):
             raise ValueError("Cada categoría del orden debe ser texto no vacío.")
-        categoria = categoria.strip()
         if categoria in niveles:
             raise ValueError("El orden contiene categorías repetidas.")
         niveles[categoria] = None
@@ -47,7 +67,7 @@ def tabla_frecuencias(
     for posicion, celda in enumerate(celdas, 1):
         if celda is not None and not isinstance(celda, str):
             raise ValueError(f"Celda {posicion}: se esperaba texto o None.")
-        valor = (celda or "").strip()
+        valor = normalizar_etiqueta(celda or "")
         if not valor:
             ausentes += 1
             continue

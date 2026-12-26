@@ -1,0 +1,55 @@
+# Cómo se lee cada etiqueta en Estadística
+
+[Contrato del motor](estadistica.md) · [Uso de la tabla](estadistica-frecuencias.md) ·
+[Pruebas](../tests/test_estadistica_entrada.py)
+
+Cada observación y cada categoría de la escala pasan por
+[`normalizar_etiqueta`](../backend/estadistica.py) antes de contarse. Da igual
+que se escriban, se peguen o vengan de una columna de un CSV, y la vista previa
+del CSV muestra ya el resultado.
+
+1. El texto se normaliza a Unicode NFC: «Sí» compuesto y descompuesto son la
+   misma categoría.
+2. En los extremos se quitan los espacios Unicode, el espacio de ancho cero
+   (U+200B) y la marca de orden de bytes (U+FEFF), en cualquier orden.
+
+Una celda sin nada visible queda vacía y cuenta como **dato ausente**: sigue en
+el total y no entra en los porcentajes. No se pierde ninguna fila.
+
+El interior no se toca. Se siguen distinguiendo mayúsculas, tildes, ceros
+iniciales (`01` y `1` en nominal), el espacio irrompible y U+200B o U+FEFF entre
+letras, los emojis compuestos y las formas de compatibilidad (`Ａ` y `A`,
+`①` y `1`: no se usa NFKC).
+
+En una variable numérica el valor se lee después de este recorte, con el mismo
+lector de números de antes. El separador decimal, los límites de tamaño y el
+rechazo de tabuladores y caracteres de control no cambian; el máximo de 80
+caracteres se mide sobre la etiqueta ya normalizada.
+
+## Resoluciones guardadas antes
+
+Una ficha guardada no se reescribe: se reabre y se exporta con la entrada, el
+resultado, la nota y los colores que tenía.
+
+Al volver a calcular, el cuaderno compara la entrada ya normalizada:
+
+- si la ficha anterior ya estaba limpia, una entrada equivalente la reutiliza,
+  con su nota y sus colores;
+- si la ficha anterior guardaba texto sin normalizar o con invisibles en los
+  extremos, se crea otra ficha sin nota ni colores. Ocurre aunque el recuento
+  coincida, por ejemplo con una columna escrita entera en forma descompuesta.
+
+Una escala antigua con dos niveles que ahora son el mismo se reabre tal cual,
+junto a un aviso de categorías repetidas: para volver a contar hay que dejar uno.
+
+## Límites
+
+- Otros caracteres invisibles (U+2060, U+200E, U+00AD…) siguen formando parte
+  de la etiqueta.
+- El nombre de la variable, la definición y los encabezados del CSV no pasan
+  por este contrato.
+- Un texto de más de 4000 caracteres solo se recorta, sin normalizar: no es una
+  etiqueta y la hoja lo rechaza por largo.
+- El recuento que el navegador dibuja bajo «Observaciones» y las fichas para
+  ordenar son ayudas que todavía leen el texto sin normalizar: la tabla la
+  cuenta el servidor.

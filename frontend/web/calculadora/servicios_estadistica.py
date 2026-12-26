@@ -9,7 +9,7 @@ import hashlib
 import io
 import re
 
-from backend.estadistica import tabla_frecuencias
+from backend.estadistica import normalizar_etiqueta, tabla_frecuencias
 from backend.redondeo import redondear_cociente
 from backend.sistemas_numericos.conversion import escribir_decimal_exacto
 
@@ -40,8 +40,8 @@ def lineas_de(texto):
 
 
 def celdas_de(texto):
-    """Una observación por línea, sin los espacios de los lados."""
-    return [linea.strip() for linea in lineas_de(texto)]
+    """Una observación por línea. Una línea sin nada visible sigue siendo una observación."""
+    return [normalizar_etiqueta(linea) for linea in lineas_de(texto)]
 
 
 def nombre_de_columna(encabezado):
@@ -218,7 +218,7 @@ def leer_csv(texto, separador=None, con_encabezado=True):
         raise CsvInvalido(f"El archivo tiene {len(filas)} filas de datos y se admiten hasta {MAX_OBSERVACIONES}.")
     columnas = []
     for i in range(ancho):
-        celdas = [fila[i].strip() for fila in filas]
+        celdas = [normalizar_etiqueta(fila[i]) for fila in filas]
         nombre = encabezado[i]
         repetido = nombre and encabezado.count(nombre) > 1
         columnas.append({
@@ -226,7 +226,7 @@ def leer_csv(texto, separador=None, con_encabezado=True):
             "rotulo": f"{nombre} (columna {i + 1})" if repetido else nombre or f"Columna {i + 1}",
         })
     return {"separador": NOMBRES_SEPARADOR[separador], "detectado": detectado, "columnas": columnas, "total": len(filas),
-            "previas": [[celda[:MAX_ETIQUETA] for celda in fila] for fila in filas[:FILAS_PREVIAS]],
+            "previas": [[normalizar_etiqueta(celda)[:MAX_ETIQUETA] for celda in fila] for fila in filas[:FILAS_PREVIAS]],
             "resto": max(0, len(filas) - FILAS_PREVIAS), "omitidas": omitidas}
 
 
