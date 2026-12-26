@@ -316,7 +316,7 @@ El documento y sus referencias se mantienen intactos.
 | Situación | Comportamiento |
 | --- | --- |
 | Bloqueo de otra ventana, permisos o disco | `AlmacenNoDisponible`. El resultado se muestra igual con «no se guardó»; el archivo no se toca. |
-| Archivo que no es SQLite, `SQLITE_CORRUPT`/`SQLITE_NOTADB` o `quick_check` ≠ ok | Se renombra a `resoluciones.apartado-AAAAMMDD-HHMMSS.sqlite3` (con sus diarios), se crea uno nuevo y el cuaderno lo informa. Si no se puede renombrar, no se toca. |
+| Archivo que no es SQLite, `SQLITE_CORRUPT`/`SQLITE_NOTADB` o `quick_check` ≠ ok | Se renombra a `resoluciones.apartado-AAAAMMDD-HHMMSS.sqlite3` (con sus diarios), se crea uno nuevo y el cuaderno lo informa. Si no se puede renombrar, no se toca. Ver [varias ventanas](#un-archivo-dañado-y-varias-ventanas). |
 | Fila con JSON inválido o de otro contrato | Se lista como «No se puede abrir» y se puede eliminar. |
 | Documento de una versión más reciente | Se conserva intacto; esta versión no lo interpreta. |
 | Base con `user_version` mayor | No se modifica (`AlmacenFuturo`). |
@@ -326,6 +326,22 @@ El documento y sus referencias se mantienen intactos.
 | `esquema` con adaptador de lectura | Se abre con el procedimiento y el significado archivados. |
 | `esquema` sin adaptador de lectura | Se abre con sus datos en el formulario; calcular es decisión del usuario. |
 | La plantilla no puede mostrar un documento | Se muestra la página sin resultado y el aviso de registro dañado. |
+
+### Un archivo dañado y varias ventanas
+
+Dos ventanas pueden descubrir el mismo daño y una tardar más en actuar. Para que no aparte el cuaderno
+nuevo de la otra, `Almacen._apartar`:
+
+1. toma el turno: una transacción exclusiva sobre `resoluciones.lock`, un archivo vacío que solo sirve para
+   eso. Si el proceso muere, el sistema lo suelta;
+2. vuelve a abrir el cuaderno. Si ya está sano, lo usa y no aparta nada;
+3. elige un nombre que nadie use (`-2`, `-3`… dentro del mismo segundo): nunca pisa un apartado anterior;
+4. copia los diarios que queden y comprueba la copia. Va antes de renombrar porque, en cuanto el archivo falta,
+   quien empiece otro hace que SQLite los borre;
+5. renombra el archivo dañado.
+
+Si algo falla o el proceso muere, el dañado está entero en su sitio o ya apartado con sus diarios. Una versión
+anterior de PyGebra abierta a la vez no respeta este turno.
 
 **Restaurar una copia.** Cierra **todas** las ventanas de PyGebra, pon la copia en el lugar de
 `resoluciones.sqlite3` (sin los `-journal`, `-wal` o `-shm` del anterior) y vuelve a abrir. Se
@@ -470,6 +486,9 @@ lados y al veredicto archivados ([Exportar a PDF](exportacion.md#fidelidad-matem
   archivo, solo lectura, sin espacio, WAL, copias que no se verifican, piezas alteradas o ausentes, v1 y
   v2) y **aperturas** (reinicio, copia restaurada, otro cuaderno, archivo apartado por este u otro
   proceso, todos los formularios).
+- `tests/test_resoluciones_recuperacion.py`: **un archivo dañado y varias ventanas**, con procesos reales
+  que se detienen justo antes de apartarlo: la retrasada (en el mismo segundo y en otro), cuatro a la vez,
+  una que muere antes o después de renombrar, sin permiso, sin espacio y con nombres ya usados.
 - `tests/resoluciones_browser.py`/`.js` (43 casos, en la selección de CI): aviso
   guardada/añadida, reabrir, selección, renombrar con Enter, eliminar en diálogo y
   Cancelar, flujo sin JavaScript, proyecto completo (crear, preparar, trabajar aquí,

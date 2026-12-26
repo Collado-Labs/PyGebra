@@ -482,11 +482,18 @@ class AperturaTests(CuadernoTemporal, SimpleTestCase):
         self.assertEqual(almacen().ejercicios(), [])
         self.ninguna_escribe(envios)
 
+    def lo_aparta_otra_ventana(self):
+        with open(self.archivo, "rb+") as archivo:
+            archivo.write(b"\0" * 4096)
+        otra = Almacen(self.archivo)
+        self.assertEqual(otra.proyectos(), [])
+        self.assertIsNotNone(otra.apartado)
+        return otra
+
     def test_si_lo_aparta_otro_proceso(self):
         """Este proceso no hizo nada: descubre que el archivo es otro la próxima vez que lo abre."""
         envios = self.viejas()
-        otro = Almacen(self.archivo)
-        self.assertTrue(otro._apartar())
+        otro = self.lo_aparta_otra_ventana()
         proyecto = otro.crear_proyecto("Heredero")
         self.assertEqual(proyecto, self.proyecto)
         self.ninguna_escribe(envios)
@@ -532,8 +539,7 @@ class AperturaTests(CuadernoTemporal, SimpleTestCase):
         def cambiar(almacen_):
             datos = leer(almacen_)
             if not list(self.carpeta.glob("*.apartado-*")):
-                self.assertTrue(Almacen(self.archivo)._apartar())
-                Almacen(self.archivo).crear_proyecto("Heredero")
+                self.lo_aparta_otra_ventana().crear_proyecto("Heredero")
             return datos
 
         with patch.object(Almacen, "proyectos", cambiar):
@@ -569,9 +575,7 @@ class AperturaTests(CuadernoTemporal, SimpleTestCase):
         apertura = cuaderno.apertura()
         with cuaderno.transaccion():
             cuaderno.exigir_apertura(apertura)
-        otro = Almacen(self.archivo)
-        self.assertTrue(otro._apartar())
-        otro.proyectos()
+        self.lo_aparta_otra_ventana()
         with self.assertRaises(OtraApertura), cuaderno.transaccion():
             cuaderno.exigir_apertura(apertura)  # aunque esta página la leyera al empezar
 

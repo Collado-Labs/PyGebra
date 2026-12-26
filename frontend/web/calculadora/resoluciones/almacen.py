@@ -51,6 +51,8 @@ MAX_TOTAL = 256 * 1024 * 1024
 MAX_NOMBRE = 120
 # Códigos primarios de SQLite que significan un archivo dañado, no un problema de acceso.
 _CORRUPCION = {11, 26}  # SQLITE_CORRUPT, SQLITE_NOTADB
+# Lo que SQLite deja junto al archivo mientras escribe: puede tener cambios que él todavía no.
+_DIARIOS = ("-wal", "-shm", "-journal")
 
 _TABLAS = """
 CREATE TABLE IF NOT EXISTS ejercicios (
@@ -459,25 +461,52 @@ class Almacen:
                 parcial.unlink(missing_ok=True)
 
     def _apartar(self):
-        """Renombra el archivo dañado (y sus diarios) para empezar uno nuevo sin perderlo."""
-        marca = datetime.now().strftime("%Y%m%d-%H%M%S")
-        destino = self.archivo.with_name(f"{self.archivo.stem}.apartado-{marca}{self.archivo.suffix}")
+        """Aparta el archivo dañado y sus diarios con un nombre libre, para empezar uno nuevo sin perderlos. False si no
+        se pudo, y entonces todo sigue en su sitio.
+
+        Desde que esta ventana lo vio dañado, otra pudo apartarlo y empezar el nuevo. Por eso se vuelve a abrir antes de
+        tocarlo, y con el turno: mientras tanto ninguna otra aparta nada.
+        """
+        copias = []
         try:
-            self.archivo.replace(destino)
-        except OSError:
-            # Otro proceso lo tiene abierto (Windows) o no hay permiso: mejor no tocar nada.
+            # Vacío: solo sirve de turno. El sistema lo suelta aunque el proceso muera.
+            with closing(sqlite3.connect(self.archivo.with_suffix(".lock"), timeout=self.espera)) as turno:
+                turno.execute("BEGIN EXCLUSIVE")
+                try:
+                    self._abrir().close()
+                    return True  # el que hay ahora está sano
+                except sqlite3.DatabaseError as error:
+                    if not _es_corrupcion(error):
+                        return False
+                marca = datetime.now().strftime("%Y%m%d-%H%M%S")
+                for n in count(1):
+                    destino = self.archivo.with_name(
+                        f"{self.archivo.stem}.apartado-{marca}{f'-{n}' if n > 1 else ''}{self.archivo.suffix}")
+                    if not any(destino.with_name(destino.name + sufijo).exists() for sufijo in ("", *_DIARIOS)):
+                        break
+                # Los diarios se copian antes: en cuanto el archivo falta, quien empiece otro hace que SQLite los borre.
+                for sufijo in _DIARIOS:
+                    with suppress(FileNotFoundError):
+                        diario = self.archivo.with_name(self.archivo.name + sufijo).read_bytes()
+                        copia = destino.with_name(destino.name + sufijo)
+                        with open(copia, "xb") as archivo:
+                            copias.append(copia)
+                            archivo.write(diario)
+                            archivo.flush()
+                            os.fsync(archivo.fileno())
+                        if copia.read_bytes() != diario:
+                            raise OSError("la copia del diario no quedó íntegra")
+                self._verificado = None
+                self.archivo.rename(destino)  # falla si otro proceso lo tiene abierto (Windows) o no hay permiso
+                copias.clear()
+                self.apartado = destino
+                return True
+        except (sqlite3.Error, OSError):
             return False
-        for sufijo in ("-wal", "-shm", "-journal"):
-            diario = self.archivo.with_name(self.archivo.name + sufijo)
-            try:
-                diario.replace(destino.with_name(destino.name + sufijo))
-            except FileNotFoundError:
-                pass
-            except OSError:
-                pass  # El diario se queda; SQLite no lo usará con un archivo nuevo.
-        self.apartado = destino
-        self._verificado = None
-        return True
+        finally:
+            for copia in copias:
+                with suppress(OSError):
+                    copia.unlink()
 
     @contextmanager
     def conexion(self):
