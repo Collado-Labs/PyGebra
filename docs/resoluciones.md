@@ -321,8 +321,8 @@ El documento y sus referencias se mantienen intactos.
 | Documento de una versión más reciente | Se conserva intacto; esta versión no lo interpreta. |
 | Base con `user_version` mayor | No se modifica (`AlmacenFuturo`). |
 | No se puede preparar (sin espacio, solo lectura, otra ventana ocupándolo, copia que no se verifica) | No cambia nada; la página dice el motivo y qué hacer (`AlmacenExplicado`). Nunca se trata como un archivo dañado. |
-| Identidades incompletas o alteradas | No se abre ni se modifica; la página dice qué falta. |
-| Un ejercicio, proyecto o sección sin su registro | Se ve y el cuaderno lo avisa, pero no se puede cambiar. No se le inventa uno. |
+| Identidades incompletas o alteradas, al abrir o con el cuaderno en uso | No se abre ni se modifica; la página dice qué falta. No se reponen. |
+| Un ejercicio, proyecto o sección sin su registro | Se ve y el cuaderno lo avisa, pero no se puede cambiar, ni quitar la sección o el proyecto que lo contiene. No se le inventa uno. |
 | `esquema` con adaptador de lectura | Se abre con el procedimiento y el significado archivados. |
 | `esquema` sin adaptador de lectura | Se abre con sus datos en el formulario; calcular es decisión del usuario. |
 | La plantilla no puede mostrar un documento | Se muestra la página sin resultado y el aviso de registro dañado. |
@@ -485,8 +485,9 @@ lados y al veredicto archivados ([Exportar a PDF](exportacion.md#fidelidad-matem
 - `tests/test_resoluciones_instancias.py`: **preparación del archivo** (cada pieza con su registro, un
   error en cada orden, un proceso que muere a medias, cuatro a la vez, un lector que no suelta el
   archivo, solo lectura, sin espacio, WAL, copias que no se verifican, piezas alteradas o ausentes, v1 y
-  v2) y **aperturas** (reinicio, copia restaurada, otro cuaderno, archivo apartado por este u otro
-  proceso, todos los formularios).
+  v2), **el registro alterado con el cuaderno en uso** (cada pieza, todos los formularios y un cálculo; la
+  sustituta y sus resoluciones siguen ahí) y **aperturas** (reinicio, copia restaurada, otro cuaderno,
+  archivo apartado por este u otro proceso, todos los formularios).
 - `tests/test_resoluciones_recuperacion.py`: **un archivo dañado y varias ventanas**, con procesos reales
   que se detienen justo antes de apartarlo: la retrasada (en el mismo segundo y en otro), cuatro a la vez,
   una que muere antes o después de renombrar, sin permiso, sin espacio y con nombres ya usados.
@@ -700,8 +701,18 @@ identidad de los que mostró; si al aplicar no son los mismos, se vuelve a mostr
 ubicación sin tocar significa «donde está»: guardar el nombre no deshace un traslado de otra ventana.
 Desde una herramienta, el aviso sale en su propia página y el resultado sigue a la vista.
 
-Un registro solo se da en el alta o al preparar el archivo. Si a una pieza le falta, el POST que la nombra
-se rechaza y lo dice; no se crea uno en ese momento, porque se lo daría a lo que hoy tenga ese número.
+Un registro solo se da en el alta o al preparar el archivo; nunca después, porque se lo daría a lo que hoy
+tenga ese número. **Si a una pieza le falta el suyo**, se ve pero no se cambia: el envío que la nombra se
+rechaza entero y lo dice. Tampoco cambia de rebote: no se puede quitar la sección ni el proyecto que la
+contiene, porque la llevaría a otro sitio o la borraría. Su posición sí puede correrse, porque es relativa a
+las demás de la lista.
+
+**Las piezas que mantienen el registro** (la tabla, sus tres disparadores y su secuencia) se comprueban al
+abrir y otra vez en cada escritura, ya con el archivo reservado (`Almacen.transaccion`). Sin ellas, quien
+hereda un número heredaría también el registro. Si algo falta o cambió con el cuaderno en uso, no se escribe
+nada, ni siquiera un cálculo nuevo, y tampoco se repone: la página dice qué pieza es. Solo una apertura prepara
+un archivo, y únicamente si no tiene ninguna. Esta comprobación no recorre los ejercicios; las piezas sin
+registro se cuentan solo al abrir.
 
 ### Aperturas
 

@@ -287,6 +287,13 @@ def _es_corrupcion(error):
     return codigo is not None and codigo & 0xFF in _CORRUPCION
 
 
+def _alterado(detalle):
+    return AlmacenExplicado(
+        f"El registro que distingue un ejercicio de otro está incompleto o alterado ({detalle}). Para no "
+        "confundirlos, PyGebra no abre ni modifica el cuaderno: tus resoluciones siguen en su archivo. Conserva ese archivo "
+        "y sus respaldos, y repórtalo con este detalle.")
+
+
 def _pendientes(db):
     """Las órdenes que dejan el archivo en VERSION_BASE con sus identidades; ninguna si ya lo está.
 
@@ -307,17 +314,23 @@ def _pendientes(db):
         if mayor is not None and not (isinstance(secuencia, int) and secuencia >= mayor):
             mal = ["secuencia"]
     if mal or version != VERSION_BASE:
-        raise AlmacenExplicado(
-            f"El registro que distingue un ejercicio de otro está incompleto o alterado ({', '.join(mal) or 'versión'}). Para no "
-            "confundirlos, PyGebra no abre ni modifica el cuaderno: tus resoluciones siguen en su archivo. Conserva ese archivo "
-            "y sus respaldos, y repórtalo con este detalle.")
+        raise _alterado(", ".join(mal) or "versión")
     return []
+
+
+def _sin_registro(tabla):
+    return f"NOT EXISTS (SELECT 1 FROM instancias WHERE tabla = '{tabla}' AND fila = {tabla}.id)"
 
 
 def _sin_identidad(db):
     """Cuántos ejercicios, proyectos y secciones no tienen registro. Recorre los tres: solo al abrir, no en cada envío."""
-    return sum(db.execute(f"SELECT COUNT(*) FROM {tabla} WHERE NOT EXISTS (SELECT 1 FROM instancias"
-                          f" WHERE tabla = '{tabla}' AND fila = {tabla}.id)").fetchone()[0] for tabla in _CON_IDENTIDAD)
+    return sum(db.execute(f"SELECT COUNT(*) FROM {tabla} WHERE {_sin_registro(tabla)}").fetchone()[0] for tabla in _CON_IDENTIDAD)
+
+
+def _exigir_registro(db, tabla, contenedor, valor):
+    """SinIdentidad si a alguna pieza de ese proyecto o sección le falta: tampoco se cambia de sitio ni se borra de rebote."""
+    if db.execute(f"SELECT 1 FROM {tabla} WHERE {contenedor} = ? AND {_sin_registro(tabla)}", (valor,)).fetchone():
+        raise SinIdentidad
 
 
 def _rotas(db):
@@ -569,9 +582,15 @@ class Almacen:
     @contextmanager
     def transaccion(self):
         """Lo que este hilo haga dentro es una sola escritura, que se confirma entera o nada: ninguna
-        otra ventana puede cambiar el cuaderno entre una comprobación y lo que depende de ella."""
+        otra ventana puede cambiar el cuaderno entre una comprobación y lo que depende de ella.
+
+        El registro de identidades se comprobó al abrir, pero pudo cambiar con el cuaderno en uso: sin sus piezas, quien
+        hereda un número heredaría también su identidad. Se mira otra vez aquí, y si algo falta no se escribe ni se repone:
+        eso solo lo hace una apertura, que además deja sin efecto las páginas anteriores."""
         with self.conexion() as db:
             db.execute("BEGIN IMMEDIATE")
+            if _pendientes(db):
+                raise _alterado("faltan todas sus piezas: instancias y sus disparadores")
             self._hilo.db = db
             try:
                 yield
@@ -921,6 +940,8 @@ class Almacen:
     def eliminar_proyecto(self, identificador):
         """Quita el proyecto y sus secciones; sus ejercicios y resoluciones siguen en el cuaderno."""
         with self.conexion() as db:
+            for tabla in ("ejercicios", "secciones"):
+                _exigir_registro(db, tabla, "proyecto", identificador)
             db.execute("UPDATE ejercicios SET proyecto = NULL, seccion = NULL WHERE proyecto = ?", (identificador,))
             db.execute("DELETE FROM ajustes WHERE clave = 'activo_proyecto' AND valor = ?", (str(identificador),))
             return db.execute("DELETE FROM proyectos WHERE id = ?", (identificador,)).rowcount
@@ -946,6 +967,7 @@ class Almacen:
             fila = db.execute("SELECT proyecto FROM secciones WHERE id = ?", (identificador,)).fetchone()
             if fila is None:
                 return 0
+            _exigir_registro(db, "ejercicios", "seccion", identificador)
             for (ejercicio,) in db.execute("SELECT id FROM ejercicios WHERE seccion = ? ORDER BY posicion, id",
                                            (identificador,)).fetchall():
                 db.execute("UPDATE ejercicios SET seccion = NULL, posicion = ? WHERE id = ?",

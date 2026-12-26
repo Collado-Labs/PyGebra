@@ -24,13 +24,25 @@ from django.test import Client, SimpleTestCase, override_settings
 from frontend.web.calculadora.resoluciones import almacen as modulo
 from frontend.web.calculadora.resoluciones.almacen import (
     Almacen, AlmacenExplicado, AlmacenFuturo, AlmacenNoDisponible, OtraApertura, SinIdentidad, almacen)
-from tests.test_resoluciones import CuadernoTemporal, Navegador, un_ejercicio
-from tests.test_resoluciones_destinos import CUADERNO, ROMANOS, Pagina
+from tests.test_resoluciones import CuadernoTemporal, Navegador, un_ejercicio, un_lugar, un_proyecto, una_seccion
+from tests.test_resoluciones_destinos import CUADERNO, ROMANOS, Pagina, ProyectoCompleto
 
 NEGOCIO = ("ajustes", "ejercicios", "proyectos", "referencias", "resoluciones", "secciones")
 MOMENTO = "2026-12-24T10:00:00-06:00"
 AVISO_APERTURA = "No cambió nada: el cuaderno se volvió a abrir"
 RAIZ = Path(__file__).resolve().parent.parent
+# Lo que nombra el diagnóstico y cómo se provoca, desde otra conexión al mismo archivo.
+ALTERACIONES = (
+    ("instancia_ejercicios", "DROP TRIGGER instancia_ejercicios"),
+    ("instancias", "DROP TABLE instancias"),
+    ("instancia_secciones", "DROP TRIGGER instancia_secciones; CREATE TRIGGER instancia_secciones AFTER INSERT ON secciones BEGIN SELECT 1; END"),
+    ("de_otro", "CREATE TRIGGER de_otro AFTER DELETE ON ejercicios BEGIN SELECT 1; END"),
+    ("secuencia", "UPDATE sqlite_sequence SET seq = 3 WHERE name = 'instancias'"),
+    ("secuencia", "DELETE FROM sqlite_sequence"),
+    ("secuencia", "UPDATE sqlite_sequence SET seq = 'x'"),
+    ("versión", "PRAGMA user_version = 2"),
+)
+SIN_NINGUNA = "DROP TRIGGER instancia_ejercicios; DROP TRIGGER instancia_proyectos; DROP TRIGGER instancia_secciones; DROP TABLE instancias"
 
 
 def anterior(archivo, version=3, piezas=3):
@@ -333,17 +345,7 @@ class InstalacionTests(CuadernoTemporal, SimpleTestCase):
     def test_un_registro_incompleto_o_alterado_no_se_usa_ni_se_arregla(self):
         self.funciona()
         bueno = self.archivo.read_bytes()
-        casos = {
-            "instancia_ejercicios": "DROP TRIGGER instancia_ejercicios",
-            "instancias": "DROP TABLE instancias",
-            "instancia_secciones": "DROP TRIGGER instancia_secciones; CREATE TRIGGER instancia_secciones AFTER INSERT ON secciones BEGIN SELECT 1; END",
-            "de_otro": "CREATE TRIGGER de_otro AFTER DELETE ON ejercicios BEGIN SELECT 1; END",
-            "secuencia": "UPDATE sqlite_sequence SET seq = 3 WHERE name = 'instancias'",
-            "secuencia ": "DELETE FROM sqlite_sequence",
-            "secuencia  ": "UPDATE sqlite_sequence SET seq = 'x'",
-            "versión": "PRAGMA user_version = 2",
-        }
-        for detalle, cambio in casos.items():
+        for detalle, cambio in ALTERACIONES:
             with self.subTest(cambio=cambio):
                 self.archivo.write_bytes(bueno)
                 with closing(sqlite3.connect(self.archivo)) as db, db:
@@ -351,7 +353,7 @@ class InstalacionTests(CuadernoTemporal, SimpleTestCase):
                 antes = self.archivo.read_bytes()
                 with self.assertRaises(AlmacenExplicado) as error:
                     Almacen(self.archivo).proyectos()
-                self.assertRegex(str(error.exception), rf"incompleto o alterado \(.*{detalle.strip()}.*\)")
+                self.assertRegex(str(error.exception), rf"incompleto o alterado \(.*{detalle}.*\)")
                 self.assertEqual(self.archivo.read_bytes(), antes)
                 self.assertEqual(self.archivos(), ["resoluciones.sqlite3", "resoluciones.v3-respaldo.sqlite3"])
                 respuesta = Client().get(CUADERNO)
@@ -398,6 +400,136 @@ class InstalacionTests(CuadernoTemporal, SimpleTestCase):
                 self.assertEqual(volcado(self.archivo), antes)  # ni un lote a medias ni un registro inventado
         self.assertContains(navegador.post(CUADERNO, {"accion": "editar_ejercicio", "id": un_ejercicio(2), "nombre": "Otro"},
                                            follow=True), "Guardaste los cambios")
+
+    def test_una_pieza_sin_registro_tampoco_cambia_de_rebote(self):
+        """Quitar su sección o su proyecto la llevaría a otro sitio (o la borraría) sin nombrarla."""
+        self.funciona()
+        cuaderno, navegador = almacen(), Navegador()
+        otra = cuaderno.crear_seccion(6, "Otra")
+        vecino = cuaderno.crear_ejercicio("Vecino", proyecto=6, seccion=10, numero="1")
+        original = self.archivo.read_bytes()
+        proyecto, seccion, segunda = un_proyecto(6), una_seccion(10), una_seccion(otra)
+        quitar = {"accion": "eliminar_seccion", "id": seccion}
+        eliminar = {"accion": "eliminar_proyecto_confirmado", "proyecto": proyecto}
+        for falta, envios in {"tabla = 'ejercicios' AND fila = 4": {"su sección": quitar, "su proyecto": eliminar},
+                              f"tabla = 'secciones' AND fila = {otra}": {"su proyecto": eliminar}}.items():
+            with closing(sqlite3.connect(self.archivo)) as db, db:
+                db.execute(f"DELETE FROM instancias WHERE {falta}")
+            self.reiniciar()
+            antes = volcado(self.archivo)
+            for rebote, datos in envios.items():
+                with self.subTest(falta=falta, se_quita=rebote):
+                    self.assertContains(navegador.post(CUADERNO, datos, follow=True), "el cuaderno no tiene el registro que distingue")
+                    self.assertEqual(volcado(self.archivo), antes)
+            self.archivo.write_bytes(original)
+        # Lo que no la toca sigue funcionando: la sección vacía, su vecino y el orden, que es de la lista.
+        with closing(sqlite3.connect(self.archivo)) as db, db:
+            db.execute("DELETE FROM instancias WHERE tabla = 'ejercicios' AND fila = 4")
+        self.reiniciar()
+        sitio = lambda: next(e for e in almacen().ejercicios() if e["id"] == 4) | {"posicion": None}
+        antes = sitio()
+        for datos, logro in (({"accion": "eliminar_seccion", "id": segunda}, "Quitaste la sección"),
+                             ({"accion": "editar_ejercicio", "id": un_ejercicio(vecino), "nombre": "Vecino", "numero": "1", "posicion": "1",
+                               "posicion_actual": "2", "lista": un_lugar(6, 10)}, "Guardaste los cambios")):
+            with self.subTest(control=logro):
+                self.assertContains(navegador.post("/resoluciones/proyectos/6/", datos, follow=True), logro)
+        self.assertEqual([e["id"] for e in almacen().ejercicios(6)], [vecino, 4])
+        self.assertEqual(sitio(), antes)
+
+
+class EnUsoTests(ProyectoCompleto):
+    """El registro se altera con el cuaderno ya abierto y comprobado: ninguna escritura se fía de lo que vio al abrir."""
+
+    def alterar(self, orden):
+        """Desde otro programa: PyGebra nunca hace esto."""
+        with closing(sqlite3.connect(self.archivo)) as db, db:
+            db.executescript(orden)
+        return self.archivo.read_bytes()
+
+    def rechaza_todo(self, envios, alterado, detalle, archivos):
+        """503 con el diagnóstico; ni una fila, ni una reparación, ni una copia."""
+        for rotulo, envio in envios:
+            with self.subTest(envio=rotulo):
+                respuesta = self.enviar(envio)
+                igual = self.archivo.read_bytes() == alterado
+                self.archivo.write_bytes(alterado)
+                self.assertTrue(igual, "escribió en el cuaderno")
+                self.assertContains(respuesta, "Conserva ese archivo y sus respaldos", status_code=503)
+                self.assertContains(respuesta, detalle, status_code=503)
+                self.assertEqual(sorted(r.name for r in self.carpeta.iterdir()), archivos)
+
+    def confirmacion(self):
+        """La ventana vieja, con «¿Eliminar…?» abierto sobre el 5, el último."""
+        pagina = self.pagina(self.url)
+        dialogo = Pagina(self.enviar(pagina.envio(pagina.boton("Eliminar ejercicio", f"ejercicio-{self.cinco}-eliminar"))))
+        return dialogo.envio(dialogo.boton("Eliminar", "confirmation"))
+
+    def test_ninguna_alteracion_deja_escribir(self):
+        pagina, original = self.pagina(self.url), self.archivo.read_bytes()
+        archivos = sorted(r.name for r in self.carpeta.iterdir())
+        envios = (("confirmar", self.confirmacion()), ("crear", pagina.envio(pagina.boton("Crear ejercicio"), nombre="Nuevo")),
+                  ("sin nombrar nada", (CUADERNO, {"apertura": pagina.valor("apertura"),
+                                                   "csrfmiddlewaretoken": pagina.valor("csrfmiddlewaretoken")})))
+        for detalle, orden in ALTERACIONES:
+            with self.subTest(orden=orden):
+                self.rechaza_todo(envios, self.alterar(orden), detalle, archivos)
+            self.archivo.write_bytes(original)
+        self.acepta(envios[0][1], "Eliminaste 1 ejercicio")  # el control: con sus piezas intactas, la misma ventana
+
+    def test_ningun_formulario_se_salta_la_comprobacion(self):
+        paginas = [self.pagina(self.url), self.pagina()]
+        archivos = sorted(r.name for r in self.carpeta.iterdir())
+        alterado = self.alterar("DROP TRIGGER instancia_ejercicios")
+        self.rechaza_todo([envio for pagina in paginas for envio in pagina.envios()], alterado, "instancia_ejercicios", archivos)
+
+    def test_la_sustituta_y_sus_resoluciones_siguen_ahi(self):
+        """Sin el disparador, quien hereda el número hereda también el registro, y la confirmación vieja lo nombraría.
+        Se rechaza con la ventana abierta y al volver a abrir."""
+        confirmar = self.confirmacion()
+        archivos = sorted(r.name for r in self.carpeta.iterdir())
+        # La otra ventana tampoco puede crear una sustituta así: su primera escritura ya se rechaza.
+        alterado = self.alterar("DROP TRIGGER instancia_ejercicios")
+        self.rechaza_todo([("la otra ventana elimina", confirmar)], alterado, "instancia_ejercicios", archivos)
+        # Aunque la creara otro programa.
+        alterado = self.alterar(f"""PRAGMA foreign_keys = ON;
+            DELETE FROM ejercicios WHERE id = {self.cinco};
+            INSERT INTO ejercicios (id, nombre, proyecto, seccion, numero, enunciado, posicion, creado)
+                VALUES ({self.cinco}, 'Sustituta', {self.practica}, {self.taller}, '5', 'Texto', 1, '{MOMENTO}');
+            INSERT INTO referencias (resolucion, ejercicio, creado) VALUES ({self.ficha}, {self.cinco}, '{MOMENTO}');""")
+        ident = next(e["ident"] for e in almacen().ejercicios() if e["nombre"] == "Sustituta")
+        self.assertEqual([ident], confirmar[1]["sel"], "la confirmación vieja nombra a la sustituta")
+        for ventana in ("abierta", "vuelta a abrir"):
+            with self.subTest(ventana=ventana):
+                self.rechaza_todo([("confirmar", confirmar)], alterado, "instancia_ejercicios", archivos)
+            self.reiniciar()
+        with closing(sqlite3.connect(self.archivo)) as db:
+            self.assertEqual(db.execute("SELECT e.nombre, r.resolucion FROM ejercicios e JOIN referencias r ON r.ejercicio = e.id WHERE e.id = ?",
+                                        (self.cinco,)).fetchall(), [("Sustituta", self.ficha)])
+
+    def test_un_calculo_tampoco_se_guarda_y_el_resultado_se_ve(self):
+        self.pagina()
+        alterado = self.alterar("DROP TRIGGER instancia_ejercicios")
+        campos = {"csrfmiddlewaretoken": self.pagina(ROMANOS).valor("csrfmiddlewaretoken"), "direccion": "decimal_a_romano", "numero": "21"}
+        respuesta = self.vieja.post(ROMANOS, campos)
+        self.assertContains(respuesta, "XXI")
+        self.assertEqual(respuesta.context_data["resolucion_cuaderno"]["estado"], "no_guardada")
+        self.assertEqual(self.archivo.read_bytes(), alterado)
+
+    def test_si_faltan_todas_las_piezas_solo_las_prepara_al_abrir(self):
+        """Es lo que se ve si se restaura encima una copia de antes de las identidades: en uso no se instala nada."""
+        confirmar = self.confirmacion()
+        archivos = sorted(r.name for r in self.carpeta.iterdir())
+        self.rechaza_todo([("confirmar", confirmar)], self.alterar(SIN_NINGUNA), "instancias", archivos)
+        self.reiniciar()
+        self.assertContains(self.enviar(confirmar), AVISO_APERTURA)
+        self.assertIn(self.cinco, [e["id"] for e in almacen().ejercicios()])
+        self.assertIn("resoluciones.v3-respaldo.sqlite3", [r.name for r in self.carpeta.iterdir()])
+
+    def test_si_otra_ventana_mas_reciente_lo_actualizo(self):
+        confirmar = self.confirmacion()
+        alterado = self.alterar("PRAGMA user_version = 4")
+        self.assertContains(self.enviar(confirmar), "una versión más reciente de PyGebra", status_code=503)
+        self.assertEqual(self.archivo.read_bytes(), alterado)
 
 
 class AperturaTests(CuadernoTemporal, SimpleTestCase):
