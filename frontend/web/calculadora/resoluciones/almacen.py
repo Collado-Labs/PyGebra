@@ -145,8 +145,16 @@ _ESTADO = f"""
         ELSE 'ok'
     END
 """
+# Identidad de una ficha, no de su número. Una anterior a «instancia» se reconoce por fecha y huella;
+# ninguna nueva puede igualarla.
+_MARCA = """
+    COALESCE(CASE WHEN json_valid(documento) THEN NULLIF(CAST(json_extract(documento, '$.instancia') AS TEXT), '') END,
+             creado || ' ' || huella)
+"""
+# Identidad de un lugar (una referencia «f» de la resolución «r»): qué ficha es y en qué ejercicio está.
+_LUGAR = "f.id || ':' || f.ejercicio || ':' || r.id || ':' || r.marca"
 _COLUMNAS = f"""
-    id, ruta, herramienta, nombre, creado, usado, {_ESTADO} AS estado,
+    id, ruta, herramienta, nombre, creado, usado, {_MARCA} AS marca, {_ESTADO} AS estado,
     CASE WHEN json_valid(documento) THEN json_extract(documento, '$.herramienta.esquema') END AS esquema,
     CASE WHEN json_valid(documento) THEN json_extract(documento, '$.resumen') END AS resumen,
     CASE WHEN ({_ESTADO}) = 'ok' THEN
@@ -207,14 +215,6 @@ def clave_numero(numero):
         return (1, ())
     return (0, tuple((0, int(parte), "") if parte.isdigit() else (1, 0, parte.casefold())
                      for parte in re.findall(r"\d+|\D+", numero)))
-
-
-_PARA_MARCA = ("creado, huella, CASE WHEN json_valid(documento) THEN json_extract(documento, '$.instancia') END AS instancia")
-
-
-def _marca(fila):
-    # Una ficha anterior a «instancia» se reconoce por fecha y huella; ninguna nueva puede igualarla.
-    return fila["instancia"] or f"{fila['creado']} {fila['huella']}"
 
 
 def ahora():
@@ -399,17 +399,17 @@ class Almacen:
         """Distingue esta ficha de cualquier otra que reciba después su mismo número: al borrar la última,
         SQLite lo reutiliza. No cambia en la vida de la ficha; None si no existe."""
         with self.conexion() as db:
-            fila = db.execute(f"SELECT {_PARA_MARCA} FROM resoluciones WHERE id = ?", (identificador,)).fetchone()
-        return fila and _marca(fila)
+            fila = db.execute(f"SELECT {_MARCA} FROM resoluciones WHERE id = ?", (identificador,)).fetchone()
+        return fila and fila[0]
 
     def editar_resultado(self, identificador, ruta, cambios, marca=None):
         """Cambia claves del resultado que escribe la persona (``Adaptador.editables``); lo calculado y la
         huella no se tocan. False si la resolución no existe, es de otra ruta o ya no es la de ``marca``."""
         with self.conexion() as db:
             db.execute("BEGIN IMMEDIATE")
-            fila = db.execute(f"SELECT documento, {_PARA_MARCA} FROM resoluciones WHERE id = ? AND ruta = ?",
+            fila = db.execute(f"SELECT documento, {_MARCA} AS marca FROM resoluciones WHERE id = ? AND ruta = ?",
                               (identificador, ruta)).fetchone()
-            if fila is None or marca is not None and marca != _marca(fila):
+            if fila is None or marca is not None and marca != fila["marca"]:
                 return False
             try:
                 doc = contrato.leer(fila["documento"])
@@ -432,7 +432,7 @@ class Almacen:
         """Referencias con los metadatos de su resolución (``id`` es la resolución; ``ref``, la
         referencia): todas, las de un proyecto (None: ejercicios independientes) o las de ciertas
         resoluciones. En el orden de cada ejercicio."""
-        consulta = (f"SELECT f.id AS ref, f.ejercicio, f.posicion, f.incluir, r.* FROM referencias f "
+        consulta = (f"SELECT f.id AS ref, f.ejercicio, f.posicion, f.incluir, {_LUGAR} AS lugar, r.* FROM referencias f "
                     f"JOIN (SELECT {_COLUMNAS} FROM resoluciones) r ON r.id = f.resolucion")
         parametros = ()
         if resoluciones is not None:
@@ -443,6 +443,14 @@ class Almacen:
             parametros = (proyecto,)
         with self.conexion() as db:
             return [_metadatos(f) for f in db.execute(f"{consulta} ORDER BY f.ejercicio, f.posicion, f.id", parametros)]
+
+    def lugar(self, referencia):
+        """«referencia:ejercicio:ficha:marca», o None si no existe. Como ``marca``, distingue este lugar del que
+        reciba después su número, y también de la misma ficha cuando pasa a otro ejercicio."""
+        with self.conexion() as db:
+            fila = db.execute(f"SELECT {_LUGAR} FROM referencias f JOIN (SELECT id, {_MARCA} AS marca FROM resoluciones) r"
+                              " ON r.id = f.resolucion WHERE f.id = ?", (referencia,)).fetchone()
+        return fila and fila[0]
 
     def anadir(self, resoluciones, ejercicio):
         """Una referencia nueva al final del ejercicio por resolución; si ya estaba allí, no se repite."""
@@ -513,8 +521,8 @@ class Almacen:
         su contenedor (1 = la primera) o al final de ``contenedor`` (p. ej. ``seccion=3``).
 
         Los demás conservan su orden relativo, también los que la página tenga ocultos por un
-        filtro: «antes de X» significa antes de X en el orden completo. Los ejercicios no cambian
-        de proyecto por aquí; una referencia sí puede pasar a otro ejercicio. False si no se movió.
+        filtro: «antes de X» significa antes de X en el orden completo. Ordenar no traslada: los
+        ejercicios no cambian de proyecto ni las referencias de ejercicio. False si no se movió.
         """
         campos = _HERMANOS[tabla]
         vecino = antes if antes is not None else despues
@@ -529,7 +537,7 @@ class Almacen:
                 if otra is None:
                     return False
                 destino = dict(zip(campos, otra))
-            if tabla != "referencias" and destino[campos[0]] != actual[campos[0]]:
+            if destino[campos[0]] != actual[campos[0]]:
                 return False
             condicion = " AND ".join(f"{campo} IS ?" for campo in campos)
             ids = [f[0] for f in db.execute(f"SELECT id FROM {tabla} WHERE {condicion} AND id != ? ORDER BY posicion, id",
