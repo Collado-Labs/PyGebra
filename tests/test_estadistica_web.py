@@ -405,7 +405,7 @@ class CuadernoTests(HojaTests):
                 self.assertContains(self.cliente.get("/resoluciones/exportar/", consulta), "desactualizada", status_code=409)
         compuesta = self.cliente.post("/resoluciones/exportar/componer/", self.opciones_de(nueva) | {"marca": marca})
         self.assertEqual((compuesta.status_code, compuesta.json()["estado"]), (409, "error"))
-        # La marca vigente y las direcciones sin marca (cuaderno, otras herramientas) siguen igual.
+        # La marca vigente y las direcciones sin marca (las guardadas por una versión anterior) siguen igual.
         vigente = {"resolucion": nueva, "marca": almacen().marca(nueva)}
         pagina = self.cliente.get("/resoluciones/exportar/", vigente)
         self.assertContains(pagina, f'<input type="hidden" name="marca" value="{vigente["marca"]}">')
@@ -413,12 +413,12 @@ class CuadernoTests(HojaTests):
 
     def test_una_pagina_vieja_no_anade_la_ficha_que_heredo_el_numero(self):
         nueva, marca = self.reemplazar()
-        envio_anadir = {"accion": "anadir", "ids": nueva, "ejercicio": "nuevo", "nombre_ejercicio": "Viejo",
-                        "volver_a": "herramienta", "marca": marca}
+        envio_anadir = {"accion": "anadir", "ids": f"{nueva}:{marca}", "ejercicio": "nuevo",
+                        "nombre_ejercicio": "Viejo", "volver_a": "herramienta"}
         respuesta = self.cliente.post("/resoluciones/", envio_anadir, follow=True)
         self.assertContains(respuesta, "No se añadió nada")
         self.assertEqual((almacen().ejercicios(), almacen().referencias()), ([], []))
-        self.cliente.post("/resoluciones/", envio_anadir | {"marca": almacen().marca(nueva)})
+        self.cliente.post("/resoluciones/", envio_anadir | {"ids": f"{nueva}:{almacen().marca(nueva)}"})
         self.assertEqual([r["id"] for r in almacen().referencias()], [nueva])
 
     def anadir_mientras_otra_ventana_reemplaza(self, ejercicio):
@@ -444,7 +444,7 @@ class CuadernoTests(HojaTests):
 
         marca = marca_real(almacen(), identificador)
         with patch.object(Almacen, "marca", marca_y_pausa):
-            self.cliente.post("/resoluciones/", {"accion": "anadir", "ids": identificador, "marca": marca,
+            self.cliente.post("/resoluciones/", {"accion": "anadir", "ids": f"{identificador}:{marca}",
                                                  "volver_a": "herramienta", **ejercicio})
             intrusos[0].join(10)
         self.assertEqual(intrusos[1], identificador)  # la otra ficha heredó el número
@@ -460,8 +460,8 @@ class CuadernoTests(HojaTests):
     def test_si_la_asociacion_falla_no_queda_un_ejercicio_huerfano(self):
         _, identificador = self.guardada()
         with patch.object(Almacen, "anadir", side_effect=Conflicto("fallo")):
-            self.cliente.post("/resoluciones/", {"accion": "anadir", "ids": identificador, "ejercicio": "nuevo",
-                                                 "marca": almacen().marca(identificador)})
+            self.cliente.post("/resoluciones/", {"accion": "anadir", "ejercicio": "nuevo",
+                                                 "ids": f"{identificador}:{almacen().marca(identificador)}"})
         self.assertEqual(almacen().ejercicios(), [])
 
     def test_la_hoja_ata_sus_salidas_a_la_ficha_y_las_demas_no_cambian(self):
@@ -943,7 +943,7 @@ class AparienciaTests(HojaTests):
         self.assertEqual(self.guardada(variable="Cafetería")[1], identificador)
         salida = self.cliente.get("/resoluciones/exportar/", {"resolucion": identificador, "marca": marca})
         self.assertEqual(salida.status_code, 409)
-        self.cliente.post("/resoluciones/", {"accion": "anadir", "ids": identificador, "marca": marca,
+        self.cliente.post("/resoluciones/", {"accion": "anadir", "ids": f"{identificador}:{marca}",
                                              "ejercicio": "nuevo", "nombre_ejercicio": "Actividad Biblioteca"})
         self.assertEqual((almacen().ejercicios(), almacen().referencias()), ([], []))
 
