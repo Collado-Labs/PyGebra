@@ -537,11 +537,12 @@
         return seccion ? `Movido al final de «${seccion.textContent.trim()}».` : `Movido a la posición ${posicion} de ${total}.`;
     }
 
-    function colocar(elemento, opciones) {
+    // «lista» es donde estaba al empezar a moverlo: al arrastrar, su padre ya es la lista donde queda.
+    function colocar(elemento, opciones, lista = elemento.parentElement) {
         const form = document.getElementById("op");
         const datos = { accion: "colocar", tabla: elemento.dataset.orden, id: elemento.dataset.id };
-        // La lista donde queda: si su vecino ya no está en ella, no se coloca en otra.
-        if (datos.tabla === "ejercicios") datos.seccion = elemento.parentElement.dataset.seccion;
+        // La lista donde queda y la suya: si otra ventana se llevó al vecino o al propio ejercicio, no se coloca en otra.
+        if (datos.tabla === "ejercicios") Object.assign(datos, { seccion: elemento.parentElement.dataset.seccion, lista: lista.dataset.seccion });
         const siguiente = elemento.nextElementSibling?.closest(`[data-orden="${elemento.dataset.orden}"]`);
         const anterior = elemento.previousElementSibling?.closest(`[data-orden="${elemento.dataset.orden}"]`);
         if (opciones) Object.assign(datos, opciones);
@@ -684,7 +685,7 @@
                 }
                 return;
             }
-            if (cambio) colocar(elemento);
+            if (cambio) colocar(elemento, undefined, origen.padre);
         };
         const soltar = e => { if (e.pointerId === puntero) terminar(false); };
         const anular = e => { if (e.pointerId === puntero) terminar(true); };

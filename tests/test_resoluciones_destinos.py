@@ -34,7 +34,7 @@ class Pagina(HTMLParser):
     def __init__(self, respuesta):
         super().__init__()
         self.url, self.html = respuesta.request["PATH_INFO"], respuesta.content.decode()
-        self.formas, self.campos, self.ordenables, self.listas = [], [], [], []
+        self.formas, self.campos, self.ordenables, self.listas, self.lista_de = [], [], [], [], {}
         self._forma = self._escribiendo = None
         self.feed(self.html)
         por_id = {f.get("id"): f for f in self.formas}
@@ -57,6 +57,8 @@ class Pagina(HTMLParser):
             self.campos[-1]["opciones"].append(self._escribiendo)
         elif "data-orden" in a:
             self.ordenables.append((a["data-orden"], a["data-id"]))
+            if a["data-orden"] == "ejercicios":
+                self.lista_de[a["data-id"]] = self.listas[-1]
         elif a.get("data-orden-lista") == "ejercicios":
             self.listas.append(a["data-seccion"])
 
@@ -74,6 +76,10 @@ class Pagina(HTMLParser):
         """El primer botón con ese texto cuyo formulario tiene ``forma`` en su id o su clase."""
         return next(b for b in self.botones if texto in " ".join(b["texto"].split())
                     and forma in f"{b['dueno'].get('id')} {b['dueno'].get('class')}")
+
+    def mover(self, texto, ejercicio):
+        """El «Subir» o «Bajar» de ese ejercicio."""
+        return next(b for b in self.botones if texto in b["texto"] and b["value"].startswith(f"mover:ejercicios:{ejercicio}:"))
 
     def valor(self, nombre, texto=""):
         """El valor de un campo (de la casilla o la opción que dice ``texto``)."""
@@ -134,12 +140,13 @@ class Pagina(HTMLParser):
         base = {c["name"]: [c["value"]] for c in self.campos if c["dueno"] is op and c["tag"] == "input"} | {"accion": "colocar"}
         for tabla in ("ejercicios", "secciones"):
             uno, dos = self.filas(tabla)[:2]
-            zona = {"seccion": self.listas[0]} if tabla == "ejercicios" else {}
+            zona = {"seccion": self.listas[0], "lista": self.listas[0]} if tabla == "ejercicios" else {}
             yield f"↑ en {tabla}", (self.url, base | zona | {"tabla": tabla, "id": dos, "antes": uno})
             yield f"↓ en {tabla}", (self.url, base | zona | {"tabla": tabla, "id": uno, "despues": dos})
         for ejercicio in self.filas("ejercicios")[:2]:
             for seccion in self.listas:
-                yield "al final de una sección", (self.url, base | {"tabla": "ejercicios", "id": ejercicio, "seccion": seccion})
+                yield "al final de una sección", (self.url, base | {"tabla": "ejercicios", "id": ejercicio, "seccion": seccion,
+                                                                 "lista": self.lista_de[ejercicio]})
 
 
 def parar(prueba):
@@ -332,13 +339,18 @@ class ProyectoCompleto(DestinosBase):
 
 
 def campos_de_piezas(datos):
-    """Los campos que nombran ejercicios, proyectos o secciones; los de fichas y sus lugares son de E1."""
+    """Los campos que nombran ejercicios, proyectos o secciones y de los que depende la acción. Los de fichas y sus
+    lugares son de E1; el formulario de Editar envía siempre su lista y su destino, aunque solo se guarde el nombre."""
     referencias = "referencias" in (datos.get("tabla"), str(datos.get("op")).partition(":")[2].partition(":")[0])
     ajenos = {"csrfmiddlewaretoken", "volver", "ids", "ref"} | ({"id", "antes", "despues", "op"} if referencias else set())
     if accion_de(datos) in ("antes", "despues", "eliminar"):
         ajenos |= {"accion", "ejercicio", "destino_nuevo"}  # la barra de selección los envía también al eliminar fichas
     elif datos.get("ejercicio") != ["nuevo"]:
         ajenos |= {"destino_nuevo"}
+    if accion_de(datos) == "op":
+        ajenos |= {"ubicacion"}
+    elif accion_de(datos) == "editar_ejercicio" and datos.get("posicion") == datos.get("posicion_actual"):
+        ajenos |= {"lista"}
     return {clave: valor if isinstance(valor, list) else [valor] for clave, valor in datos.items() if clave not in ajenos}
 
 
@@ -496,6 +508,149 @@ class DestinoElegidoTests(ProyectoCompleto):
                 self.acepta(pagina.envio(editar, ubicacion=destino), "Guardaste los cambios del ejercicio")
                 uno = next(e for e in almacen().ejercicios() if e["id"] == self.uno)
                 self.assertEqual((uno["proyecto"], uno["seccion"]), lugar)
+
+
+class OtraVentanaLoLlevoTests(ProyectoCompleto):
+    """El ejercicio es el mismo y sigue vivo, pero otra ventana lo llevó a otro sitio después de cargar la página.
+
+    Lo que depende de la lista en que se mostraba (ordenar, trabajar aquí, eliminar) no se aplica en otra. Lo que vale
+    para el ejercicio esté donde esté (su texto, llevarlo a un destino elegido, elegirlo en el selector general), sí.
+    """
+
+    def traslados(self):
+        """(qué pasó, ejercicio, dónde está ahora) desde cada lista: con sección, sin ella y hacia ninguna."""
+        yield "a otro proyecto", self.dos, (self.aparte, None)
+        yield "a otra sección del mismo proyecto", self.dos, (self.practica, self.taller)
+        yield "a independiente", self.dos, (None, None)
+        yield "de una sección a ninguna", self.cuatro, (self.practica, None)
+        yield "de una sección a otra", self.cuatro, (self.practica, self.taller)
+        yield "de una sección a otro proyecto", self.cuatro, (self.aparte, None)
+
+    def en_cada_traslado(self, comprobar, solo_fuera=False):
+        """``comprobar(página vieja, ejercicio, dónde está ahora)``; el siguiente parte del mismo cuaderno."""
+        almacen().crear_ejercicio("Vecino", proyecto=self.aparte)
+        original = self.archivo.read_bytes()
+        for caso, ejercicio, lugar in self.traslados():
+            if not solo_fuera or lugar[0] != self.practica:
+                with self.subTest(caso=caso):
+                    pagina = self.pagina(self.url)
+                    almacen().ubicar_ejercicios([ejercicio], *lugar)
+                    comprobar(pagina, ejercicio, lugar)
+                self.archivo.write_bytes(original)
+
+    def lugar_de(self, ejercicio):
+        return next((e["proyecto"], e["seccion"]) for e in almacen().ejercicios() if e["id"] == ejercicio)
+
+    def orden(self, ejercicio):
+        """Los ejercicios de la lista en que está, en su orden."""
+        lugar = self.lugar_de(ejercicio)
+        return [e["id"] for e in almacen().ejercicios() if (e["proyecto"], e["seccion"]) == lugar]
+
+    def test_la_posicion_elegida_en_editar_no_vale_en_otra_lista(self):
+        """Ni la posición ni lo demás que traía el formulario: el nombre tampoco se guarda a medias."""
+        def comprobar(pagina, ejercicio, _):
+            guardar = pagina.boton("Guardar", f"ejercicio-{ejercicio}-editar")
+            self.rechaza(pagina.envio(guardar, posicion="1", nombre="Con posición"))
+            self.rechaza(pagina.envio(guardar, posicion="1", nombre="Y destino", ubicacion=self.hacia(pagina, guardar, "Aparte")))
+
+        self.en_cada_traslado(comprobar)
+
+    def test_subir_bajar_y_arrastrar_tampoco(self):
+        def comprobar(pagina, ejercicio, _):
+            self.rechaza(pagina.envio(pagina.mover("Subir", ejercicio)))
+            filas = pagina.filas("ejercicios")
+            vecino, fila = filas[ejercicio - self.uno - 1:][:2]
+            base = pagina.envio(pagina.boton("Bajar", "op"), accion="colocar", tabla="ejercicios", id=fila, lista=pagina.lista_de[fila])[1]
+            del base["op"]
+            self.rechaza((pagina.url, base | {"antes": vecino, "seccion": pagina.lista_de[fila]}))
+            self.rechaza((pagina.url, base | {"seccion": pagina.listas[-1]}))
+
+        self.en_cada_traslado(comprobar)
+
+    def test_sin_decir_de_que_lista_salio(self):
+        """Un formulario que no la dice, o que dice otra, no ordena nada aunque el ejercicio no se haya movido."""
+        pagina = self.pagina(self.url)
+        guardar, subir = pagina.boton("Guardar", f"ejercicio-{self.dos}-editar"), pagina.mover("Subir", self.dos)
+        arrastre = next(e for r, e in pagina.arrastres() if r == "↑ en ejercicios")
+        for lista in ("", "p::s:", pagina.lista_de[pagina.filas("ejercicios")[2]]):
+            for envio in (pagina.envio(guardar, posicion="1", lista=lista), pagina.envio(subir, lista=lista),
+                          (arrastre[0], arrastre[1] | {"lista": lista})):
+                with self.subTest(lista=lista, accion=accion_de(envio[1])):
+                    self.rechaza(envio)
+
+    def test_la_seccion_que_heredo_el_numero_no_es_la_misma_lista(self):
+        """El ejercicio vuelve a estar en una sección «Taller» con el mismo número y la misma posición, pero es otra."""
+        almacen().ubicar_ejercicios([self.dos], self.practica, self.taller)
+        pagina = self.pagina(self.url)
+        almacen().eliminar_seccion(self.taller)
+        self.assertEqual(almacen().crear_seccion(self.practica, "Taller"), self.taller)
+        almacen().ubicar_ejercicios([self.dos, self.cinco], self.practica, self.taller)
+        guardar, subir = pagina.boton("Guardar", f"ejercicio-{self.dos}-editar"), pagina.mover("Subir", self.dos)
+        self.rechaza(pagina.envio(guardar, posicion="1"))
+        self.rechaza(pagina.envio(subir))
+        self.acepta(pagina.envio(guardar, nombre="Solo el nombre"), "Guardaste los cambios del ejercicio")
+
+    def test_trabajar_aqui_y_eliminar_desde_un_proyecto_que_ya_no_lo_tiene(self):
+        def comprobar(pagina, ejercicio, _):
+            self.rechaza(pagina.envio(pagina.boton("Trabajar en", f"activar-{ejercicio}")))
+            eliminar = pagina.boton("Eliminar ejercicio", f"ejercicio-{ejercicio}-eliminar")
+            self.rechaza(pagina.envio(eliminar))
+            self.rechaza(pagina.envio(eliminar, accion="eliminar_ejercicios_confirmado"))
+            self.rechaza(pagina.envio(pagina.boton("Quitar del proyecto", f"ejercicio-{ejercicio}-lote")))
+
+        self.en_cada_traslado(comprobar, solo_fuera=True)
+
+    def test_eliminar_un_independiente_que_ya_esta_en_un_proyecto(self):
+        suelto = almacen().crear_ejercicio("Suelto")
+        pagina = self.pagina()
+        eliminar = pagina.boton("Eliminar ejercicio", f"ejercicio-{suelto}-eliminar")
+        almacen().ubicar_ejercicios([suelto], self.practica)
+        self.rechaza(pagina.envio(eliminar))
+        self.rechaza(pagina.envio(eliminar, accion="eliminar_ejercicios_confirmado"))
+
+    def hacia(self, pagina, boton, texto):
+        return next(o["value"] for c in pagina.campos if c.get("name") == "ubicacion" and c["dueno"] is boton["dueno"]
+                    for o in c["opciones"] if texto in o["texto"])
+
+    def test_control_lo_que_vale_este_donde_este(self):
+        def comprobar(pagina, ejercicio, lugar):
+            guardar = pagina.boton("Guardar", f"ejercicio-{ejercicio}-editar")
+            self.acepta(pagina.envio(guardar, nombre="Renombrado"), "Guardaste los cambios del ejercicio")
+            self.assertEqual(self.lugar_de(ejercicio), lugar)  # el nombre, sin deshacer el traslado
+            self.acepta(pagina.envio(guardar, ubicacion=self.hacia(pagina, guardar, "Aparte")), "Guardaste los cambios del ejercicio")
+            self.assertEqual(self.lugar_de(ejercicio), (self.aparte, None))
+
+        self.en_cada_traslado(comprobar)
+
+    def test_control_el_selector_general_elige_el_ejercicio_este_donde_este(self):
+        pagina = self.pagina(ROMANOS)
+        almacen().ubicar_ejercicios([self.dos], self.aparte)
+        self.enviar(pagina.envio(pagina.boton("Trabajar aquí", "proyecto-activo-form"), ejercicio=pagina.valor("ejercicio", "E2")))
+        self.assertEqual(almacen().activo(), (self.aparte, self.dos))
+
+    def test_control_dentro_del_proyecto_basta_con_que_siga_en_el(self):
+        pagina, original = self.pagina(self.url), self.archivo.read_bytes()
+        for boton, forma, cambios, logro in (("Trabajar en", "activar-{}", {}, "Ahora trabajas"),
+                                             ("Eliminar ejercicio", "ejercicio-{}-eliminar", {}, "¿Eliminar"),
+                                             ("Eliminar ejercicio", "ejercicio-{}-eliminar", {"accion": "eliminar_ejercicios_confirmado"}, "Eliminaste")):
+            with self.subTest(boton=boton, **cambios):
+                almacen().ubicar_ejercicios([self.dos], self.practica, self.taller)
+                self.acepta(pagina.envio(pagina.boton(boton, forma.format(self.dos)), **cambios), logro)
+            self.archivo.write_bytes(original)
+
+    def test_control_ordenar_y_trasladar_con_la_lista_vigente(self):
+        pagina, original = self.pagina(self.url), self.archivo.read_bytes()
+        guardar = pagina.boton("Guardar", f"ejercicio-{self.dos}-editar")
+        almacen().crear_ejercicio("Vecino", proyecto=self.aparte)
+        for caso, envio, orden in (
+                ("posición", pagina.envio(guardar, posicion="1"), [self.dos, self.uno]),
+                ("subir", pagina.envio(pagina.mover("Subir", self.dos)), [self.dos, self.uno]),
+                ("bajar", pagina.envio(pagina.mover("Bajar", self.uno)), [self.dos, self.uno]),
+                ("traslado y posición", pagina.envio(guardar, posicion="1", ubicacion=self.hacia(pagina, guardar, "Taller")), [self.dos, self.cinco])):
+            with self.subTest(caso=caso):
+                self.assertNotContains(self.enviar(envio), "No cambió nada")
+                self.assertEqual(self.orden(self.dos), orden)
+            self.archivo.write_bytes(original)
 
 
 class OrganizarTests(ProyectoCompleto):
@@ -665,8 +820,8 @@ class DosConexionesTests(ProyectoCompleto):
         for metodo, envio in (
                 ("eliminar_ejercicios", eliminar),
                 ("editar_ejercicio", pagina.envio(pagina.boton("Guardar", f"ejercicio-{self.dos}-editar"), nombre="De la vieja")),
-                ("mover", pagina.envio(pagina.boton("Subir", "op"), op=f"mover:ejercicios:{dos}:-1")),
-                ("incluir", pagina.envio(pagina.boton("Subir", "op"), op=f"incluir:ejercicios:{dos}:0")),
+                ("mover", pagina.envio(pagina.mover("Subir", self.dos))),
+                ("incluir", pagina.envio(pagina.boton("Bajar", "op"), op=f"incluir:ejercicios:{dos}:0")),
                 ("ubicar_ejercicios", (lote[0], lote[1] | {"operacion": "mover"})),
                 ("eliminar_ejercicios", (lote[0], lote[1] | {"operacion": "eliminar"})),
                 ("activar", pagina.envio(pagina.boton("Trabajar en", f"activar-{self.dos}"))),

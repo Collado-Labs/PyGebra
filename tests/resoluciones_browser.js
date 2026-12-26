@@ -342,6 +342,34 @@
                 igual(texto(w, ".proyecto-activo-resumen"), destino, `${nombre}: no cambia el destino:`);
             }
         }]);
+        casos.push([`Página vieja de un proyecto${modo}: el ejercicio que otra ventana llevó a otra lista no se ordena ni se elimina`, {sinJS}, async (w, frame) => {
+            await fetch("/resoluciones/");  // cookie CSRF
+            const guardar = (p, campo, dato) => { q(w, `[form="${p.id}-editar"][name="${campo}"]`).value = dato; q(w, `button[form="${p.id}-editar"]`).click(); };
+            const ordenar = {"Editar la posición": p => guardar(p, "posicion", 1),
+                ...(sinJS ? {"Subir": p => opcion(p, "Subir")} : {"↑": p => tecla(p, "ArrowUp"), "Arrastrar": p => arrastrarSobre(p, todos(w, ".ejercicio")[0])})};
+            const deLaPagina = {"Trabajar en él": p => p.querySelector(".hoja-activar").click(), "Eliminar": p => q(w, `button[form="${p.id}-eliminar"]`).click()};
+            for (const adonde of ["otra sección", "otro proyecto"]) {
+                for (const [nombre, accion] of Object.entries({...ordenar, ...(adonde === "otro proyecto" ? deLaPagina : {}), "Renombrar": p => guardar(p, "nombre", "Renombrado")})) {
+                    await reiniciar();
+                    const otro = await proyectoDePrueba(2), id = await proyectoDePrueba(2), url = `/resoluciones/proyectos/${id}/`;
+                    const [dos] = (await (await fetch(`${url}seleccion/?numeros=2`)).json()).ids;
+                    await enviar(url, {accion: "crear_seccion", proyecto: await proyectoDe(id), nombre: "Guía"});
+                    w = await abrir(frame, url);
+                    const fila = q(w, `#ejercicio-${numero(dos)}`), destino = texto(w, ".proyecto-activo-resumen");
+                    const guia = q(w, ".proyecto-grupo[data-id]").dataset.id, contexto = `${nombre} · a ${adonde}:`;
+                    const lugar = adonde === "otra sección" ? `p:${await proyectoDe(id)}:s:${guia}` : `p:${await proyectoDe(otro)}:s:`;
+                    await enviar(url, {accion: "lote", proyecto: await proyectoDe(id), sel: dos, operacion: "mover", destino_mover: lugar, confirmado: 1});
+                    const orden = async () => [await nombres(`/resoluciones/proyectos/${otro}/`), await nombres(url)];
+                    const antes = await orden();
+                    igual(antes, adonde === "otra sección" ? [["1", "2"], ["1", "2"]] : [["1", "2", "2"], ["1"]], `${contexto} la otra ventana:`);
+                    w = await navegar(frame, () => accion(fila));
+                    igual(await orden(), antes, contexto);
+                    igual(anuncio(w), nombre === "Renombrar" ? "Guardaste los cambios del ejercicio." : CADUCADA, contexto);
+                    cierto(!q(w, "[data-confirmacion]"), `${contexto} pregunta por él`);
+                    igual(texto(w, ".proyecto-activo-resumen"), destino, `${contexto} no cambia el destino:`);
+                }
+            }
+        }]);
         casos.push([`Confirmación vieja${modo}: «Eliminar» no alcanza al proyecto que heredó el número y la vigente elimina el suyo`, {sinJS}, async (w, frame) => {
             for (const caducada of [true, false]) {
                 await reiniciar();

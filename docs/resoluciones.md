@@ -480,7 +480,8 @@ lados y al veredicto archivados ([Exportar a PDF](exportacion.md#fidelidad-matem
   (los enumera del HTML: una acción nueva entra sola), con sus controles vigentes; confirmaciones
   antiguas, lotes mixtos, números escritos, dos conexiones, envíos con solo el número y números en el
   límite de JavaScript y de SQLite. El reloj y el azar están parados: una pieza borrada y vuelta a
-  crear es idéntica en todo menos en ser otra.
+  crear es idéntica en todo menos en ser otra. También un ejercicio vivo que **otra ventana llevó a otra
+  lista**: qué se rechaza, qué sigue valiendo y los controles con la página al día.
 - `tests/test_resoluciones_instancias.py`: **preparación del archivo** (cada pieza con su registro, un
   error en cada orden, un proceso que muere a medias, cuatro a la vez, un lector que no suelta el
   archivo, solo lectura, sin espacio, WAL, copias que no se verifican, piezas alteradas o ausentes, v1 y
@@ -489,16 +490,16 @@ lados y al veredicto archivados ([Exportar a PDF](exportacion.md#fidelidad-matem
 - `tests/test_resoluciones_recuperacion.py`: **un archivo dañado y varias ventanas**, con procesos reales
   que se detienen justo antes de apartarlo: la retrasada (en el mismo segundo y en otro), cuatro a la vez,
   una que muere antes o después de renombrar, sin permiso, sin espacio y con nombres ya usados.
-- `tests/resoluciones_browser.py`/`.js` (43 casos, en la selección de CI): aviso
+- `tests/resoluciones_browser.py`/`.js` (45 casos, en la selección de CI): aviso
   guardada/añadida, reabrir, selección, renombrar con Enter, eliminar en diálogo y
   Cancelar, flujo sin JavaScript, proyecto completo (crear, preparar, trabajar aquí,
   calcular, añadir con un clic, buscar ejercicio en el menú), excluir, mover con teclado y
   con arrastre, **Organizar** (vista previa, errores, Mayús + clic, aplicar y eliminar),
   **excluir en el ejercicio 56 sin volver arriba** (misma posición, desplegado y foco) y
   controles estables al abrir *Editar* o *Preparar varios*, **dos ventanas** (borrar, añadir y
-  renombrar desde una página vieja; actuar sobre un ejercicio o un proyecto sustituido, o desde una
-  página de antes de reiniciar, con y sin JavaScript), los cinco estilos en claro y
-  oscuro, cabecera de 481 a 1600 px y móvil (paneles dentro de la pantalla).
+  renombrar desde una página vieja; actuar sobre un ejercicio o un proyecto sustituido, sobre uno que otra
+  ventana llevó a otra lista, o desde una página de antes de reiniciar, con y sin JavaScript), los cinco
+  estilos en claro y oscuro, cabecera de 481 a 1600 px y móvil (paneles dentro de la pantalla).
 - WebView2 real con ratón de confianza (CDP `Input.dispatchMouseEvent`, la misma vía de
   entrada que el ratón físico: reprodujo el fallo antes de corregirlo): arrastrar dentro de
   una sección, entre secciones, secciones contraídas, resoluciones de un ejercicio,
@@ -678,9 +679,21 @@ desactualizada…». Se comprueba:
 - **la pieza**, con `_numero`. Un formulario que solo trae el número se rechaza, aunque exista;
 - **el destino completo**, con `_lugar`: proyecto y sección. Una sección que ya no está es un rechazo, no
   «Sin sección»;
-- **la pertenencia**: el ejercicio de una lista sigue en ese proyecto, y el vecino junto al que se suelta,
-  en esa sección;
+- **la pertenencia**, si la acción depende de ella (abajo): el ejercicio sigue en la lista o en el proyecto
+  donde lo mostraba la página, y el vecino junto al que se suelta, en la suya;
 - **la página**: si el proyecto que muestra ya no existe, se rechaza y se vuelve al cuaderno.
+
+Otra ventana también puede **llevar un ejercicio a otro sitio** sin borrarlo: es el mismo, pero la página ya
+no lo muestra donde está. Decide de qué depende la acción:
+
+| Depende de | Acciones | Si otra ventana lo movió |
+|---|---|---|
+| La **lista** (proyecto y sección, o ninguna) | La *Posición* de *Editar*, *Subir* y *Bajar*, arrastrar y flechas | Se rechaza todo el envío, también el nombre |
+| El **proyecto** de la página, o ser independiente en la del cuaderno | *Trabajar en…*, *Eliminar ejercicio* y su confirmación, incluir, *Organizar* | Se rechaza si salió de él; cambiar de sección no importa |
+| Solo el **ejercicio** | Su número, nombre y enunciado, llevarlo a un destino elegido, elegirlo en el selector de proyecto y ejercicio, añadirle resoluciones | Vale esté donde esté |
+
+La lista viaja en `lista` («p:…:s:…», con las identidades) y la comprueba `_en_su_lista`; el proyecto,
+`_en_la_pagina`. Una posición que no se tocó no se comprueba ni se aplica.
 
 En *Organizar*, un número escrito puede pasar a otro ejercicio. La vista previa envía en `vistos` la
 identidad de los que mostró; si al aplicar no son los mismos, se vuelve a mostrar. En *Editar*, la

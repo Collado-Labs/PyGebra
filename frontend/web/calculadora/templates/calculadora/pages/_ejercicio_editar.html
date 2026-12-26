@@ -33,8 +33,8 @@
             <div class="ejercicio-editar-acciones">
                 <button class="btn btn-primary btn-compacto" type="submit" form="ejercicio-{{ e.id }}-editar">Guardar</button>
                 {% if en_proyecto %}
-                    {% if e.posicion_seccion > 1 %}<button class="btn btn-secondary btn-compacto" type="submit" form="op" name="op" value="mover:ejercicios:{{ e.ident }}:-1" data-sin-js>Subir</button>{% endif %}
-                    {% if e.posicion_seccion < e.hermanos %}<button class="btn btn-secondary btn-compacto" type="submit" form="op" name="op" value="mover:ejercicios:{{ e.ident }}:1" data-sin-js>Bajar</button>{% endif %}
+                    {% if e.posicion_seccion > 1 %}<button class="btn btn-secondary btn-compacto" type="submit" form="ejercicio-{{ e.id }}-editar" name="op" value="mover:ejercicios:{{ e.ident }}:-1" data-sin-js>Subir</button>{% endif %}
+                    {% if e.posicion_seccion < e.hermanos %}<button class="btn btn-secondary btn-compacto" type="submit" form="ejercicio-{{ e.id }}-editar" name="op" value="mover:ejercicios:{{ e.ident }}:1" data-sin-js>Bajar</button>{% endif %}
                 {% endif %}
             </div>
         </div>

@@ -1143,7 +1143,7 @@ class ProyectosTests(CuadernoTemporal, SimpleTestCase):
         self.assertContains(self.accion(accion="ordenar", proyecto=un_proyecto(self.proyecto)), "Ordenaste los ejercicios por número.")
         self.assertEqual(self.numeros(), ["1", "2", "3", "10"])
         tercero = self.ejercicio("3")
-        self.accion(op=f"mover:ejercicios:{un_ejercicio(tercero)}:-1")
+        self.accion(op=f"mover:ejercicios:{un_ejercicio(tercero)}:-1", lista=un_lugar(self.proyecto))
         self.assertEqual(self.numeros(), ["1", "3", "2", "10"])
         self.accion(accion="editar_ejercicio", id=un_ejercicio(tercero), numero="3", nombre="Inversa de A",
                     enunciado="Calcula A⁻¹ y comprueba AA⁻¹ = I.")
@@ -1156,24 +1156,24 @@ class ProyectosTests(CuadernoTemporal, SimpleTestCase):
     def test_reordenar_lejos_por_posicion_o_arrastre(self):
         self.preparar("1-64")
         # Posición directa desde Editar: el 60 pasa a ser el tercero.
-        self.accion(accion="editar_ejercicio", id=un_ejercicio(self.ejercicio("60")), numero="60", nombre="", posicion="3", posicion_actual="60")
+        self.accion(accion="editar_ejercicio", id=un_ejercicio(self.ejercicio("60")), numero="60", nombre="", posicion="3", posicion_actual="60", lista=un_lugar(self.proyecto))
         self.assertEqual(self.numeros()[:4], ["1", "2", "60", "3"])
         # Arrastrar: soltar antes o después de un ejercicio, también lejano.
-        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("1")), despues=un_ejercicio(self.ejercicio("64")), seccion=un_lugar(self.proyecto))
+        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("1")), despues=un_ejercicio(self.ejercicio("64")), seccion=un_lugar(self.proyecto), lista=un_lugar(self.proyecto))
         self.assertEqual(self.numeros()[-2:], ["64", "1"])
-        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("1")), antes=un_ejercicio(self.ejercicio("2")), seccion=un_lugar(self.proyecto))
+        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("1")), antes=un_ejercicio(self.ejercicio("2")), seccion=un_lugar(self.proyecto), lista=un_lugar(self.proyecto))
         self.assertEqual(self.documento()[:3], ["1", "2", "60"])  # el borrador sigue el mismo orden
         # Con un filtro activo, «antes de X» es antes de X en el orden completo (los ocultos no se mueven).
         self.resolver("conversion-romanos", self.ejercicio("10"))
-        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("50")), antes=un_ejercicio(self.ejercicio("10")), seccion=un_lugar(self.proyecto))
+        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("50")), antes=un_ejercicio(self.ejercicio("10")), seccion=un_lugar(self.proyecto), lista=un_lugar(self.proyecto))
         self.assertEqual(self.numeros()[8:12], ["8", "9", "50", "10"])
         # No se arrastra a otro proyecto ni junto a un ejercicio inexistente.
         self.cliente.post("/resoluciones/", {"accion": "crear_proyecto", "nombre": "Otra"})
         otra = next(p["id"] for p in self.cuaderno.proyectos() if p["nombre"] == "Otra")
         ajeno = self.cuaderno.crear_ejercicio("Ajeno", proyecto=otra)
         antes = self.numeros()
-        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("5")), antes=un_ejercicio(ajeno), seccion=un_lugar(self.proyecto))
-        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("5")), antes="99999:x", seccion=un_lugar(self.proyecto))
+        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("5")), antes=un_ejercicio(ajeno), seccion=un_lugar(self.proyecto), lista=un_lugar(self.proyecto))
+        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("5")), antes="99999:x", seccion=un_lugar(self.proyecto), lista=un_lugar(self.proyecto))
         self.assertEqual(self.numeros(), antes)
 
     def test_cambiar_de_seccion_arrastrando_conserva_ejercicio_y_resoluciones(self):
@@ -1181,8 +1181,8 @@ class ProyectosTests(CuadernoTemporal, SimpleTestCase):
         self.accion(accion="crear_seccion", proyecto=un_proyecto(self.proyecto), nombre="Matrices")
         seccion = self.cuaderno.secciones(self.proyecto)[0]["id"]
         resolucion = self.resolver("matriz-inversa", self.ejercicio("2"))
-        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("2")), seccion=un_lugar(self.proyecto, seccion))  # sección vacía
-        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("3")), despues=un_ejercicio(self.ejercicio("2")), seccion=un_lugar(self.proyecto, seccion))
+        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("2")), seccion=un_lugar(self.proyecto, seccion), lista=un_lugar(self.proyecto))  # sección vacía
+        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("3")), despues=un_ejercicio(self.ejercicio("2")), seccion=un_lugar(self.proyecto, seccion), lista=un_lugar(self.proyecto))
         grupos = self.cliente.get(self.url).context_data["grupos"]
         self.assertEqual([[e["numero"] for e in g["ejercicios"]] for g in grupos], [["1", "4"], ["2", "3"]])
         self.assertEqual([r["id"] for r in grupos[1]["ejercicios"][0]["resoluciones"]], [resolucion])
@@ -1496,7 +1496,7 @@ class ProyectosTests(CuadernoTemporal, SimpleTestCase):
         self.preparar("1-2")
         self.accion(accion="crear_seccion", proyecto=un_proyecto(self.proyecto), nombre="Guía 1")
         guia = self.cuaderno.secciones(self.proyecto)[0]["id"]
-        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("2")), seccion=un_lugar(self.proyecto, guia))
+        self.accion(accion="colocar", tabla="ejercicios", id=un_ejercicio(self.ejercicio("2")), seccion=un_lugar(self.proyecto, guia), lista=un_lugar(self.proyecto))
         resolucion = self.resolver("determinantes", self.ejercicio("2"))
         self.assertContains(self.cliente.get(self.url), f'value="incluir:secciones:{una_seccion(guia)}:0"')  # incluida (antes se veía «Fuera»)
         self.accion(op=f"incluir:secciones:{una_seccion(guia)}:0")
