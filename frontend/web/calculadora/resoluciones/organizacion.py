@@ -140,7 +140,7 @@ def destinos():
         propias = [s for s in secciones if s["proyecto"] == proyecto["id"]]
         arbol.append(proyecto | {"tiene_secciones": bool(propias), "grupos": [
             {"id": None, "titulo": "Sin sección" if propias else None, "ejercicios": grupos.get((proyecto["id"], None), [])},
-            *({"id": s["id"], "titulo": s["titulo"], "ejercicios": grupos.get((proyecto["id"], s["id"]), [])} for s in propias)]})
+            *({"id": s["id"], "ident": s["ident"], "titulo": s["titulo"], "ejercicios": grupos.get((proyecto["id"], s["id"]), [])} for s in propias)]})
     arbol.append({"id": None, "nombre": "Ejercicios independientes", "independiente": True, "tiene_secciones": False,
                   "grupos": [{"id": None, "titulo": None, "ejercicios": grupos.get((None, None), [])}]})
     return arbol

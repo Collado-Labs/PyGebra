@@ -14,13 +14,14 @@
             </label>
             <label class="cuaderno-filtro cuaderno-filtro-ancho"><span>Ubicación</span>
                 <select class="field-select" form="ejercicio-{{ e.id }}-editar" name="ubicacion">
+                    {# Dónde está no se envía: guardar otra cosa no deshace un traslado hecho en otra ventana. #}
                     {% if e.proyecto %}
-                        <option value="s:"{% if not e.seccion %} selected{% endif %}>{% if secciones %}Sin sección{% else %}En este proyecto{% endif %}</option>
-                        {% for s in secciones %}<option value="s:{{ s.id }}"{% if e.seccion == s.id %} selected{% endif %}>Sección: {{ s.titulo }}</option>{% endfor %}
+                        <option value="{% if e.seccion %}p:{{ proyecto.ident }}:s:{% endif %}"{% if not e.seccion %} selected{% endif %}>{% if secciones %}Sin sección{% else %}En este proyecto{% endif %}</option>
+                        {% for s in secciones %}<option value="{% if e.seccion != s.id %}p:{{ proyecto.ident }}:s:{{ s.ident }}{% endif %}"{% if e.seccion == s.id %} selected{% endif %}>Sección: {{ s.titulo }}</option>{% endfor %}
                     {% else %}
-                        <option value="independiente" selected>Independiente</option>
+                        <option value="" selected>Independiente</option>
                     {% endif %}
-                    {% for p in proyectos %}{% if p.id != e.proyecto %}<option value="p:{{ p.id }}">Mover al proyecto: {{ p.nombre }}</option>{% endif %}{% endfor %}
+                    {% for p in proyectos %}{% if p.id != e.proyecto %}<option value="p:{{ p.ident }}:s:">Mover al proyecto: {{ p.nombre }}</option>{% endif %}{% endfor %}
                 </select>
             </label>
             {% if en_proyecto %}
@@ -32,8 +33,8 @@
             <div class="ejercicio-editar-acciones">
                 <button class="btn btn-primary btn-compacto" type="submit" form="ejercicio-{{ e.id }}-editar">Guardar</button>
                 {% if en_proyecto %}
-                    {% if e.posicion_seccion > 1 %}<button class="btn btn-secondary btn-compacto" type="submit" form="op" name="op" value="mover:ejercicios:{{ e.id }}:-1" data-sin-js>Subir</button>{% endif %}
-                    {% if e.posicion_seccion < e.hermanos %}<button class="btn btn-secondary btn-compacto" type="submit" form="op" name="op" value="mover:ejercicios:{{ e.id }}:1" data-sin-js>Bajar</button>{% endif %}
+                    {% if e.posicion_seccion > 1 %}<button class="btn btn-secondary btn-compacto" type="submit" form="op" name="op" value="mover:ejercicios:{{ e.ident }}:-1" data-sin-js>Subir</button>{% endif %}
+                    {% if e.posicion_seccion < e.hermanos %}<button class="btn btn-secondary btn-compacto" type="submit" form="op" name="op" value="mover:ejercicios:{{ e.ident }}:1" data-sin-js>Bajar</button>{% endif %}
                 {% endif %}
             </div>
         </div>

@@ -2,13 +2,13 @@
 <label class="cuaderno-filtro destino-respaldo"><span>{{ etiqueta|default:"Proyecto y sección" }}</span>
     <select class="field-select" name="{{ nombre }}" data-destino-secciones>
         {% for p in destinos_cuaderno %}{% if not p.independiente or not sin_independientes %}
-            <optgroup label="{{ p.nombre }}" data-p="{{ p.id|default:'' }}" data-pn="{{ p.nombre }}">
+            <optgroup label="{{ p.nombre }}" data-p="{{ p.ident|default:'' }}" data-pn="{{ p.nombre }}">
                 {% if p.independiente %}
                     <option value="p::s:" data-s="">Independiente, sin proyecto</option>
                 {% else %}
-                    <option value="p:{{ p.id }}:s:" data-s=""{% if p.id == actual_p %} selected{% endif %}>{% if p.tiene_secciones %}Sin sección{% else %}{{ p.nombre }}{% endif %}</option>
-                    {% for g in p.grupos %}{% if g.id %}<option value="p:{{ p.id }}:s:{{ g.id }}" data-s="{{ g.id }}">{{ g.titulo }}</option>{% endif %}{% endfor %}
-                    {% if nueva_seccion %}<option value="p:{{ p.id }}:s:nueva" data-s="nueva">＋ Sección nueva…</option>{% endif %}
+                    <option value="p:{{ p.ident }}:s:" data-s=""{% if p.id == actual_p %} selected{% endif %}>{% if p.tiene_secciones %}Sin sección{% else %}{{ p.nombre }}{% endif %}</option>
+                    {% for g in p.grupos %}{% if g.id %}<option value="p:{{ p.ident }}:s:{{ g.ident }}" data-s="{{ g.ident }}">{{ g.titulo }}</option>{% endif %}{% endfor %}
+                    {% if nueva_seccion %}<option value="p:{{ p.ident }}:s:nueva" data-s="nueva">＋ Sección nueva…</option>{% endif %}
                 {% endif %}
             </optgroup>
         {% endif %}{% endfor %}

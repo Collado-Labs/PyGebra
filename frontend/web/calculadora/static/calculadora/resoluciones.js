@@ -17,7 +17,7 @@
     const normalizar = texto => texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
     // ---- Selector de destino por niveles (components/destino.html) ----
-    // El <select> de respaldo (agrupado por «Proyecto › Sección», con ids) sigue siendo el campo que
+    // El <select> de respaldo (agrupado por «Proyecto › Sección», con identidades) sigue siendo el campo que
     // se envía; aquí se lee como modelo y se ofrece por niveles: proyecto, sección solo si el
     // proyecto tiene secciones, y ejercicio con búsqueda por número o título.
     const opcion = (valor, texto) => Object.assign(document.createElement("option"), { value: valor, textContent: texto });
@@ -140,7 +140,8 @@
 
         // Al abrir: el ejercicio marcado en el respaldo, si lo hay; si no, el proyecto indicado.
         const marcado = [...original.options].find(o => o.defaultSelected && o.value !== "nuevo");
-        let inicial = marcado?.parentElement.dataset.p ?? caja.dataset.actualP ?? "";
+        const deInicio = marcado ?? [...lugarNuevo?.options ?? []].find(o => o.defaultSelected);
+        let inicial = deInicio?.parentElement.dataset.p;
         if (!proyectos.has(inicial)) inicial = [...proyectos.keys()][0];
         selProyecto.value = inicial;
         pintarSecciones();
@@ -213,6 +214,10 @@
             try {
                 const respuesta = await fetch(form.action, { method: "POST", body: new FormData(form, boton || undefined), credentials: "same-origin" });
                 const documento = new DOMParser().parseFromString(await respuesta.text(), "text/html");
+                // Solo llega si no cambió nada (lo elegido ya no estaba): se dice aquí, sin salir de la página.
+                document.querySelector("[data-hecho]")?.remove();
+                const rechazo = documento.querySelector("[data-hecho]");
+                if (rechazo) document.querySelector(".contexto-fila").after(rechazo);
                 const nuevo = documento.getElementById("proyecto-activo");
                 if (nuevo) {
                     nuevo.open = abrir;
@@ -453,7 +458,7 @@
         let temporizador;
 
         const elegidos = () => {
-            const ids = new Set(porNumero.ids.map(String));
+            const ids = new Set(porNumero.ids);
             marcas().forEach(m => { if (m.checked) ids.add(m.value); });
             return ids;
         };
@@ -501,6 +506,7 @@
             }
             // La vista previa ya está a la vista; eliminar se confirma siempre en un diálogo.
             form.querySelector("[data-confirmado]").value = operacion.value === "eliminar" ? "" : "1";
+            form.querySelector("[data-vistos]").value = [...elegidos()].join(" ");
         }, true);
         if (form.elements.numeros.value.trim()) consultar(); else pintar();
     }
@@ -534,12 +540,13 @@
     function colocar(elemento, opciones) {
         const form = document.getElementById("op");
         const datos = { accion: "colocar", tabla: elemento.dataset.orden, id: elemento.dataset.id };
+        // La lista donde queda: si su vecino ya no está en ella, no se coloca en otra.
+        if (datos.tabla === "ejercicios") datos.seccion = elemento.parentElement.dataset.seccion;
         const siguiente = elemento.nextElementSibling?.closest(`[data-orden="${elemento.dataset.orden}"]`);
         const anterior = elemento.previousElementSibling?.closest(`[data-orden="${elemento.dataset.orden}"]`);
         if (opciones) Object.assign(datos, opciones);
         else if (siguiente) datos.antes = siguiente.dataset.id;
         else if (anterior) datos.despues = anterior.dataset.id;
-        else datos.seccion = elemento.parentElement.dataset.seccion ?? "";
         pendiente = null;
         const estado = capturar(elemento.querySelector("[data-asa]"));
         estado.foco = `asa-${datos.tabla}-${datos.id}`;
@@ -673,7 +680,7 @@
             if (cancelar || !arrastrando || destinoPlegado) {
                 if (cambio) origen.padre.insertBefore(elemento, origen.siguiente);
                 if (!cancelar && arrastrando && destinoPlegado) {
-                    colocar(elemento, { seccion: destinoPlegado.dataset.id ?? "" });
+                    colocar(elemento, { seccion: destinoPlegado.querySelector("[data-orden-lista=ejercicios]").dataset.seccion });
                 }
                 return;
             }

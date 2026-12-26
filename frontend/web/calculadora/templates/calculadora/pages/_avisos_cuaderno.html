@@ -3,6 +3,9 @@
 {% if apartado %}
     <p class="cuaderno-nota" role="status">Encontramos el archivo del cuaderno dañado y lo apartamos sin borrarlo como <code>{{ apartado.name }}</code>. Desde ahora se anota en uno nuevo.</p>
 {% endif %}
+{% if sin_identidad %}
+    <p class="cuaderno-nota" role="status">{% if sin_identidad == 1 %}Un ejercicio, proyecto o sección no tiene{% else %}{{ sin_identidad }} ejercicios, proyectos o secciones no tienen{% endif %} el registro que los distingue de otros. Puedes verlos, pero no cambiarlos: PyGebra no lo repara solo para no confundirlos.</p>
+{% endif %}
 {% if no_disponible %}
     <section class="cuaderno-nota cuaderno-nota-aviso" role="alert" aria-labelledby="no-disponible-titulo">
         <h2 id="no-disponible-titulo" class="confirmation-title">No pudimos abrir el cuaderno</h2>
@@ -12,7 +15,7 @@
 {% endif %}
 {% if confirmar %}
     <form class="confirmation" method="post" action="{{ pagina }}" data-confirmacion tabindex="-1" aria-labelledby="eliminar-titulo">
-        {% csrf_token %}
+        {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off">
         <input type="hidden" name="filtros" value="{{ consulta_filtros }}">
         <input type="hidden" name="volver" value="{{ volver }}">
         <svg class="confirmation-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -31,12 +34,12 @@
 {% endif %}
 {% if confirmar_ejercicios %}
     <form class="confirmation" method="post" action="{{ pagina }}" data-confirmacion tabindex="-1" aria-labelledby="eliminar-ejercicios-titulo">
-        {% csrf_token %}
+        {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off">
         <input type="hidden" name="filtros" value="{{ consulta_filtros }}">
         <input type="hidden" name="volver" value="{{ volver }}">
         <div class="confirmation-body">
             <h2 id="eliminar-ejercicios-titulo" class="confirmation-title">¿Eliminar {% if confirmar_ejercicios|length == 1 %}«{{ confirmar_ejercicios.0.etiqueta }}»{% else %}estos {{ confirmar_ejercicios|length }} ejercicios{% endif %}?</h2>
-            <ul class="cuaderno-confirmar">{% for e in confirmar_ejercicios %}<li><input type="hidden" name="sel" value="{{ e.id }}">{{ e.etiqueta }}</li>{% endfor %}</ul>
+            <ul class="cuaderno-confirmar">{% for e in confirmar_ejercicios %}<li><input type="hidden" name="sel" value="{{ e.ident }}">{{ e.etiqueta }}</li>{% endfor %}</ul>
             <p>Se quitan su número, título y enunciado. Sus resoluciones siguen en el cuaderno (sueltas si no se usan en otro ejercicio). No se puede deshacer.</p>
             <div class="confirmation-actions">
                 <a class="btn btn-secondary" href="{{ volver }}" data-cancelar>Cancelar</a>
@@ -47,7 +50,7 @@
 {% endif %}
 {% if confirmar_proyecto %}
     <form class="confirmation" method="post" action="{{ pagina }}" data-confirmacion tabindex="-1" aria-labelledby="eliminar-proyecto-titulo">
-        {% csrf_token %}<input type="hidden" name="proyecto" value="{{ confirmar_proyecto.id }}">
+        {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="proyecto" value="{{ confirmar_proyecto.ident }}">
         <div class="confirmation-body">
             <h2 id="eliminar-proyecto-titulo" class="confirmation-title">¿Eliminar el proyecto «{{ confirmar_proyecto.nombre }}»?</h2>
             <ul class="cuaderno-confirmar">

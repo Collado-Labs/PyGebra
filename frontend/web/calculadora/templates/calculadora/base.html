@@ -31,6 +31,7 @@
                 {% include "calculadora/components/breadcrumbs.html" %}
                 {% include "calculadora/components/proyecto_activo.html" %}
             </div>
+            {% if rechazo_cuaderno and not pagina_resoluciones %}<p class="cuaderno-nota" role="alert" data-hecho>{{ rechazo_cuaderno }}</p>{% endif %}
             {% block content %}{% endblock %}
         </main>
     </div>

@@ -60,10 +60,15 @@ def navegacion(request):
 def proyecto_activo(request):
     """El proyecto del cuaderno en el que se trabaja: visible y cambiable desde cualquier página."""
     from .resoluciones import organizacion
+    from .resoluciones.almacen import almacen
+    from .views_resoluciones import rechazo
 
     # Las plantillas no reciben `request`: la ruta actual sirve para volver aquí tras una acción.
     # El árbol de destinos solo se consulta si la página dibuja un selector (y una sola vez).
     return {"proyecto_activo": organizacion.activo(), "ruta_actual": request.get_full_path(),
+            "rechazo_cuaderno": rechazo(request.GET),
+            # Va en cada formulario que cambia el cuaderno. Después de «activo», que ya lo abrió si se podía.
+            "apertura_cuaderno": almacen().apertura(),
             "destinos_cuaderno": SimpleLazyObject(organizacion.destinos)}
 
 

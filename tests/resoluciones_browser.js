@@ -35,19 +35,24 @@
         return navegar(frame, w => q(w, "[data-calculo]").click());
     };
     const reiniciar = () => fetch("/__pruebas/reiniciar", {cache: "no-store"});
+    const vigente = async () => (await fetch("/__pruebas/vigente")).json();
     // Preparar datos sin pasar por la interfaz: el mismo POST que harían los formularios.
     const enviar = async (ruta, datos) => {
         const token = document.cookie.match(/csrftoken=([^;]+)/)?.[1] ?? "";
-        const cuerpo = new URLSearchParams();
+        const cuerpo = new URLSearchParams(ruta.startsWith("/resoluciones/") ? {apertura: (await vigente()).apertura} : {});
         for (const [clave, v] of Object.entries(datos)) [].concat(v).forEach(x => cuerpo.append(clave, String(x)));
         return fetch(ruta, {method: "POST", body: cuerpo, headers: {"X-CSRFToken": token}, credentials: "same-origin"});
     };
+    // Los formularios envían identidades («número:…»); las direcciones y los id de la página llevan solo el número.
+    const numero = identidad => parseInt(identidad);
+    const proyectos = async () => (await vigente()).proyectos;
+    const proyectoDe = async id => (await proyectos()).find(p => numero(p) === id);
     const proyectoDePrueba = async (hasta = 12) => {
         await fetch("/resoluciones/");  // cookie CSRF
         await enviar("/resoluciones/", {accion: "crear_proyecto", nombre: "Práctica de matrices", objetivo: 64});
-        const id = (await (await fetch("/__pruebas/proyectos")).json())[0];
-        await enviar("/resoluciones/", {accion: "crear_ejercicios", proyecto: id, numeros: `1-${hasta}`});
-        return id;
+        const [proyecto] = await proyectos();
+        await enviar("/resoluciones/", {accion: "crear_ejercicios", proyecto, numeros: `1-${hasta}`});
+        return numero(proyecto);
     };
 
     const casos = [
@@ -205,7 +210,7 @@
         await anotar(14);
         await enviar(url, {accion: "anadir", ids: (await vigentes()).reverse(), ejercicio: uno});
         const w = await abrir(frame, url);
-        q(w, `#ejercicio-${uno} details.ejercicio-detalle`).open = true;
+        q(w, `#ejercicio-${numero(uno)} details.ejercicio-detalle`).open = true;
         return {
             w, dos, fila: romano => todos(w, ".hoja-entrada").find(f => f.querySelector(".hoja-respuesta").textContent.trim().endsWith(romano)),
             sustituir: async () => {
@@ -217,8 +222,8 @@
                 const menu = [...(await leer(url)).querySelectorAll('form[id^="ubicar-"]')].at(-1);
                 await enviar(url, {accion: "mover_referencia", ids: menu.elements.ids.value, ref: menu.elements.ref.value, ejercicio: dos});
             },
-            anteponer: async numero => {
-                await anotar(numero);
+            anteponer: async valor => {
+                await anotar(valor);
                 await enviar(url, {accion: "anadir", ids: (await vigentes())[0], ejercicio: uno});
                 const lugares = [...(await leer(url)).querySelectorAll(".hoja-entrada")].map(f => f.dataset.id);
                 await enviar(url, {accion: "colocar", tabla: "referencias", id: lugares.at(-1), antes: lugares[0]});
@@ -294,11 +299,104 @@
             const fila = () => todos(w, ".hoja-entrada").find(f => f.querySelector(".hoja-respuesta").textContent.trim().endsWith("XIV"));
             w = await navegar(frame, () => opcion(fila(), "Mover a otro"));
             const forma = q(w, "[data-confirmacion]");
-            forma.elements.ejercicio.value = String(p.dos);
+            forma.elements.ejercicio.value = p.dos;
             w = await navegar(frame, () => forma.querySelector('[value="mover_referencia"]').click());
             igual(await p.lugares(), ["VII", "XIV fuera"], "mover por el menú conserva la inclusión:");
             w = await navegar(frame, () => opcion(fila(), "Desvincular"));
             igual(await p.lugares(), ["VII", ""]);
+        }]);
+    }
+
+    // Ejercicios, secciones y proyectos: otra ventana borra uno y crea otro, que hereda su número.
+    const CADUCADA = "No cambió nada: la página estaba desactualizada y algo de lo que elegiste se eliminó, se sustituyó o cambió de lugar. "
+        + "Revisa la lista y vuelve a elegir.";
+    const sustituirEjercicio = async (url, viejo, proyecto) => {
+        await enviar(url, {accion: "eliminar_ejercicios_confirmado", sel: viejo});
+        await enviar(url, {accion: "crear_ejercicio", proyecto, numero: "2", nombre: "Sustituta"});
+    };
+    const nombres = async url => [...(await leer(url)).querySelectorAll(".ejercicio")].map(e => e.querySelector(".ejercicio-numero").textContent.trim()
+        + (e.textContent.includes("Sustituta") ? " Sustituta" : "") + (e.hasAttribute("data-excluida") ? " fuera" : ""));
+    for (const sinJS of [false, true]) {
+        const modo = sinJS ? " sin JavaScript" : "";
+        casos.push([`Página vieja de un proyecto${modo}: nada de lo que ofrece alcanza al ejercicio que heredó el número`, {sinJS}, async (w, frame) => {
+            await fetch("/resoluciones/");  // cookie CSRF
+            const de = (p, forma) => q(w, `button[form="${p.id}-${forma}"]`);
+            const acciones = {
+                "Eliminar": p => de(p, "eliminar").click(), "Quitar del proyecto": p => de(p, "lote").click(),
+                "Editar": p => { q(w, `[form="${p.id}-editar"][name="nombre"]`).value = "De la vieja"; de(p, "editar").click(); },
+                "Excluir": p => p.querySelector(".incluir").click(), "Trabajar en él": p => p.querySelector(".hoja-activar").click(),
+                ...(sinJS ? {"Subir": p => opcion(p, "Subir")} : {"↑": p => tecla(p, "ArrowUp"), "Arrastrar": p => arrastrarSobre(p, todos(w, ".ejercicio")[0])}),
+            };
+            for (const [nombre, accion] of Object.entries(acciones)) {
+                await reiniciar();
+                const id = await proyectoDePrueba(2), url = `/resoluciones/proyectos/${id}/`;
+                const [dos] = (await (await fetch(`${url}seleccion/?numeros=2`)).json()).ids;
+                w = await abrir(frame, url);
+                const fila = q(w, `#ejercicio-${numero(dos)}`), destino = texto(w, ".proyecto-activo-resumen");
+                await sustituirEjercicio(url, dos, await proyectoDe(id));
+                igual(await nombres(url), ["1", "2 Sustituta"], "la otra ventana:");
+                w = await navegar(frame, () => accion(fila));
+                igual(await nombres(url), ["1", "2 Sustituta"], `${nombre}:`);
+                igual(anuncio(w), CADUCADA, `${nombre}:`);
+                cierto(!q(w, "[data-confirmacion]"), `${nombre}: pregunta por otro ejercicio`);
+                igual(texto(w, ".proyecto-activo-resumen"), destino, `${nombre}: no cambia el destino:`);
+            }
+        }]);
+        casos.push([`Confirmación vieja${modo}: «Eliminar» no alcanza al proyecto que heredó el número y la vigente elimina el suyo`, {sinJS}, async (w, frame) => {
+            for (const caducada of [true, false]) {
+                await reiniciar();
+                const id = await proyectoDePrueba(1);
+                w = await abrir(frame, "/resoluciones/");
+                w = await navegar(frame, w => q(w, `[form="tarjeta-${id}"][value^="eliminar_proyecto"]`).click());
+                cierto(texto(w, "#eliminar-proyecto-titulo").includes("«Práctica de matrices»"), "el diálogo dice cuál");
+                if (caducada) {
+                    await enviar("/resoluciones/", {accion: "eliminar_proyecto_confirmado", proyecto: await proyectoDe(id)});
+                    await enviar("/resoluciones/", {accion: "crear_proyecto", nombre: "Sustituto"});
+                    igual((await proyectos()).map(numero), [id], "hereda el número:");
+                }
+                w = await navegar(frame, w => q(w, '.confirmation [value="eliminar_proyecto_confirmado"]').click());
+                igual((await proyectos()).length, caducada ? 1 : 0);
+                cierto(caducada ? anuncio(w) === CADUCADA : anuncio(w).startsWith("Eliminaste el proyecto"), anuncio(w));
+                if (caducada) cierto(texto(w, ".proyecto-tarjeta").includes("Sustituto"), "la sustituta sigue");
+            }
+        }]);
+        casos.push([`Página de antes de reiniciar la aplicación${modo}: no cambia nada, lo dice y la siguiente vez funciona`, {sinJS}, async (w, frame) => {
+            const id = await proyectoDePrueba(2), url = `/resoluciones/proyectos/${id}/`;
+            const [, dos] = (await (await fetch(`${url}seleccion/?numeros=1-2`)).json()).ids;
+            const excluir = () => q(w, `#ejercicio-${numero(dos)} .incluir`).click();
+            w = await abrir(frame, url);
+            await fetch("/__pruebas/reabrir");
+            w = await navegar(frame, excluir);
+            igual(await nombres(url), ["1", "2"], "no cambia nada:");
+            cierto(anuncio(w).startsWith("No cambió nada: el cuaderno se volvió a abrir"), anuncio(w));
+            w = await navegar(frame, excluir);
+            igual(await nombres(url), ["1", "2 fuera"], "la página ya es la actual:");
+        }]);
+        casos.push([`Página vieja de una herramienta${modo}: «Añadir a Ej. 2» no llega al ejercicio que heredó el número`, {sinJS}, async (w, frame) => {
+            const id = await proyectoDePrueba(2), url = `/resoluciones/proyectos/${id}/`;
+            const [dos] = (await (await fetch(`${url}seleccion/?numeros=2`)).json()).ids;
+            await enviar(url, {accion: "activar", ejercicio: dos});
+            await anotar(7);
+            const ficha = numero((await vigentes())[0]);
+            for (const cual of ["Añadir", "Cambiar de proyecto"]) {
+                w = await abrir(frame, `/romanos/conversion/?resolucion=${ficha}`);
+                const vieja = w;
+                const [vigente] = (await (await fetch(`${url}seleccion/?numeros=2`)).json()).ids;
+                await sustituirEjercicio(url, vigente, await proyectoDe(id));
+                await enviar(url, {accion: "activar", ejercicio: (await (await fetch(`${url}seleccion/?numeros=1`)).json()).ids[0]});
+                const aviso = () => texto(w, "[data-hecho]") || anuncio(w);
+                if (cual === "Añadir") w = await navegar(frame, () => q(vieja, ".resolucion-anadir button").click());
+                else {
+                    const forma = q(vieja, ".proyecto-activo-cambio form");
+                    forma.elements.ejercicio.value = vigente;
+                    if (sinJS) w = await navegar(frame, () => forma.querySelector('[type="submit"]').click());
+                    else await new Promise(resolve => { w.document.addEventListener("cuaderno:menu", resolve, {once: true}); forma.requestSubmit(); });
+                    igual(texto(w, ".proyecto-activo-ejercicio"), "Ej. 1", "el destino sigue donde lo dejó la otra ventana:");
+                }
+                cierto(aviso().includes(CADUCADA), `${cual}: ${aviso()}`);
+                igual((await leer(url)).querySelectorAll(".hoja-entrada").length, 0, `${cual}: la resolución no llega a la sustituta:`);
+                await enviar(url, {accion: "activar", ejercicio: (await (await fetch(`${url}seleccion/?numeros=2`)).json()).ids[0]});
+            }
         }]);
     }
 
@@ -320,21 +418,21 @@
     casos.push(["Ordenar ejercicios: posición real con un filtro y sección donde quedó de verdad", {}, async (w, frame) => {
         const id = await proyectoDePrueba(3), url = `/resoluciones/proyectos/${id}/`;
         const [uno, dos, tres] = (await (await fetch(`${url}seleccion/?numeros=1-3`)).json()).ids;
-        for (const [numero, ejercicio] of [[7, dos], [14, tres]]) {
-            await anotar(numero);
+        for (const [valor, ejercicio] of [[7, dos], [14, tres]]) {
+            await anotar(valor);
             await enviar(url, {accion: "anadir", ids: (await vigentes())[0], ejercicio});
         }
-        const fila = ejercicio => q(w, `#ejercicio-${ejercicio}`);
+        const fila = ejercicio => q(w, `#ejercicio-${numero(ejercicio)}`);
         w = await abrir(frame, `${url}?ver=con`);
         igual(numeros(w), ["2", "3"]);
         w = await navegar(frame, () => tecla(fila(tres), "ArrowUp"));
         igual(numeros(w), ["3", "2"]);
         igual(anuncio(w), "Movido a la posición 2 de 3.", "el 1 está oculto por el filtro:");
-        for (const nombre of ["Guía 1", "Guía 2"]) await enviar(url, {accion: "crear_seccion", proyecto: id, nombre});
+        for (const nombre of ["Guía 1", "Guía 2"]) await enviar(url, {accion: "crear_seccion", proyecto: await proyectoDe(id), nombre});
         w = await abrir(frame, url);
         const [guia1, guia2] = todos(w, ".proyecto-grupo[data-id]").map(g => g.dataset.id);
         const soltarEn = (ejercicio, seccion) => navegar(frame, () => {
-            const grupo = q(w, `#seccion-${seccion}`);
+            const grupo = q(w, `#seccion-${numero(seccion)}`);
             if (!grupo.hasAttribute("data-plegada")) grupo.querySelector("[data-plegar]").click();
             arrastrarSobre(fila(ejercicio), grupo.querySelector(".proyecto-seccion-cabecera"));
         });
@@ -343,10 +441,10 @@
         igual([seccionDe(uno), anuncio(w)], ["Guía 2", "Movido al final de «Guía 2»."]);
         await enviar(url, {accion: "eliminar_seccion", id: guia1});
         w = await soltarEn(dos, guia1);
-        igual([seccionDe(dos), anuncio(w)], ["Sin sección", "Movido al final de «Sin sección»."], "la otra ventana quitó Guía 1:");
-        await enviar(url, {accion: "lote", proyecto: id, sel: tres, operacion: "independiente", confirmado: 1});
+        igual([seccionDe(dos), anuncio(w)], ["Sin sección", CADUCADA], "la otra ventana quitó Guía 1:");
+        await enviar(url, {accion: "lote", proyecto: await proyectoDe(id), sel: tres, operacion: "independiente", confirmado: 1});
         w = await soltarEn(tres, guia2);
-        igual([fila(tres), anuncio(w)], [null, ""], "la otra ventana lo quitó del proyecto:");
+        igual([fila(tres), anuncio(w)], [null, CADUCADA], "la otra ventana lo quitó del proyecto:");
     }]);
 
     // Ni las áreas ni la marca quedan debajo de los botones de la cabecera.
@@ -440,7 +538,7 @@
     }]);
     casos.push(["Organizar por rangos: vista previa, aplicar en una operación y confirmar al eliminar", {}, async (w, frame) => {
         const id = await proyectoDePrueba(64);
-        await enviar(`/resoluciones/proyectos/${id}/`, {accion: "crear_seccion", proyecto: id, nombre: "Sistemas"});
+        await enviar(`/resoluciones/proyectos/${id}/`, {accion: "crear_seccion", proyecto: await proyectoDe(id), nombre: "Sistemas"});
         w = await abrir(frame, `/resoluciones/proyectos/${id}/`);
         valor(w, '#lote [name="numeros"]', "20-29, 35, 40-44");
         await esperar(700);
@@ -489,13 +587,13 @@
         const ejercicio = (await (await fetch(`/resoluciones/proyectos/${id}/seleccion/?numeros=56`)).json()).ids[0];
         await enviar("/resoluciones/", {accion: "anadir", ids: q(w, '.resolucion-anadir [name="ids"], .resolucion-agrupar [name="ids"]').value, ejercicio});
         w = await abrir(frame, `/resoluciones/proyectos/${id}/`);
-        const fila = q(w, `#ejercicio-${ejercicio}`);
+        const fila = q(w, `#ejercicio-${numero(ejercicio)}`);
         fila.querySelector("details.ejercicio-detalle").open = true;
         fila.scrollIntoView({block: "center"});
         const alto = fila.getBoundingClientRect().top;
         cierto(w.scrollY > 2000, `lejos del principio: ${w.scrollY}`);
         w = await navegar(frame, () => fila.querySelector(".hoja-entrada .incluir").click());
-        const despues = q(w, `#ejercicio-${ejercicio}`);
+        const despues = q(w, `#ejercicio-${numero(ejercicio)}`);
         cierto(Math.abs(despues.getBoundingClientRect().top - alto) < 3, `misma posición: ${alto} → ${despues.getBoundingClientRect().top}`);
         igual(despues.querySelector("details.ejercicio-detalle").open, true, "sigue desplegado:");
         igual(despues.querySelector(".hoja-entrada .incluir").getAttribute("aria-pressed"), "false");
@@ -514,7 +612,7 @@
 
     casos.push(["Secciones plegables, mapa que abre la sección, Organizar plegado y arrastre a una sección contraída", {}, async (w, frame) => {
         const id = await proyectoDePrueba(12);
-        for (const nombre of ["Guía 1", "Guía 2"]) await enviar(`/resoluciones/proyectos/${id}/`, {accion: "crear_seccion", proyecto: id, nombre});
+        for (const nombre of ["Guía 1", "Guía 2"]) await enviar(`/resoluciones/proyectos/${id}/`, {accion: "crear_seccion", proyecto: await proyectoDe(id), nombre});
         const guia1 = (await (await fetch(`/resoluciones/proyectos/${id}/seleccion/?numeros=1`)).json()).ids[0];
         w = await abrir(frame, `/resoluciones/proyectos/${id}/`);
         const grupo = clave => q(w, `[data-grupo-clave="${clave}"]`);
@@ -533,7 +631,7 @@
         igual(grupo("sin").hasAttribute("data-plegada"), true, "sigue plegada tras actuar:");
         q(w, `.mapa-celda[data-mapa="${guia1}"]`).click();
         igual(grupo("sin").hasAttribute("data-plegada"), false, "el mapa la despliega:");
-        cierto(q(w, `#ejercicio-${guia1}`).hasAttribute("data-resaltado"), "y resalta el ejercicio");
+        cierto(q(w, `#ejercicio-${numero(guia1)}`).hasAttribute("data-resaltado"), "y resalta el ejercicio");
         // Contraer todo y reordenar secciones contraídas (con el teclado en su asa).
         q(w, '[data-plegar-todo="cerrar"]').click();
         igual(todos(w, ".proyecto-grupo").every(g => g.hasAttribute("data-plegada")), true);
@@ -567,14 +665,14 @@
     casos.push(["Mover una resolución a otro proyecto con el selector jerárquico (números repetidos)", {}, async (w, frame) => {
         const id = await proyectoDePrueba(3);
         await enviar("/resoluciones/", {accion: "crear_proyecto", nombre: "Métodos numéricos"});
-        const otro = (await (await fetch("/__pruebas/proyectos")).json()).find(p => p !== id);
-        await enviar(`/resoluciones/proyectos/${otro}/`, {accion: "crear_ejercicios", proyecto: otro, numeros: "1-3"});
+        const otro = (await proyectos()).find(p => numero(p) !== id);
+        await enviar(`/resoluciones/proyectos/${numero(otro)}/`, {accion: "crear_ejercicios", proyecto: otro, numeros: "1-3"});
         const ejercicio = (await (await fetch(`/resoluciones/proyectos/${id}/seleccion/?numeros=2`)).json()).ids[0];
         await calcularInversa(frame, [[1, 2], [2, 5]]);
         w = frame.contentWindow;
         await enviar("/resoluciones/", {accion: "anadir", ids: q(w, '.resolucion-agrupar [name="ids"]').value, ejercicio});
         w = await abrir(frame, `/resoluciones/proyectos/${id}/`);
-        const fila = q(w, `#ejercicio-${ejercicio}`);
+        const fila = q(w, `#ejercicio-${numero(ejercicio)}`);
         fila.querySelector("details.ejercicio-detalle").open = true;
         fila.querySelector(".hoja-entrada .hoja-editar > summary").click();
         w = await navegar(frame, () => fila.querySelector('.hoja-entrada [value="elegir_mover"]').click());
@@ -582,7 +680,7 @@
         cierto(dialogo?.open, "elegir el destino en un diálogo");
         cierto(texto(w, ".cuaderno-elegir-que").includes("ahora en Práctica de matrices › Ejercicio 2"), texto(w, ".cuaderno-elegir-que"));
         const proyecto = dialogo.querySelector(".destino-proyecto select");
-        proyecto.value = String(otro);
+        proyecto.value = otro;
         proyecto.dispatchEvent(new w.Event("change", {bubbles: true}));
         const ejercicios = dialogo.querySelector(".destino-ejercicio select");
         ejercicios.value = [...ejercicios.options].find(o => o.textContent === "Ejercicio 2").value;
@@ -590,7 +688,7 @@
         igual(texto(w, "dialog [data-destino-resumen]"), "Destino: Métodos numéricos › Ejercicio 2");
         w = await navegar(frame, w => q(w, 'dialog [value="mover_referencia"]').click());
         cierto(anuncio(w).startsWith("Moviste la resolución a «Ejercicio 2»"), anuncio(w));
-        igual(todos(w, `#ejercicio-${ejercicio} .hoja-entrada`).length, 0, "ya no está en el de origen:");
+        igual(todos(w, `#ejercicio-${numero(ejercicio)} .hoja-entrada`).length, 0, "ya no está en el de origen:");
     }]);
 
     casos.push(["Proyecto a 320 px sin JS: la ficha conserva todas las cifras", {ancho: 320, sinJS: true}, async (w, frame) => {

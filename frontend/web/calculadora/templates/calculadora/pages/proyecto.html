@@ -32,7 +32,7 @@
             <details class="cuaderno-nuevo menu-panel">
                 <summary class="btn btn-secondary">Editar proyecto</summary>
                 <form class="cuaderno-nuevo-form" method="post" action="{{ pagina }}">
-                    {% csrf_token %}<input type="hidden" name="accion" value="editar_proyecto"><input type="hidden" name="proyecto" value="{{ proyecto.id }}"><input type="hidden" name="volver" value="{{ volver }}">
+                    {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="editar_proyecto"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}"><input type="hidden" name="volver" value="{{ volver }}">
                     <label class="cuaderno-filtro cuaderno-filtro-ancho"><span>Nombre</span><input class="field-input" name="nombre" value="{{ proyecto.nombre }}" maxlength="{{ max_nombre }}" required></label>
                     <label class="cuaderno-filtro"><span>Ejercicios previstos</span><input class="field-input" type="number" name="objetivo" min="1" max="999" value="{{ proyecto.objetivo|default:'' }}"></label>
                     <button class="btn btn-primary" type="submit">Guardar</button>
@@ -51,7 +51,7 @@
                 <p class="mapa-leyenda" aria-hidden="true"><span class="mapa-muestra" data-estado="resuelto"></span>Con resolución <span class="mapa-muestra" data-estado="pendiente"></span>Sin resolución <span class="mapa-muestra" data-estado="por-crear"></span>Por preparar <span class="mapa-muestra" data-excluido></span>Fuera del documento</p>
             </div>
             <ol class="mapa" aria-label="Ejercicios del proyecto en orden">
-                {% for celda in mapa %}<li><a class="mapa-celda" href="#ejercicio-{{ celda.id }}" data-estado="{{ celda.estado }}" data-mapa="{{ celda.id }}"{% if not celda.incluir %} data-excluido{% endif %}{% if celda.id == ejercicio_activo %} aria-current="true"{% endif %} title="{{ celda.etiqueta }} · {% if celda.estado == 'resuelto' %}con resolución{% else %}sin resolución{% endif %}{% if not celda.incluir %} · fuera del documento{% endif %}"><span class="sr-only">{{ celda.etiqueta }}, {% if celda.estado == 'resuelto' %}con resolución{% else %}sin resolución{% endif %}{% if not celda.incluir %}, fuera del documento{% endif %}</span><span aria-hidden="true">{{ celda.corta }}</span></a></li>{% endfor %}
+                {% for celda in mapa %}<li><a class="mapa-celda" href="#ejercicio-{{ celda.id }}" data-estado="{{ celda.estado }}" data-mapa="{{ celda.ident }}"{% if not celda.incluir %} data-excluido{% endif %}{% if celda.id == ejercicio_activo %} aria-current="true"{% endif %} title="{{ celda.etiqueta }} · {% if celda.estado == 'resuelto' %}con resolución{% else %}sin resolución{% endif %}{% if not celda.incluir %} · fuera del documento{% endif %}"><span class="sr-only">{{ celda.etiqueta }}, {% if celda.estado == 'resuelto' %}con resolución{% else %}sin resolución{% endif %}{% if not celda.incluir %}, fuera del documento{% endif %}</span><span aria-hidden="true">{{ celda.corta }}</span></a></li>{% endfor %}
                 {% for _ in huecos %}<li><span class="mapa-celda" data-estado="por-crear" aria-hidden="true"></span></li>{% endfor %}
             </ol>
             {% if progreso.pendientes_por_crear %}<p class="sr-only">Faltan {{ progreso.pendientes_por_crear }} ejercicios por preparar.</p>{% endif %}
@@ -62,7 +62,7 @@
         <h2 id="borrador-titulo" class="cuaderno-seccion-titulo">Borrador del documento</h2>
         <p class="proyecto-borrador-cifras"><strong>{{ borrador.ejercicios }}</strong> ejercicio{{ borrador.ejercicios|pluralize }} · <strong>{{ borrador.resoluciones }}</strong> resoluci{{ borrador.resoluciones|pluralize:"ón,ones" }}{% if borrador.sin_resolver %} · <span class="proyecto-borrador-pendiente">{{ borrador.sin_resolver }} sin resolución incluida</span>{% endif %}</p>
         <form class="proyecto-borrador-contenido" method="post" action="{{ pagina }}" data-autoenviar>
-            {% csrf_token %}<input type="hidden" name="accion" value="preferir_documento"><input type="hidden" name="proyecto" value="{{ proyecto.id }}"><input type="hidden" name="volver" value="{{ volver }}">
+            {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="preferir_documento"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}"><input type="hidden" name="volver" value="{{ volver }}">
             <fieldset>
                 <legend class="sr-only">Qué ejercicios entran en el documento</legend>
                 <label class="option"><input type="radio" name="contenido" value="todos"{% if not proyecto.solo_con_resolucion %} checked{% endif %}><span>Todos los ejercicios incluidos</span></label>
@@ -93,11 +93,11 @@
             <details class="cuaderno-nuevo menu-panel" id="nuevo-ejercicio">
                 <summary class="btn btn-secondary btn-compacto">Nuevo ejercicio</summary>
                 <form class="cuaderno-nuevo-form" method="post" action="{{ pagina }}">
-                    {% csrf_token %}<input type="hidden" name="accion" value="crear_ejercicio"><input type="hidden" name="proyecto" value="{{ proyecto.id }}"><input type="hidden" name="volver" value="{{ volver }}">
+                    {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="crear_ejercicio"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}"><input type="hidden" name="volver" value="{{ volver }}">
                     <label class="cuaderno-filtro campo-numero"><span>Número</span><input class="field-input" name="numero" maxlength="20" placeholder="{{ progreso.creados|add:1 }}"></label>
                     <label class="cuaderno-filtro cuaderno-filtro-ancho"><span>Título (opcional)</span><input class="field-input" name="nombre" maxlength="{{ max_nombre }}" placeholder="Inversa y comprobación"></label>
                     <label class="cuaderno-filtro ejercicio-enunciado-campo"><span>Enunciado (opcional)</span><textarea class="field-input" name="enunciado" rows="2" maxlength="2000"></textarea></label>
-                    {% if secciones %}<label class="cuaderno-filtro"><span>Sección</span><select class="field-select" name="seccion"><option value="">Sin sección</option>{% for s in secciones %}<option value="{{ s.id }}">{{ s.titulo }}</option>{% endfor %}</select></label>{% endif %}
+                    {% if secciones %}<label class="cuaderno-filtro"><span>Sección</span><select class="field-select" name="seccion"><option value="">Sin sección</option>{% for s in secciones %}<option value="{{ s.ident }}">{{ s.titulo }}</option>{% endfor %}</select></label>{% endif %}
                     <label class="option"><input type="checkbox" name="activar" value="1" checked><span>Trabajar en él ahora</span></label>
                     <button class="btn btn-primary" type="submit">Crear ejercicio</button>
                 </form>
@@ -105,12 +105,12 @@
             <details class="cuaderno-nuevo menu-panel" id="preparar"{% if not mapa or preparar_en %} open{% endif %}>
                 <summary class="btn btn-secondary btn-compacto">Preparar varios</summary>
                 <form class="cuaderno-nuevo-form" method="post" action="{{ pagina }}">
-                    {% csrf_token %}<input type="hidden" name="accion" value="crear_ejercicios"><input type="hidden" name="proyecto" value="{{ proyecto.id }}"><input type="hidden" name="volver" value="{{ volver }}">
+                    {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="crear_ejercicios"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}"><input type="hidden" name="volver" value="{{ volver }}">
                     <label class="cuaderno-filtro cuaderno-filtro-ancho"><span>Números</span><input class="field-input" name="numeros" required maxlength="500" value="{% if not mapa %}1-{{ proyecto.objetivo|default:10 }}{% endif %}" placeholder="1-20, 21a, 30" autocomplete="off"></label>
                     <label class="cuaderno-filtro"><span>Sección</span>
                         <select class="field-select" name="seccion">
                             <option value="">Sin sección</option>
-                            {% for s in secciones %}<option value="{{ s.id }}"{% if s.id == preparar_en %} selected{% endif %}>{{ s.titulo }}</option>{% endfor %}
+                            {% for s in secciones %}<option value="{{ s.ident }}"{% if s.id == preparar_en %} selected{% endif %}>{{ s.titulo }}</option>{% endfor %}
                             <option value="nueva">Sección nueva…</option>
                         </select>
                     </label>
@@ -122,7 +122,7 @@
             <details class="cuaderno-nuevo menu-panel" id="nueva-seccion">
                 <summary class="btn btn-secondary btn-compacto">Nueva sección</summary>
                 <form class="cuaderno-nuevo-form" method="post" action="{{ pagina }}">
-                    {% csrf_token %}<input type="hidden" name="accion" value="crear_seccion"><input type="hidden" name="proyecto" value="{{ proyecto.id }}"><input type="hidden" name="volver" value="{{ volver }}">
+                    {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="crear_seccion"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}"><input type="hidden" name="volver" value="{{ volver }}">
                     <label class="cuaderno-filtro cuaderno-filtro-ancho"><span>Título</span><input class="field-input" name="nombre" maxlength="{{ max_nombre }}" required placeholder="Guía 1 · Sistemas de ecuaciones"></label>
                     <button class="btn btn-primary" type="submit">Crear sección</button>
                 </form>
@@ -147,10 +147,10 @@
     <div class="cuaderno-hojas" data-orden-raiz="secciones">
         {% for grupo in grupos %}
             {% with clave=grupo.seccion.id|default:"sin" %}
-            <section class="proyecto-grupo" id="{% if grupo.seccion %}seccion-{{ grupo.seccion.id }}{% else %}seccion-sin{% endif %}"{% if grupo.seccion %} data-orden="secciones" data-id="{{ grupo.seccion.id }}"{% if not grupo.seccion.incluir %} data-excluida{% endif %}{% endif %} data-grupo-clave="{{ clave }}" aria-labelledby="grupo-{{ clave }}-titulo">
+            <section class="proyecto-grupo" id="{% if grupo.seccion %}seccion-{{ grupo.seccion.id }}{% else %}seccion-sin{% endif %}"{% if grupo.seccion %} data-orden="secciones" data-id="{{ grupo.seccion.ident }}"{% if not grupo.seccion.incluir %} data-excluida{% endif %}{% endif %} data-grupo-clave="{{ clave }}" aria-labelledby="grupo-{{ clave }}-titulo">
                 {% if grupo.seccion or secciones %}
                     <header class="proyecto-seccion-cabecera">
-                        {% if grupo.seccion %}{% include "calculadora/pages/_asa.html" with tabla="secciones" objeto_id=grupo.seccion.id nombre=grupo.seccion.titulo %}{% endif %}
+                        {% if grupo.seccion %}{% include "calculadora/pages/_asa.html" with tabla="secciones" objeto_id=grupo.seccion.ident nombre=grupo.seccion.titulo %}{% endif %}
                         <button class="plegar" type="button" data-plegar aria-expanded="true" aria-controls="grupo-{{ clave }}-cuerpo" hidden><svg class="disclosure-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.5 9.5 8 5 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr-only">Mostrar u ocultar «{% if grupo.seccion %}{{ grupo.seccion.titulo }}{% else %}Sin sección{% endif %}»</span></button>
                         <div class="proyecto-seccion-titulos">
                             <h2 class="proyecto-seccion-titulo" id="grupo-{{ clave }}-titulo" data-titulo-grupo>{% if grupo.seccion %}{{ grupo.seccion.titulo }}{% else %}Sin sección{% endif %}</h2>
@@ -158,7 +158,7 @@
                         </div>
                         {% if grupo.seccion %}
                         <div class="hoja-controles">
-                            {% include "calculadora/pages/_incluir.html" with tabla="secciones" ident=grupo.seccion.id activo=grupo.seccion.incluir nombre=grupo.seccion.titulo %}
+                            {% include "calculadora/pages/_incluir.html" with tabla="secciones" ident=grupo.seccion.ident activo=grupo.seccion.incluir nombre=grupo.seccion.titulo %}
                             <details class="hoja-editar menu-panel">
                                 <summary data-clave="editar-seccion-{{ grupo.seccion.id }}">Editar<span class="sr-only"> la sección «{{ grupo.seccion.titulo }}»</span></summary>
                                 <div class="hoja-editar-cuerpo">
@@ -166,8 +166,8 @@
                                         <label class="cuaderno-filtro cuaderno-filtro-ancho"><span>Título</span><input class="field-input" form="seccion-{{ grupo.seccion.id }}-editar" name="nombre" value="{{ grupo.seccion.titulo }}" maxlength="{{ max_nombre }}" required></label>
                                         <div class="ejercicio-editar-acciones">
                                             <button class="btn btn-primary btn-compacto" type="submit" form="seccion-{{ grupo.seccion.id }}-editar">Guardar</button>
-                                            {% if not grupo.primera %}<button class="btn btn-secondary btn-compacto" type="submit" form="op" name="op" value="mover:secciones:{{ grupo.seccion.id }}:-1" data-sin-js>Subir</button>{% endif %}
-                                            {% if not grupo.ultima %}<button class="btn btn-secondary btn-compacto" type="submit" form="op" name="op" value="mover:secciones:{{ grupo.seccion.id }}:1" data-sin-js>Bajar</button>{% endif %}
+                                            {% if not grupo.primera %}<button class="btn btn-secondary btn-compacto" type="submit" form="op" name="op" value="mover:secciones:{{ grupo.seccion.ident }}:-1" data-sin-js>Subir</button>{% endif %}
+                                            {% if not grupo.ultima %}<button class="btn btn-secondary btn-compacto" type="submit" form="op" name="op" value="mover:secciones:{{ grupo.seccion.ident }}:1" data-sin-js>Bajar</button>{% endif %}
                                         </div>
                                     </div>
                                     <hr class="menu-separador">
@@ -182,7 +182,7 @@
                     </header>
                 {% endif %}
                 <div class="proyecto-grupo-cuerpo" id="grupo-{{ clave }}-cuerpo">
-                    <ol class="ejercicios" data-orden-lista="ejercicios" data-seccion="{{ grupo.seccion.id|default:'' }}">
+                    <ol class="ejercicios" data-orden-lista="ejercicios" data-seccion="p:{{ proyecto.ident }}:s:{{ grupo.seccion.ident|default:'' }}">
                         {% for e in grupo.ejercicios %}{% include "calculadora/pages/_ejercicio_fila.html" %}{% endfor %}
                     </ol>
                     {% if not grupo.ejercicios and grupo.seccion %}
@@ -204,19 +204,19 @@
     </div>
 
     {# Formularios de una sola acción, fuera de las filas. #}
-    <form id="op" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="volver" value="{{ volver }}"></form>
-    <form id="ordenar-proyecto" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="accion" value="ordenar"><input type="hidden" name="proyecto" value="{{ proyecto.id }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
-    <form id="activar-proyecto" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="accion" value="activar"><input type="hidden" name="proyecto" value="{{ proyecto.id }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
-    <form id="cerrar-proyecto" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="accion" value="cerrar"><input type="hidden" name="proyecto" value="{{ proyecto.id }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
+    <form id="op" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="volver" value="{{ volver }}"></form>
+    <form id="ordenar-proyecto" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="ordenar"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
+    <form id="activar-proyecto" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="activar"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
+    <form id="cerrar-proyecto" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="cerrar"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
     {% for grupo in grupos %}
         {% if grupo.seccion %}
-            <form id="seccion-{{ grupo.seccion.id }}-editar" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="accion" value="editar_seccion"><input type="hidden" name="id" value="{{ grupo.seccion.id }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
-            <form id="seccion-{{ grupo.seccion.id }}-eliminar" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="accion" value="eliminar_seccion"><input type="hidden" name="id" value="{{ grupo.seccion.id }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
+            <form id="seccion-{{ grupo.seccion.id }}-editar" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="editar_seccion"><input type="hidden" name="id" value="{{ grupo.seccion.ident }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
+            <form id="seccion-{{ grupo.seccion.id }}-eliminar" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="eliminar_seccion"><input type="hidden" name="id" value="{{ grupo.seccion.ident }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
         {% endif %}
         {% for e in grupo.ejercicios %}
             {% include "calculadora/pages/_ejercicio_formularios.html" %}
-            <form id="activar-{{ e.id }}" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="accion" value="activar"><input type="hidden" name="proyecto" value="{{ proyecto.id }}"><input type="hidden" name="ejercicio" value="{{ e.id }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
-            <form id="ejercicio-{{ e.id }}-lote" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="accion" value="lote"><input type="hidden" name="proyecto" value="{{ proyecto.id }}"><input type="hidden" name="sel" value="{{ e.id }}"><input type="hidden" name="confirmado" value="1"><input type="hidden" name="volver" value="{{ volver }}"></form>
+            <form id="activar-{{ e.id }}" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="activar"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}"><input type="hidden" name="ejercicio" value="{{ e.ident }}"><input type="hidden" name="volver" value="{{ volver }}"></form>
+            <form id="ejercicio-{{ e.id }}-lote" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="lote"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}"><input type="hidden" name="sel" value="{{ e.ident }}"><input type="hidden" name="confirmado" value="1"><input type="hidden" name="volver" value="{{ volver }}"></form>
             {% for r in e.resoluciones %}{% include "calculadora/pages/_resolucion_formulario.html" %}{% endfor %}
         {% endfor %}
     {% endfor %}

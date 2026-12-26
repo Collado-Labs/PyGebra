@@ -10,11 +10,11 @@ import threading
 from html.parser import HTMLParser
 from unittest.mock import patch
 
-from django.test import Client, SimpleTestCase
+from django.test import SimpleTestCase
 
 from frontend.web.calculadora.resoluciones import registro
 from frontend.web.calculadora.resoluciones.almacen import Almacen, almacen
-from tests.test_resoluciones import CuadernoTemporal
+from tests.test_resoluciones import CuadernoTemporal, Navegador, un_ejercicio
 
 ROMANOS, CUADERNO, EXPORTAR = "/romanos/conversion/", "/resoluciones/", "/resoluciones/exportar/"
 SEGUNDO = "2026-12-24T10:00:00-06:00"
@@ -77,7 +77,7 @@ class IdentidadBase(CuadernoTemporal, SimpleTestCase):
 
     def setUp(self):
         super().setUp()
-        self.vieja, self.otra = Client(), Client()
+        self.vieja, self.otra = Navegador(), Navegador()
         self.siete, self.catorce = self.convertir(7), self.convertir(14)
 
     def convertir(self, numero, cliente=None):
@@ -180,10 +180,10 @@ class PaginaViejaTests(IdentidadBase):
         pagina = self.pagina()
         antes = self.reemplazar()
         for ids in ((self.catorce,), (self.siete, self.catorce)):
-            for destino in ({"ejercicio": existente}, {"ejercicio": "nuevo", "nombre_ejercicio": "Vacío"}):
+            for destino in ({"ejercicio": un_ejercicio(existente)}, {"ejercicio": "nuevo", "nombre_ejercicio": "Vacío"}):
                 with self.subTest(ids=ids, destino=destino):
                     self.rechaza(self.seleccion(*ids, pagina=pagina, accion="anadir", **destino), antes, "añadió")
-        vigentes = self.seleccion(self.siete, self.catorce, accion="anadir", ejercicio=existente)
+        vigentes = self.seleccion(self.siete, self.catorce, accion="anadir", ejercicio=un_ejercicio(existente))
         self.assertContains(self.enviar(vigentes), "Añadiste 2 resoluciones a «Actividad».")
         self.assertContains(self.enviar(vigentes), "«Actividad» ya tenía 2 resoluciones")
 
@@ -216,7 +216,7 @@ class PaginaViejaTests(IdentidadBase):
         almacen().anadir([self.catorce], uno)
         self.assertEqual(almacen().referencias()[0]["ref"], referencia)
         antes = self.estado()
-        for destino in ({"ejercicio": dos}, {"ejercicio": "nuevo", "nombre_ejercicio": "Vacío"}):
+        for destino in ({"ejercicio": un_ejercicio(dos)}, {"ejercicio": "nuevo", "nombre_ejercicio": "Vacío"}):
             self.rechaza(dialogos["elegir_mover"] | {"accion": "mover_referencia"} | destino, antes, "movió", url)
             self.rechaza(dialogos["elegir_anadir"] | {"accion": "anadir"} | destino, antes, "añadió", url)
         for accion, verbo in (("desvincular", "quitó"), ("elegir_mover", "movió"), ("elegir_anadir", "añadió"),
@@ -226,7 +226,7 @@ class PaginaViejaTests(IdentidadBase):
         # Con la página al día, el mismo recorrido funciona.
         menu = self.pagina(url).datos(f"ubicar-ref-{referencia}")
         mover = Formularios(self.enviar(menu | {"accion": "elegir_mover"}, url).content.decode()).datos("cuaderno-elegir")
-        self.assertContains(self.enviar(mover | {"accion": "mover_referencia", "ejercicio": dos}, url), "Moviste la resolución")
+        self.assertContains(self.enviar(mover | {"accion": "mover_referencia", "ejercicio": un_ejercicio(dos)}, url), "Moviste la resolución")
         self.assertEqual([(r["id"], r["ejercicio"]) for r in almacen().referencias()], [(self.catorce, dos)])
         # El menú de antes de mover decía «Uno»: ya no quita la referencia, que ahora está en «Dos».
         self.assertContains(self.enviar(menu | {"accion": "desvincular"}, url), "No cambió nada")
@@ -244,7 +244,7 @@ class PaginaViejaTests(IdentidadBase):
         almacen().anadir([self.siete], uno)  # hereda el número de la referencia, no la resolución
         antes = self.estado()
         self.assertEqual(antes[2][0][0], referencia)
-        for datos in ({"accion": "desvincular"}, {"accion": "mover_referencia", "ejercicio": dos}):
+        for datos in ({"accion": "desvincular"}, {"accion": "mover_referencia", "ejercicio": un_ejercicio(dos)}):
             with self.subTest(**datos):
                 respuesta = self.enviar(menu | datos)
                 self.assertContains(respuesta, "No cambió nada")
@@ -300,7 +300,7 @@ class LugaresTests(IdentidadBase):
             "Desvincular 14": menu | {"accion": "desvincular"},
             "Mover 14…": menu | {"accion": "elegir_mover"},
             "Añadir 14 también a…": menu | {"accion": "elegir_anadir"},
-            "Mover 14 aquí": dialogo.datos("cuaderno-elegir", accion="mover_referencia", ejercicio=self.dos),
+            "Mover 14 aquí": dialogo.datos("cuaderno-elegir", accion="mover_referencia", ejercicio=un_ejercicio(self.dos)),
             "Mover 14 a uno nuevo": dialogo.datos("cuaderno-elegir", accion="mover_referencia", ejercicio="nuevo",
                                                  nombre_ejercicio="Vacío"),
         }
@@ -406,7 +406,7 @@ class VueltaALaHerramientaTests(IdentidadBase):
     def test_solo_anuncia_lo_que_sigue_siendo_cierto(self):
         meta = almacen().crear_ejercicio("Meta")
         aviso = Formularios(self.vieja.get(f"{ROMANOS}?resolucion={self.catorce}").content.decode())
-        respuesta = self.vieja.post(CUADERNO, aviso.datos("resolucion-agrupar-form", ejercicio=meta))
+        respuesta = self.vieja.post(CUADERNO, aviso.datos("resolucion-agrupar-form", ejercicio=un_ejercicio(meta)))
         vuelta = respuesta["Location"].split("#")[0]
         self.assertContains(self.vieja.get(vuelta), "Añadida a Meta")
         almacen().desvincular([almacen().referencias()[0]["ref"]])
@@ -438,7 +438,7 @@ class EnvioInvalidoTests(IdentidadBase):
             for accion, verbo in (("eliminar", "eliminó"), ("eliminar_confirmado", "eliminó"), ("renombrar", "cambió"),
                                   ("anadir", "añadió"), ("elegir_anadir", "añadió")):
                 with self.subTest(caso=caso, accion=accion):
-                    self.rechaza({"accion": accion, "ids": ids, "nombre": "Otro", "ejercicio": ejercicio}, antes, verbo)
+                    self.rechaza({"accion": accion, "ids": ids, "nombre": "Otro", "ejercicio": un_ejercicio(ejercicio)}, antes, verbo)
         # El formulario de renombrar anterior enviaba solo el número.
         self.rechaza({"accion": "renombrar", "id": self.catorce, "nombre": "Otro"}, antes, "cambió")
         self.assertContains(self.enviar({"accion": "eliminar_confirmado"}), "Primero marca al menos una resolución.")
@@ -512,7 +512,7 @@ class DosConexionesTests(IdentidadBase):
 
     def test_anadir(self):
         existente = almacen().crear_ejercicio("Actividad")
-        for destino in ({"ejercicio": existente}, {"ejercicio": "nuevo", "nombre_ejercicio": "Otra"}):
+        for destino in ({"ejercicio": un_ejercicio(existente)}, {"ejercicio": "nuevo", "nombre_ejercicio": "Otra"}):
             with self.subTest(destino=destino):
                 almacen().eliminar([self.catorce])
                 self.assertEqual(self.convertir(14), self.catorce)
@@ -529,7 +529,7 @@ class DosConexionesTests(IdentidadBase):
         for metodo, accion in (("colocar", lambda p: p.ordenar(2, antes=1)), ("colocar", lambda p: p.ordenar(1, despues=2)),
                                ("colocar", lambda p: p.pulsar(2, "Subir")), ("incluir", lambda p: p.pulsar(2, "En el documento")),
                                ("desvincular", lambda p: p.datos("ubicar-ref-2", accion="desvincular")),
-                               ("mover_referencias", lambda p: p.datos("ubicar-ref-2", accion="mover_referencia", ejercicio=dos))):
+                               ("mover_referencias", lambda p: p.datos("ubicar-ref-2", accion="mover_referencia", ejercicio=un_ejercicio(dos)))):
             almacen().eliminar([self.siete, self.catorce])
             self.assertEqual([self.convertir(7), self.convertir(14)], [self.siete, self.catorce])
             almacen().anadir([self.siete, self.catorce], uno)
