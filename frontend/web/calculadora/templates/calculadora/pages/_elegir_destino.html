@@ -1,6 +1,6 @@
 {% comment %}Mover o añadir una resolución a otro ejercicio, de este o de cualquier proyecto: dónde está, a dónde irá (components/destino.html) y qué pasará. Con JavaScript se abre en un diálogo.{% endcomment %}
 <form class="confirmation cuaderno-elegir" method="post" action="{{ pagina }}" data-confirmacion tabindex="-1" aria-labelledby="elegir-titulo">
-    {% csrf_token %}
+    {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off">
     <input type="hidden" name="ids" value="{{ elegir.id }}:{{ elegir.marca }}">{% if elegir.lugar %}<input type="hidden" name="ref" value="{{ elegir.lugar }}">{% endif %}
     <input type="hidden" name="filtros" value="{{ consulta_filtros }}"><input type="hidden" name="volver" value="{{ volver }}">
     <div class="confirmation-body">

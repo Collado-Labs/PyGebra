@@ -10,6 +10,7 @@ Las particularidades de cada herramienta están en ``registro``; la lógica, en 
 import logging
 
 from . import registro, servicio
+from .almacen import almacen
 
 
 LOG = logging.getLogger(__name__)
@@ -20,6 +21,7 @@ class ResolucionesMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        almacen().empezar_pagina()
         return self.get_response(request)
 
     def process_view(self, request, vista, args, kwargs):

@@ -7,9 +7,9 @@
 <details class="proyecto-organizar" id="organizar" data-organizar{% if lote %} open{% endif %}>
     <summary class="proyecto-organizar-titulo"><svg class="disclosure-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.5 9.5 8 5 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Organizar<span class="proyecto-organizar-resumen" data-lote-resumen></span></summary>
     <form id="lote" class="proyecto-organizar-form" method="post" action="{{ pagina }}" data-lote data-seleccion-url="{% url 'calculadora:proyecto-seleccion' proyecto.id %}">
-        {% csrf_token %}
-        <input type="hidden" name="accion" value="lote"><input type="hidden" name="proyecto" value="{{ proyecto.id }}">
-        <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="confirmado" value="" data-confirmado>
+        {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off">
+        <input type="hidden" name="accion" value="lote"><input type="hidden" name="proyecto" value="{{ proyecto.ident }}">
+        <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="confirmado" value="" data-confirmado><input type="hidden" name="vistos" value="" data-vistos>
         <label class="cuaderno-filtro proyecto-organizar-numeros"><span>Ejercicios</span>
             <input class="field-input" name="numeros" value="{{ lote.texto }}" maxlength="500" placeholder="3-22, 35, 40-44" autocomplete="off" spellcheck="false" aria-describedby="organizar-vista">
         </label>

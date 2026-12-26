@@ -19,7 +19,7 @@ from . import catalogo
 from .exportacion import escritorio, fuente, servicio, trabajos
 from .exportacion.motor import MotorNoDisponible
 from .forms_exportacion import DESCRIPCIONES, ExportarForm, datos_iniciales
-from .resoluciones.almacen import AlmacenFuturo, AlmacenNoDisponible, almacen
+from .resoluciones.almacen import AlmacenExplicado, AlmacenNoDisponible, almacen
 from .resoluciones.servicio import NO_DISPONIBLE
 
 ESPERA_SIN_JS = 150
@@ -128,7 +128,7 @@ def exportar(request):
         if error_lectura:
             raise Http404(str(error_lectura)) from error_lectura
     except AlmacenNoDisponible as error:
-        contexto["no_disponible"] = str(error) if isinstance(error, AlmacenFuturo) else NO_DISPONIBLE
+        contexto["no_disponible"] = str(error) if isinstance(error, AlmacenExplicado) else NO_DISPONIBLE
         return TemplateResponse(request, "calculadora/pages/exportar.html", contexto, status=503)
     with _CANDADO:
         recordadas = dict(_RECORDADAS)

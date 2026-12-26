@@ -52,7 +52,7 @@
                 <details class="cuaderno-nuevo"{% if not proyectos and total %} open{% endif %}>
                     <summary class="btn btn-secondary">Nuevo proyecto</summary>
                     <form class="cuaderno-nuevo-form" method="post" action="{% url 'calculadora:resoluciones' %}">
-                        {% csrf_token %}
+                        {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off">
                         <input type="hidden" name="accion" value="crear_proyecto">
                         <label class="cuaderno-filtro cuaderno-filtro-ancho"><span>Nombre</span><input class="field-input" name="nombre" maxlength="{{ max_nombre }}" required placeholder="Práctica 3 · Matrices"></label>
                         <label class="cuaderno-filtro"><span>Ejercicios previstos (opcional)</span><input class="field-input" type="number" name="objetivo" min="1" max="999" inputmode="numeric" placeholder="20"></label>
@@ -74,22 +74,22 @@
                             <details class="menu-panel proyecto-tarjeta-menu">
                                 <summary data-clave="tarjeta-{{ p.id }}" title="Acciones del proyecto">{% include "calculadora/components/_icono.html" with i="mas" %}<span class="sr-only">Acciones de «{{ p.nombre }}»</span></summary>
                                 <div class="menu-lista" role="group" aria-label="Acciones de «{{ p.nombre }}»">
-                                    <form id="tarjeta-{{ p.id }}" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="volver" value="{{ volver }}"></form>
+                                    <form id="tarjeta-{{ p.id }}" method="post" action="{{ pagina }}" hidden>{% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="volver" value="{{ volver }}"></form>
                                     <a class="menu-opcion" href="{% url 'calculadora:proyecto' p.id %}">{% include "calculadora/components/_icono.html" with i="abrir" %}Abrir</a>
                                     <a class="menu-opcion" href="{% url 'calculadora:exportar' %}?proyecto={{ p.id }}">{% include "calculadora/components/_icono.html" with i="pdf" %}Exportar PDF…</a>
-                                    {% if not p.activo %}<button class="menu-opcion" type="submit" form="tarjeta-{{ p.id }}" name="accion" value="activar:{{ p.id }}">{% include "calculadora/components/_icono.html" with i="trabajar" %}Trabajar en él</button>{% endif %}
+                                    {% if not p.activo %}<button class="menu-opcion" type="submit" form="tarjeta-{{ p.id }}" name="accion" value="activar:{{ p.ident }}">{% include "calculadora/components/_icono.html" with i="trabajar" %}Trabajar en él</button>{% endif %}
                                     <details class="menu-desplegable">
                                         <summary class="menu-opcion">{% include "calculadora/components/_icono.html" with i="editar" %}Editar…</summary>
                                         <form class="menu-formulario" method="post" action="{{ pagina }}">
-                                            {% csrf_token %}<input type="hidden" name="accion" value="editar_proyecto"><input type="hidden" name="proyecto" value="{{ p.id }}"><input type="hidden" name="volver" value="{{ volver }}">
+                                            {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="editar_proyecto"><input type="hidden" name="proyecto" value="{{ p.ident }}"><input type="hidden" name="volver" value="{{ volver }}">
                                             <label class="cuaderno-filtro"><span>Nombre</span><input class="field-input" name="nombre" value="{{ p.nombre }}" maxlength="{{ max_nombre }}" required></label>
                                             <label class="cuaderno-filtro campo-numero"><span>Previstos</span><input class="field-input" type="number" name="objetivo" min="1" max="999" value="{{ p.objetivo|default:'' }}"></label>
                                             <button class="btn btn-primary btn-compacto" type="submit">Guardar</button>
                                         </form>
                                     </details>
-                                    {% if p.abierto %}<button class="menu-opcion" type="submit" form="tarjeta-{{ p.id }}" name="accion" value="cerrar:{{ p.id }}">{% include "calculadora/components/_icono.html" with i="cerrar" %}<span>Cerrar<span class="menu-opcion-nota">Lo quita de los abiertos; no elimina nada</span></span></button>{% endif %}
+                                    {% if p.abierto %}<button class="menu-opcion" type="submit" form="tarjeta-{{ p.id }}" name="accion" value="cerrar:{{ p.ident }}">{% include "calculadora/components/_icono.html" with i="cerrar" %}<span>Cerrar<span class="menu-opcion-nota">Lo quita de los abiertos; no elimina nada</span></span></button>{% endif %}
                                     <hr class="menu-separador">
-                                    <button class="menu-opcion menu-opcion-peligro" type="submit" form="tarjeta-{{ p.id }}" name="accion" value="eliminar_proyecto:{{ p.id }}">{% include "calculadora/components/_icono.html" with i="eliminar" %}Eliminar proyecto…</button>
+                                    <button class="menu-opcion menu-opcion-peligro" type="submit" form="tarjeta-{{ p.id }}" name="accion" value="eliminar_proyecto:{{ p.ident }}">{% include "calculadora/components/_icono.html" with i="eliminar" %}Eliminar proyecto…</button>
                                 </div>
                             </details>
                         </li>
@@ -103,7 +103,7 @@
 
     {% if total or total_ejercicios %}
         <form id="cuaderno-seleccion" class="cuaderno-hojas" method="post" action="{% url 'calculadora:resoluciones' %}">
-            {% csrf_token %}
+            {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off">
             <input type="hidden" name="filtros" value="{{ consulta_filtros }}">
             <input type="hidden" name="volver" value="{{ volver }}">
 

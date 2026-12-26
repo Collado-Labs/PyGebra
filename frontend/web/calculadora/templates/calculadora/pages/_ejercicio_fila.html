@@ -1,8 +1,8 @@
 {% comment %}Un ejercicio del proyecto en un renglón: casilla para elegirlo (de la barra Organizar), asa, número, título y respuesta principal; a la derecha, documento, trabajar aquí y Editar. Sus resoluciones se despliegan debajo.{% endcomment %}
 {% load componentes %}
-<li class="hoja ejercicio" id="ejercicio-{{ e.id }}" data-orden="ejercicios" data-id="{{ e.id }}" data-estado="{% if e.resuelto %}resuelto{% else %}pendiente{% endif %}"{% if not e.incluir %} data-excluida{% endif %}{% if e.fuera_por %} data-fuera="{{ e.fuera_por }}"{% endif %}{% if e.id == ejercicio_activo %} data-activo{% endif %}>
+<li class="hoja ejercicio" id="ejercicio-{{ e.id }}" data-orden="ejercicios" data-id="{{ e.ident }}" data-estado="{% if e.resuelto %}resuelto{% else %}pendiente{% endif %}"{% if not e.incluir %} data-excluida{% endif %}{% if e.fuera_por %} data-fuera="{{ e.fuera_por }}"{% endif %}{% if e.id == ejercicio_activo %} data-activo{% endif %}>
     <header class="hoja-cabecera ejercicio-cabecera">
-        <input class="ejercicio-marca" type="checkbox" form="lote" name="sel" value="{{ e.id }}" data-marca-ejercicio aria-label="Elegir «{{ e.etiqueta }}» para Organizar"{% if e.id in lote.marcados %} checked{% endif %}>
+        <input class="ejercicio-marca" type="checkbox" form="lote" name="sel" value="{{ e.ident }}" data-marca-ejercicio aria-label="Elegir «{{ e.etiqueta }}» para Organizar"{% if e.id in lote.marcados %} checked{% endif %}>
         <span class="ejercicio-numero" aria-hidden="true">{{ e.numero|default:"·" }}</span>
         <div class="hoja-titulos">
             <h3 class="hoja-titulo" id="ejercicio-{{ e.id }}-titulo"><span class="sr-only">{% if e.numero %}Ejercicio {{ e.numero }}{% endif %}{% if e.nombre and e.numero %}: {% endif %}</span>{% if e.nombre %}{{ e.nombre }}{% elif e.numero %}<span aria-hidden="true">Ejercicio {{ e.numero }}</span>{% else %}Ejercicio sin título{% endif %}</h3>
@@ -18,8 +18,8 @@
             </p>
         </div>
         <div class="hoja-controles">
-            {% include "calculadora/pages/_asa.html" with tabla="ejercicios" objeto_id=e.id nombre=e.etiqueta %}
-            {% include "calculadora/pages/_incluir.html" with tabla="ejercicios" ident=e.id activo=e.incluir nombre=e.etiqueta %}
+            {% include "calculadora/pages/_asa.html" with tabla="ejercicios" objeto_id=e.ident nombre=e.etiqueta %}
+            {% include "calculadora/pages/_incluir.html" with tabla="ejercicios" ident=e.ident activo=e.incluir nombre=e.etiqueta %}
             {% if e.id != ejercicio_activo %}<button class="hoja-activar" type="submit" form="activar-{{ e.id }}" data-clave="activar-{{ e.id }}" title="Trabajar aquí: lo que calcules se añadirá a este ejercicio con un clic"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="10" r="2.2" fill="currentColor"/></svg><span class="sr-only">Trabajar en «{{ e.etiqueta }}»</span></button>{% else %}<span class="hoja-activar-hueco" aria-hidden="true"></span>{% endif %}
             {% include "calculadora/pages/_ejercicio_editar.html" with en_proyecto=True %}
         </div>

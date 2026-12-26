@@ -172,16 +172,22 @@
 
     // Añadir a un ejercicio: con JavaScript se envía sin salir de la hoja, para que un rechazo (la ficha
     // de esta página se eliminó) no se lleve el texto escrito. Sin JavaScript, el formulario abre otra pestaña.
+    const RECHAZOS = {
+        ficha_reemplazada: "la ficha de esta página se eliminó", caducado: "el destino elegido se eliminó",
+        sin_identidad: "el cuaderno no puede distinguir ese destino de otro",
+        otra_apertura: "el cuaderno se volvió a abrir después de cargar esta hoja; abre la tabla otra vez desde Resoluciones" };
     document.addEventListener("submit", async event => {
         const envio = event.target;
         if (!envio.matches?.("[data-anadir-ficha]") || event.defaultPrevented) return;
         event.preventDefault();
         const datos = new FormData(envio, event.submitter || undefined);
+        let hecho;
         try {
             const respuesta = await fetch(envio.action, { method: "POST", body: datos, credentials: "same-origin" });
             const destino = new URL(respuesta.url);
             if (!respuesta.ok) throw new Error(respuesta.status);
-            if (destino.searchParams.get("hecho") !== "ficha_reemplazada") {
+            hecho = destino.searchParams.get("hecho");
+            if (!(hecho in RECHAZOS)) {
                 location.assign(destino.href + (destino.searchParams.has("tras") ? "#resultado" : ""));
                 return;
             }
@@ -192,7 +198,7 @@
             return;
         }
         const aviso = Object.assign(document.createElement("p"), { className: "alert error", textContent:
-            "No se añadió nada: la ficha de esta página se eliminó. Lo que escribiste sigue aquí; cópialo si lo necesitas." });
+            `No se añadió nada: ${RECHAZOS[hecho]}. Lo que escribiste sigue aquí; cópialo si lo necesitas.` });
         aviso.setAttribute("role", "alert");
         envio.closest(".resolucion-aviso-cuerpo").append(aviso);
     });

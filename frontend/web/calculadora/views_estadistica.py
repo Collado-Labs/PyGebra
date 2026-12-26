@@ -16,7 +16,7 @@ from django.views.decorators.http import require_http_methods
 from .apariencia_grafica import desde_formulario
 from .forms_estadistica import MAX_INTERPRETACION, CsvForm, FrecuenciasForm
 from .resoluciones import registro, servicio
-from .resoluciones.almacen import AlmacenNoDisponible, CuadernoLleno, almacen
+from .resoluciones.almacen import AlmacenNoDisponible, CuadernoLleno, OtraApertura, almacen
 from .servicios_estadistica import MAX_CSV_KB, CsvInvalido, columna_de, decodificar_csv, leer_csv, presentar_frecuencias, texto_de
 
 LOG = logging.getLogger(__name__)
@@ -34,6 +34,9 @@ EJEMPLOS = {
         "variable": "Horas de sueño", "tipo": "numerico", "decimal": "coma", "definicion": "Horas dormidas la noche anterior.",
         "datos": "7\n6,5\n8\n7\n7,5\n6,5\n7\n8\n\n7\n"}),
 }
+# La hoja no dice de qué cuaderno salió su número: se vuelve a abrir la tabla en vez de reintentar con ella.
+OTRA_APERTURA = ("Esta hoja se cargó antes de que el cuaderno se volviera a abrir. No se guardó nada: abre la tabla otra vez "
+                 "desde Resoluciones.")
 SEPARADORES = {"": None, "coma": ",", "punto_coma": ";", "tabulador": "\t", "ninguno": ""}
 
 
@@ -69,6 +72,14 @@ def _importar(datos, archivo, usar):
     return csv, cambios
 
 
+def _archivar(request, identificador, marca, cambios):
+    """Cambia una tabla ya archivada si la hoja es de esta apertura del cuaderno; False si ya no es esa ficha."""
+    cuaderno = almacen()
+    with cuaderno.transaccion():
+        cuaderno.exigir_apertura(request.POST.get("apertura"))
+        return cuaderno.editar_resultado(int(identificador), "tabla-frecuencias", cambios, marca=marca)
+
+
 def _repintar_colores(request, identificador, marca, borrador):
     """La hoja tras guardar los colores sin JavaScript; None si no se puede asegurar que sea la ficha
     desde la que se envió.
@@ -98,14 +109,16 @@ def _guardar_apariencia(request):
     tal como estaba y solo se archiva cuando la persona la guarda.
     """
     identificador, marca = request.POST.get("resolucion", ""), request.POST.get("marca", "")
-    error = "La resolución ya no está en el cuaderno."
+    error, solo_texto = "La resolución ya no está en el cuaderno.", False
     if identificador.isdecimal() and len(identificador) <= 18:
         try:
-            if almacen().editar_resultado(int(identificador), "tabla-frecuencias",
-                                          {"apariencia": desde_formulario(request.POST)}, marca=marca):
+            if _archivar(request, identificador, marca, {"apariencia": desde_formulario(request.POST)}):
                 error = ""
             else:
                 identificador = marca = ""  # ese número puede ser hoy de otra ficha: ni se enlaza ni se reintenta
+        except OtraApertura:
+            error, solo_texto = OTRA_APERTURA, True
+            identificador = marca = ""
         except (AlmacenNoDisponible, CuadernoLleno):
             error = "El cuaderno no está disponible en este momento."
     else:
@@ -113,7 +126,6 @@ def _guardar_apariencia(request):
     if request.headers.get("X-Requested-With") == "fetch":
         return HttpResponse(error, status=409 if error else 204, content_type="text/plain; charset=utf-8")
     borrador = request.POST.get("interpretacion", "").replace("\r\n", "\n")
-    solo_texto = False
     if error:
         error = f"No se pudieron aplicar los colores. {error} Tu texto sigue aquí."
     else:
@@ -134,7 +146,7 @@ def _interpretar(request):
     """Guarda el texto en la resolución ya archivada; si no se puede, lo devuelve para no perderlo."""
     texto = request.POST.get("interpretacion", "").replace("\r\n", "\n").strip()
     identificador, marca = request.POST.get("resolucion", ""), request.POST.get("marca", "")
-    error = ""
+    error, solo_texto = "", False
     # SQLite guarda enteros de 64 bits: un número más largo no es de ninguna resolución.
     if not (identificador.isdecimal() and len(identificador) <= 18):
         identificador = ""
@@ -143,16 +155,19 @@ def _interpretar(request):
         error = f"La interpretación tiene {len(texto)} caracteres y se admiten hasta {MAX_INTERPRETACION}."
     else:
         try:
-            if almacen().editar_resultado(int(identificador), "tabla-frecuencias", {"interpretacion": texto}, marca=marca):
+            if _archivar(request, identificador, marca, {"interpretacion": texto}):
                 if request.POST.get("seguir") == "pdf":
                     return redirect(f"{reverse('calculadora:exportar')}?{urlencode({'resolucion': identificador, 'marca': marca})}")
                 return redirect(f"{request.path}?resolucion={identificador}&interpretada=1#interpretacion")
             error = "La resolución ya no está en el cuaderno. Copia tu texto y vuelve a crear la tabla."
             identificador = marca = ""  # ese número puede ser hoy de otra ficha: ni se enlaza ni se reintenta
+        except OtraApertura:
+            error, solo_texto = f"{OTRA_APERTURA} Tu texto sigue aquí; cópialo si lo necesitas.", True
+            identificador = marca = ""
         except (AlmacenNoDisponible, CuadernoLleno):
             error = "El cuaderno no está disponible en este momento. Tu texto sigue aquí: vuelve a intentarlo."
     return _hoja(request, FrecuenciasForm(), interpretacion_pendiente={
-        "error": error, "texto": texto, "id": identificador, "marca": marca})
+        "error": error, "texto": texto, "id": identificador, "marca": marca, "solo_texto": solo_texto})
 
 
 def _hoja(request, form, *, csv=None, datos=None, sugerido="", **contexto):

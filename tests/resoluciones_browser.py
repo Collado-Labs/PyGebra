@@ -2,7 +2,8 @@
 
 Abrir http://127.0.0.1:8907/__pruebas/. El cuaderno es un archivo temporal propio
 (tests/__init__.py fija ALGEBRA_RESOLUCIONES); /__pruebas/reiniciar lo vacía entre casos y
-/__pruebas/ocupar lo retiene, como otra ventana que no termina de guardar, hasta /__pruebas/soltar.
+/__pruebas/ocupar lo retiene, como otra ventana que no termina de guardar, hasta /__pruebas/soltar;
+/__pruebas/reabrir olvida lo que el proceso sabía de él, como cerrar y volver a abrir la app.
 """
 
 import json
@@ -15,7 +16,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "frontend.web.algebra_web.settin
 
 from tests.operandos_browser import ServidorConHilos, aplicacion  # noqa: E402
 
-from frontend.web.calculadora.resoluciones.almacen import almacen  # noqa: E402
+from frontend.web.calculadora.resoluciones.almacen import _ALMACENES, almacen  # noqa: E402
 
 rival = None
 
@@ -37,6 +38,14 @@ def vaciar():
         cuaderno.eliminar_proyecto(proyecto["id"])  # también deja de ser el destino
 
 
+def vigente():
+    """Lo que llevaría un formulario cargado ahora: la apertura y la identidad de cada proyecto."""
+    cuaderno = almacen()
+    cuaderno.empezar_pagina()
+    proyectos = [proyecto["ident"] for proyecto in cuaderno.proyectos()]
+    return {"apertura": cuaderno.apertura(), "proyectos": proyectos}
+
+
 def pruebas(environ, start_response):
     ruta = environ["PATH_INFO"]
     if ruta == "/__pruebas/":
@@ -53,8 +62,11 @@ def pruebas(environ, start_response):
     elif ruta in ("/__pruebas/ocupar", "/__pruebas/soltar"):
         ocupar(ruta.endswith("ocupar"))
         contenido, tipo = b"{}", "application/json"
-    elif ruta == "/__pruebas/proyectos":
-        contenido, tipo = json.dumps([p["id"] for p in almacen().proyectos()]).encode(), "application/json"
+    elif ruta == "/__pruebas/reabrir":
+        _ALMACENES.clear()
+        contenido, tipo = b"{}", "application/json"
+    elif ruta == "/__pruebas/vigente":
+        contenido, tipo = json.dumps(vigente()).encode(), "application/json"
     else:
         return aplicacion(environ, start_response)
     start_response("200 OK", [("Content-Type", tipo + "; charset=utf-8"), ("Cache-Control", "no-store")])

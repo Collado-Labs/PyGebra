@@ -9,22 +9,28 @@ Las acciones llegan por POST a cualquiera de las dos páginas y vuelven (PRG) a 
 una ruta local, o a la página que corresponda, con un mensaje breve en ``?hecho=``. Una
 resolución puede estar en varios ejercicios: cada lugar es una *referencia* con su orden y su
 inclusión en el documento; desvincular quita un lugar, eliminar quita la resolución de todos.
+
+Una página puede llevar abierta más que lo que muestra. Por eso cada resolución, lugar, ejercicio, proyecto y
+sección viaja con su identidad, no solo con su número, y cada POST es una transacción que primero comprueba todo
+lo que nombra: si algo ya no es lo que era, no cambia nada y la página lo dice (docs/resoluciones.md).
 """
 
 from collections import OrderedDict
 from datetime import date, datetime, timedelta
+from functools import partial
 from urllib.parse import urlencode
 
 from django.http import Http404, HttpResponseRedirect, JsonResponse, QueryDict
 from django.template.response import TemplateResponse
-from django.urls import reverse
+from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods
 
 from . import catalogo
 from .resoluciones import organizacion
-from .resoluciones.almacen import MAX_NOMBRE, AlmacenFuturo, AlmacenNoDisponible, Conflicto, almacen
+from .resoluciones.almacen import (
+    MAX_NOMBRE, AlmacenExplicado, AlmacenNoDisponible, Conflicto, OtraApertura, SinIdentidad, almacen)
 from .resoluciones.servicio import NO_DISPONIBLE, url_reabrir
 from .templatetags.componentes import notacion_texto
 
@@ -47,7 +53,14 @@ SOBRE_FICHAS = {
 }
 LUGAR_CADUCADO = ("No cambió nada: la página estaba desactualizada y alguna de esas resoluciones se eliminó o cambió de "
                   "lugar. Revisa la lista y vuelve a elegir.")
+CADUCADO, OTRA_APERTURA, SIN_IDENTIDAD = "caducado", "otra_apertura", "sin_identidad"
 HECHOS = {
+    CADUCADO: "No cambió nada: la página estaba desactualizada y algo de lo que elegiste se eliminó, se sustituyó o cambió "
+              "de lugar. Revisa la lista y vuelve a elegir.",
+    OTRA_APERTURA: "No cambió nada: el cuaderno se volvió a abrir después de que cargaras esa página, así que ya no se "
+                   "puede confiar en lo que mostraba. Ahora ves lo actual: revisa y vuelve a elegir.",
+    SIN_IDENTIDAD: "No cambió nada: el cuaderno no tiene el registro que distingue ese ejercicio, proyecto o sección de "
+                   "otro, así que no se puede cambiar sin riesgo de confundirlos. Sus datos siguen ahí.",
     "ficha_reemplazada": "No se {e} nada: la página estaba desactualizada y alguna de las resoluciones elegidas "
                          "se eliminó o no se pudo confirmar. Revisa la lista y vuelve a elegir.",
     "anadidas": "Añadiste {n} a «{ejercicio}».",
@@ -171,7 +184,7 @@ def _cuaderno(filtros):
         fila["ubicacion"] = " · ".join(fila["lugares"])
 
     activo = any(filtros.values())
-    contexto = {"total": len(filas), "filtrando": activo, "apartado": cuaderno.apartado,
+    contexto = {"total": len(filas), "filtrando": activo, "apartado": cuaderno.apartado, "sin_identidad": cuaderno.sin_identidad,
                 "herramientas": sorted({(f["herramienta"], f["herramienta_nombre"]) for f in filas}, key=lambda h: h[1]),
                 "proyectos": proyectos,
                 "total_ejercicios": len(ejercicios)}
@@ -267,7 +280,7 @@ def _proyecto(identificador, vista):
     documento = organizacion.documento(proyecto, ejercicios, secciones, referencias)
     en_documento = {e["id"] for g in documento for e in g["ejercicios"]}
     # El mapa sigue el orden del documento; las casillas que faltan hasta el objetivo, al final.
-    mapa = [{"id": e["id"], "corta": e["numero"] or "·", "etiqueta": e["etiqueta"], "incluir": e["id"] in en_documento,
+    mapa = [{"id": e["id"], "ident": e["ident"], "corta": e["numero"] or "·", "etiqueta": e["etiqueta"], "incluir": e["id"] in en_documento,
              "estado": "resuelto" if e["resuelto"] else "pendiente"} for e in todos]
     for grupo in grupos:
         # Inclusión efectiva: la preferencia propia se conserva, pero una sección (o un ejercicio)
@@ -294,7 +307,7 @@ def _proyecto(identificador, vista):
         "ejercicio_activo": activo_ejercicio if activo_proyecto == identificador else None,
         "ejercicios_proyecto": todos, "proyectos": proyectos, "total": len(referencias),
         "otros_proyectos": [p for p in proyectos if p["id"] != identificador],
-        "visibles": sum(1 for g in grupos for _ in g["ejercicios"]),
+        "visibles": sum(1 for g in grupos for _ in g["ejercicios"]), "sin_identidad": cuaderno.sin_identidad,
     }
 
 
@@ -321,7 +334,8 @@ def seleccion(request, identificador):
         return JsonResponse({"error": NO_DISPONIBLE}, status=503)
     resultado = organizacion.seleccionar(request.GET.get("numeros", ""), orden)
     por_id = {e["id"]: e for e in orden}
-    return JsonResponse(resultado | {"etiquetas": [por_id[i]["corta"] for i in resultado["ids"]]})
+    elegidos = [por_id[i] for i in resultado["ids"]]
+    return JsonResponse(resultado | {"ids": [e["ident"] for e in elegidos], "etiquetas": [e["corta"] for e in elegidos]})
 
 
 def _responder(request, contexto, plantilla, cargar):
@@ -333,18 +347,26 @@ def _responder(request, contexto, plantilla, cargar):
             contexto.update(resultado)
         contexto.update(cargar())
     except AlmacenNoDisponible as error:
-        contexto["no_disponible"] = str(error) if isinstance(error, AlmacenFuturo) else NO_DISPONIBLE
+        contexto["no_disponible"] = str(error) if isinstance(error, AlmacenExplicado) else NO_DISPONIBLE
     return TemplateResponse(request, plantilla, contexto, status=503 if "no_disponible" in contexto else 200)
 
 
 # ---- Acciones ----
 
 def _destino(request, por_defecto, **hecho):
-    """Vuelve a la página de origen si es local; si no, a la que corresponda. Con el mensaje en ?hecho=."""
+    """Vuelve a la página de origen si es local; si no, a la que corresponda. Con el mensaje en ?hecho=.
+    Si era la de un proyecto que ya no existe, al cuaderno: allí se lee el mensaje y no un error 404."""
     volver = request.POST.get("volver", "")
     seguro = volver.startswith("/") and not volver.startswith("//") and url_has_allowed_host_and_scheme(
         volver, allowed_hosts={request.get_host()})
     destino, _, ancla = (volver if seguro else por_defecto).partition("#")
+    try:
+        ruta = resolve(destino.partition("?")[0])
+    except Resolver404:
+        pass
+    else:
+        if ruta.url_name == "proyecto" and not _hay_proyecto(ruta.kwargs["identificador"]):
+            destino, ancla = reverse("calculadora:resoluciones"), ""
     if hecho:
         consulta = QueryDict(destino.partition("?")[2], mutable=True)
         for clave in MENSAJE:
@@ -364,8 +386,8 @@ def _proyecto_url(identificador, ancla=""):
     return reverse("calculadora:proyecto", args=[identificador]) + (f"#{ancla}" if ancla else "")
 
 
-def _ids(datos, campo):
-    return [i for i in (_entero(v) for v in datos.getlist(campo)) if i is not None]
+def _hay_proyecto(numero):
+    return any(p["id"] == numero for p in almacen().proyectos())
 
 
 def _fichas(datos):
@@ -383,37 +405,66 @@ def _fichas(datos):
     return fichas
 
 
+def _vigente(identidad, actual, motivo):
+    """El número de «número:…» si ``actual(número)`` da hoy esa misma identidad. Basta una que no para no cambiar
+    nada: Conflicto, dentro de la transacción que escribe."""
+    numero = (identidad or "").partition(":")[0]
+    # SQLite guarda enteros de 64 bits: uno mayor no es de nada.
+    if not (numero.isdecimal() and len(numero) <= 19 and int(numero) < 2 ** 63) or actual(int(numero)) != identidad:
+        raise Conflicto(motivo)
+    return int(numero)
+
+
 def _lugares(cuaderno, lugares):
-    """Las referencias de esos «referencia:ejercicio:ficha:marca» (Almacen.lugar), si todos siguen como los
-    mostraba la página. Basta uno que no para no cambiar nada: Conflicto, dentro de la transacción que escribe.
+    """Las referencias de esos «referencia:ejercicio:ficha:marca» (Almacen.lugar), si siguen como en la página."""
+    return [_vigente(lugar, cuaderno.lugar, LUGAR_CADUCADO) for lugar in lugares]
+
+
+def _numero(cuaderno, tabla, identidad):
+    """El de un ejercicio, un proyecto o una sección (``ident`` en las plantillas) si sigue siendo el de la página.
+
+    Un formulario que solo dice el número no basta, aunque exista: no dice cuál esperaba.
     """
-    referencias = []
-    for lugar in lugares:
-        numero = (lugar or "").partition(":")[0]
-        if not (numero.isdecimal() and len(numero) <= 18) or cuaderno.lugar(int(numero)) != lugar:
-            raise Conflicto(LUGAR_CADUCADO)
-        referencias.append(int(numero))
-    return referencias
+    return _vigente(identidad, partial(cuaderno.identidad, tabla), CADUCADO)
+
+
+def _seccion(cuaderno, proyecto, valor):
+    """La sección elegida de ese proyecto; «» es sin sección. Una que ya no está es un Conflicto, no «sin sección»."""
+    if not valor:
+        return None
+    seccion = _numero(cuaderno, "secciones", valor)
+    if not any(s["id"] == seccion for s in cuaderno.secciones(proyecto)):
+        raise Conflicto(CADUCADO)
+    return seccion
 
 
 def _lugar(cuaderno, valor):
-    """«p:<proyecto>:s:<sección|nueva|>» (components/destino.html) → (proyecto, sección) válidos.
+    """«p:<proyecto>:s:<sección|nueva|>» (components/destino.html), con sus identidades → (proyecto, sección).
 
-    (None, None) es un ejercicio independiente; la sección «nueva» se crea al aplicar. None si el
-    proyecto o la sección ya no existen: nunca se adivina un destino.
+    (None, None) es un ejercicio independiente; la sección «nueva» se crea al aplicar. None si no se eligió
+    ninguno; Conflicto si el proyecto o la sección ya no son los de la página: nunca se adivina un destino.
     """
-    partes = (valor or "").split(":")
-    if len(partes) != 4 or partes[0] != "p" or partes[2] != "s":
+    proyecto, separador, seccion = (valor or "").removeprefix("p:").partition(":s:")
+    if not separador:
         return None
-    if partes[1] == "":
-        return (None, None) if partes[3] == "" else None
-    proyecto = _entero(partes[1])
-    if proyecto is None or not any(p["id"] == proyecto for p in cuaderno.proyectos()):
-        return None
-    if partes[3] in ("", "nueva"):
-        return proyecto, partes[3] or None
-    seccion = _seccion_valida(cuaderno, proyecto, partes[3])
-    return (proyecto, seccion) if seccion else None
+    if not proyecto:
+        return None if seccion else (None, None)
+    proyecto = _numero(cuaderno, "proyectos", proyecto)
+    return proyecto, seccion if seccion == "nueva" else _seccion(cuaderno, proyecto, seccion)
+
+
+def _en_su_lista(cuaderno, ejercicio, datos):
+    """Ordenar depende de la lista en que la página mostraba el ejercicio: «lista» dice cuál era, con las identidades de
+    su proyecto y su sección (o ninguna). Si otra ventana lo llevó a otra, una posición elegida allí no vale aquí."""
+    actual = next((e["proyecto"], e["seccion"]) for e in cuaderno.ejercicios() if e["id"] == ejercicio)
+    if _lugar(cuaderno, datos.get("lista")) != actual:
+        raise Conflicto(CADUCADO)
+
+
+def _en_la_pagina(cuaderno, pagina, ejercicios):
+    """Esos ejercicios siguen en el proyecto de la página o, en la del cuaderno, siguen siendo independientes."""
+    if not set(ejercicios) <= {e["id"] for e in cuaderno.ejercicios(pagina)}:
+        raise Conflicto(CADUCADO)
 
 
 def _nombre_lugar(cuaderno, proyecto, seccion, nueva=""):
@@ -426,18 +477,20 @@ def _nombre_lugar(cuaderno, proyecto, seccion, nueva=""):
 
 
 def _ejercicio_destino(cuaderno, datos):
-    """El ejercicio elegido (por su id: los números se repiten entre proyectos) o uno nuevo.
+    """El ejercicio elegido (por su identidad: los números visibles se repiten entre proyectos) o uno nuevo.
 
     Uno nuevo se crea donde indique «destino_nuevo» (proyecto y sección), con su número y título;
     sin ese campo (formularios anteriores), en el proyecto indicado o como independiente.
     """
     valor = datos.get("ejercicio")
+    if not valor:
+        raise Conflicto("No hay ningún ejercicio elegido: elige uno o crea uno nuevo.")
     if valor != "nuevo":
-        destino = _entero(valor)
-        if destino is None or not cuaderno.existe_ejercicio(destino):
-            raise Conflicto("No hay ningún ejercicio elegido: elige uno o crea uno nuevo.")
-        return destino
-    lugar = _lugar(cuaderno, datos.get("destino_nuevo")) if datos.get("destino_nuevo") else (_entero(datos.get("proyecto")), None)
+        return _numero(cuaderno, "ejercicios", valor)
+    if "destino_nuevo" in datos:
+        lugar = _lugar(cuaderno, datos["destino_nuevo"])
+    else:
+        lugar = (_numero(cuaderno, "proyectos", datos["proyecto"]) if datos.get("proyecto") else None), None
     if lugar is None:
         raise Conflicto("No hay ese proyecto o sección: elige dónde crear el ejercicio.")
     proyecto, seccion = lugar
@@ -453,33 +506,54 @@ def _nombre_de(cuaderno, ejercicio):
 
 
 def _accion(request):
-    """Aplica la acción del POST; devuelve la respuesta o el contexto de una confirmación."""
+    """Aplica la acción del POST; devuelve la respuesta o el contexto de una confirmación.
+
+    Lo primero es que la página sea de esta apertura del cuaderno, también si no nombra nada que ya exista.
+    Comprobar lo que nombra el formulario y cambiarlo es una sola escritura: ninguna otra ventana entra en
+    medio y un Conflicto deshace lo que ya se hubiera hecho.
+    """
+    cuaderno, pagina = almacen(), request.resolver_match.kwargs.get("identificador")
     try:
-        return _aplicar(request)
+        with cuaderno.transaccion():
+            cuaderno.exigir_apertura(request.POST.get("apertura"))
+            if pagina is not None and not _hay_proyecto(pagina):
+                raise Conflicto(CADUCADO)
+            return _aplicar(request, cuaderno, pagina)
+    except OtraApertura:
+        return _destino(request, reverse("calculadora:resoluciones"), hecho=OTRA_APERTURA)
+    except SinIdentidad:
+        return _destino(request, reverse("calculadora:resoluciones"), hecho=SIN_IDENTIDAD)
     except Conflicto as error:
-        motivo = str(error) if str(error).startswith(("No hay", "Un ejercicio", LUGAR_CADUCADO)) else ""
-        return _destino(request, reverse("calculadora:resoluciones"), **(
-            {"hecho": "motivo", "e": motivo} if motivo else {"hecho": "conflicto"}))
+        motivo = str(error)
+        hecho = {"hecho": "conflicto"}
+        if motivo == CADUCADO:
+            hecho = {"hecho": CADUCADO}
+        elif motivo.startswith(("No hay", "Un ejercicio", LUGAR_CADUCADO)):
+            hecho = {"hecho": "motivo", "e": motivo}
+        return _destino(request, reverse("calculadora:resoluciones"), **hecho)
 
 
-def _aplicar(request):
-    cuaderno, datos = almacen(), request.POST
+def _aplicar(request, cuaderno, pagina):
+    """``pagina``: el proyecto de la página que envía, o None si es la del cuaderno."""
+    datos = request.POST
     filtros = _filtros(QueryDict(datos.get("filtros", "")))
     # «accion:proyecto» deja que un botón lleve su proyecto (cambiar a otro abierto o cerrarlo).
     accion, _, objetivo = datos.get("accion", "").partition(":")
-    identificador = _entero(datos.get("id"))
-    proyecto = _entero(objetivo) if objetivo else _entero(datos.get("proyecto"))
     volver_cuaderno = _cuaderno_url(filtros)
     # Botones compactos de una sola acción: op = «mover:tabla:id:±1» o «incluir:tabla:id:0|1». El id de una
     # referencia es su lugar; para ordenarla hace falta también el del vecino (_ordenar_referencia).
     if datos.get("op"):
         operacion, tabla, resto = (datos["op"].split(":", 2) + ["", ""])[:3]
         objetivo, _, valor = resto.rpartition(":")
-        numero, valor = _entero(objetivo), _entero(valor)
+        valor = _entero(valor)
         if tabla == "referencias" and valor is not None:
-            with cuaderno.transaccion():
-                cuaderno.incluir(tabla, _lugares(cuaderno, [objetivo if operacion == "incluir" else None]), valor)
-        elif tabla in ("ejercicios", "secciones") and numero is not None and valor is not None:
+            cuaderno.incluir(tabla, _lugares(cuaderno, [objetivo if operacion == "incluir" else None]), valor)
+        elif tabla in ("ejercicios", "secciones") and valor is not None:
+            numero = _numero(cuaderno, tabla, objetivo)
+            if tabla == "ejercicios":
+                _en_la_pagina(cuaderno, pagina, [numero])
+                if operacion == "mover":
+                    _en_su_lista(cuaderno, numero, datos)
             if operacion == "mover":
                 cuaderno.mover(tabla, numero, -1 if valor < 0 else 1)
             elif operacion == "incluir":
@@ -490,26 +564,29 @@ def _aplicar(request):
         if "ids" not in datos and accion in ("anadir", "eliminar", "eliminar_confirmado"):
             return _destino(request, volver_cuaderno, hecho="sin_seleccion")
         fichas = _fichas(datos)
-        # Comprobar las fichas y cambiarlas es una sola escritura, y con una caducada no se aplica nada: una
-        # página vieja no alcanza a la que heredó su número ni deja un lote o un ejercicio nuevo a medias.
-        with cuaderno.transaccion():
-            if not fichas or any(cuaderno.marca(i) != marca for i, marca in fichas.items()):
-                return _destino(request, volver_cuaderno, hecho="ficha_reemplazada", e=SOBRE_FICHAS[accion])
-            return _sobre_fichas(request, cuaderno, datos, accion, list(fichas), volver_cuaderno)
+        # Con una caducada no se aplica nada: una página vieja no alcanza a la que heredó su número ni deja un
+        # lote o un ejercicio nuevo a medias.
+        if not fichas or any(cuaderno.marca(i) != marca for i, marca in fichas.items()):
+            return _destino(request, volver_cuaderno, hecho="ficha_reemplazada", e=SOBRE_FICHAS[accion])
+        return _sobre_fichas(request, cuaderno, datos, accion, list(fichas), volver_cuaderno)
     if accion == "colocar":
         return _colocar(request, cuaderno, datos, volver_cuaderno)
     if accion in ("antes", "despues"):  # sin JavaScript: el botón lleva el vecino y su formulario, el lugar propio
         return _ordenar_referencia(request, cuaderno, datos.get("ref"), accion, objetivo, volver_cuaderno)
 
     nombre = _texto(datos.get("nombre"))
-    marcados = _ids(datos, "sel")
+    proyecto = objetivo or datos.get("proyecto")
+    proyecto = _numero(cuaderno, "proyectos", proyecto) if proyecto else None
+    marcados = {_numero(cuaderno, "ejercicios", valor) for valor in datos.getlist("sel")}
+    if accion in ("eliminar_ejercicios", "eliminar_ejercicios_confirmado"):
+        _en_la_pagina(cuaderno, pagina, marcados)
     if accion == "eliminar_ejercicios" and marcados:
         return {"confirmar_ejercicios": [e | {"etiqueta": organizacion.etiqueta(e)} for e in cuaderno.ejercicios() if e["id"] in marcados]}
     if accion == "eliminar_ejercicios_confirmado" and marcados:
         cuaderno.eliminar_ejercicios(marcados)
         return _destino(request, volver_cuaderno, hecho="lote_eliminar", e=_ejercicios(len(marcados)))
-    if accion == "editar_ejercicio" and identificador is not None:
-        return _editar_ejercicio(request, cuaderno, datos, identificador, nombre, volver_cuaderno)
+    if accion == "editar_ejercicio":
+        return _editar_ejercicio(request, cuaderno, datos, nombre, volver_cuaderno)
 
     # Proyectos
     if accion == "crear_proyecto":
@@ -524,28 +601,25 @@ def _aplicar(request):
         cuaderno.editar_proyecto(proyecto, nombre, _entero(datos.get("objetivo"), 1))
         return _destino(request, _proyecto_url(proyecto), hecho="proyecto_editado")  # «volver» manda si es local
     if accion == "eliminar_proyecto" and proyecto is not None:
-        datos_proyecto = next((p for p in cuaderno.proyectos() if p["id"] == proyecto), None)
-        if datos_proyecto is None:
-            return _destino(request, volver_cuaderno, hecho="conflicto")
-        return {"confirmar_proyecto": datos_proyecto | {
+        return {"confirmar_proyecto": next(p for p in cuaderno.proyectos() if p["id"] == proyecto) | {
             "secciones": len(cuaderno.secciones(proyecto)), "referencias": len(cuaderno.referencias(proyecto=proyecto))}}
     if accion == "eliminar_proyecto_confirmado" and proyecto is not None:
         cuaderno.eliminar_proyecto(proyecto)
         return HttpResponseRedirect(reverse("calculadora:resoluciones") + "?hecho=proyecto_eliminado")
-    if accion == "activar" and datos.get("ejercicio") and not objetivo:
-        # Un ejercicio elegido (o creado) decide su proyecto: el destino es inequívoco.
+    if accion == "activar" and datos.get("ejercicio"):
+        # Un ejercicio elegido (o creado) decide su proyecto: el destino es inequívoco. «Trabajar aquí» dice además en
+        # cuál lo mostraba la página: si ya no está en él, no se cambia el destino a otro.
         elegido = _ejercicio_destino(cuaderno, datos)
+        if proyecto is not None:
+            _en_la_pagina(cuaderno, proyecto, [elegido])
         proyecto = next((e["proyecto"] for e in cuaderno.ejercicios() if e["id"] == elegido), None)
         if proyecto is None:
-            return _destino(request, volver_cuaderno, hecho="motivo",
-                            e="Un ejercicio independiente no puede ser el destino: elige uno de un proyecto.")
+            raise Conflicto("Un ejercicio independiente no puede ser el destino: elige uno de un proyecto.")
         cuaderno.activar(proyecto, elegido)
         return _destino(request, _proyecto_url(proyecto), hecho="activado", ejercicio=_nombre_de(cuaderno, elegido))
     if accion == "activar" and proyecto is not None:
         # Sin «ejercicio» en el POST se recupera el último en el que se trabajó en ese proyecto.
-        ejercicio = _entero(datos.get("ejercicio")) if "ejercicio" in datos else ...
-        if not cuaderno.activar(proyecto, ejercicio):
-            return _destino(request, volver_cuaderno, hecho="conflicto")
+        cuaderno.activar(proyecto, None if "ejercicio" in datos else ...)
         _, actual = cuaderno.activo()
         etiqueta = _nombre_de(cuaderno, actual) if actual else next(
             (p["nombre"] for p in cuaderno.proyectos() if p["id"] == proyecto), "")
@@ -566,7 +640,7 @@ def _aplicar(request):
         if not nombre and not numero:
             return _destino(request, _proyecto_url(proyecto) if proyecto else volver_cuaderno, hecho="sin_nombre")
         enunciado = (datos.get("enunciado") or "").strip()[:MAX_ENUNCIADO] or None
-        seccion = _seccion_valida(cuaderno, proyecto, datos.get("seccion"))
+        seccion = _seccion(cuaderno, proyecto, datos.get("seccion"))
         nuevo = cuaderno.crear_ejercicio(nombre, proyecto=proyecto, seccion=seccion, numero=numero, enunciado=enunciado)
         if proyecto is not None and datos.get("activar"):
             cuaderno.activar(proyecto, nuevo)
@@ -584,7 +658,7 @@ def _aplicar(request):
         return _destino(request, _proyecto_url(proyecto, f"seccion-{seccion}" if seccion else ""),
                         hecho="ejercicios_creados", e=_ejercicios(creados))
     if accion == "lote" and proyecto is not None:
-        return _lote(request, cuaderno, datos, proyecto)
+        return _lote(request, cuaderno, datos, proyecto, marcados)
     if accion == "ordenar" and proyecto is not None:
         cuaderno.ordenar_por_numero(proyecto)
         return _destino(request, _proyecto_url(proyecto), hecho="ordenados")
@@ -593,11 +667,11 @@ def _aplicar(request):
             return _destino(request, _proyecto_url(proyecto), hecho="sin_nombre")
         nueva = cuaderno.crear_seccion(proyecto, nombre)
         return _destino(request, _proyecto_url(proyecto, f"seccion-{nueva}"), hecho="seccion_creada", ejercicio=nombre)
-    if accion == "editar_seccion" and identificador is not None and nombre:
-        cuaderno.editar_seccion(identificador, nombre)
+    if accion == "editar_seccion" and nombre:
+        cuaderno.editar_seccion(_numero(cuaderno, "secciones", datos.get("id")), nombre)
         return _destino(request, volver_cuaderno)
-    if accion == "eliminar_seccion" and identificador is not None:
-        cuaderno.eliminar_seccion(identificador)
+    if accion == "eliminar_seccion":
+        cuaderno.eliminar_seccion(_numero(cuaderno, "secciones", datos.get("id")))
         return _destino(request, volver_cuaderno, hecho="seccion_eliminada")
     return _destino(request, volver_cuaderno)
 
@@ -653,69 +727,59 @@ def _sobre_fichas(request, cuaderno, datos, accion, ids, volver):
     return _destino(request, volver, hecho="desvinculada")
 
 
-def _seccion_valida(cuaderno, proyecto, valor):
-    """Una sección del proyecto, o None (sin sección) si no lo es."""
-    seccion = _entero(valor)
-    if proyecto is None or seccion is None:
-        return None
-    return seccion if any(s["id"] == seccion for s in cuaderno.secciones(proyecto)) else None
-
-
 def _seccion_elegida(cuaderno, proyecto, datos):
     """La sección elegida en un formulario, o una nueva si se escribió su título («nueva»)."""
     if datos.get("seccion") == "nueva":
         titulo = _texto(datos.get("nueva_seccion"))
         return cuaderno.crear_seccion(proyecto, titulo) if titulo else None
-    return _seccion_valida(cuaderno, proyecto, datos.get("seccion"))
+    return _seccion(cuaderno, proyecto, datos.get("seccion"))
 
 
-def _editar_ejercicio(request, cuaderno, datos, identificador, nombre, volver):
+def _editar_ejercicio(request, cuaderno, datos, nombre, volver):
+    identificador = _numero(cuaderno, "ejercicios", datos.get("id"))
     numero = _texto(datos.get("numero"), 20) or None
     if not nombre and not numero:
         return _destino(request, volver, hecho="sin_nombre")
-    anterior = next((e for e in cuaderno.ejercicios() if e["id"] == identificador), None)
-    if anterior is None:
-        return _destino(request, volver, hecho="conflicto")
+    posicion = _entero(datos.get("posicion"), 1)
+    if posicion == _entero(datos.get("posicion_actual")):
+        posicion = None
+    if posicion is not None:
+        _en_su_lista(cuaderno, identificador, datos)
+    anterior = next(e for e in cuaderno.ejercicios() if e["id"] == identificador)
     enunciado = (datos.get("enunciado") or "").strip()[:MAX_ENUNCIADO] or None
     cuaderno.editar_ejercicio(identificador, nombre=nombre, numero=numero if "numero" in datos else anterior["numero"],
                               enunciado=enunciado if "enunciado" in datos else anterior["enunciado"])
+    # Vacía es «donde está»: guardar el nombre no deshace el traslado que hiciera otra ventana.
     if datos.get("ubicacion"):
-        _ubicar(cuaderno, identificador, datos["ubicacion"], anterior)
-    posicion = _entero(datos.get("posicion"), 1)
-    if posicion is not None and posicion != _entero(datos.get("posicion_actual")):
+        lugar = _lugar(cuaderno, datos["ubicacion"])
+        if lugar is None:
+            raise Conflicto(CADUCADO)
+        if lugar != (anterior["proyecto"], anterior["seccion"]):
+            cuaderno.ubicar_ejercicios([identificador], *lugar)
+    if posicion is not None:
         cuaderno.colocar("ejercicios", identificador, posicion=posicion)
     return _destino(request, volver, hecho="ejercicio_editado")
 
 
-def _ubicar(cuaderno, ejercicio, ubicacion, anterior):
-    """«s:<id>» sección del proyecto, «s:» sin sección, «p:<id>» otro proyecto, «independiente»."""
-    tipo, _, valor = ubicacion.partition(":")
-    if tipo == "independiente":
-        if anterior["proyecto"] is not None:
-            cuaderno.ubicar_ejercicios([ejercicio], None)
-    elif tipo == "s" and anterior["proyecto"] is not None:
-        seccion = _seccion_valida(cuaderno, anterior["proyecto"], valor)
-        if seccion != anterior["seccion"]:
-            cuaderno.ubicar_ejercicios([ejercicio], anterior["proyecto"], seccion)
-    elif tipo == "p" and _entero(valor) is not None and _entero(valor) != anterior["proyecto"]:
-        if any(p["id"] == int(valor) for p in cuaderno.proyectos()):
-            cuaderno.ubicar_ejercicios([ejercicio], int(valor))
-
-
 def _colocar(request, cuaderno, datos, volver):
-    """Arrastrar o mover con el teclado: «antes» o «después» de un hermano, o al final de una sección."""
-    tabla, objetivo = datos.get("tabla"), _entero(datos.get("id"))
+    """Arrastrar o mover con el teclado: «antes» o «después» de un hermano, o al final de una sección. Con un
+    ejercicio llega siempre en «seccion» el lugar («p:…:s:…») de la lista donde se soltó, y en «lista» el de la suya."""
+    tabla = datos.get("tabla")
     if tabla == "referencias":
         sentido = "antes" if "antes" in datos else "despues"
         return _ordenar_referencia(request, cuaderno, datos.get("id"), sentido, datos.get(sentido), volver)
-    if tabla not in ("ejercicios", "secciones") or objetivo is None:
+    if tabla not in ("ejercicios", "secciones"):
         return _destino(request, volver)
-    opciones = {"antes": _entero(datos.get("antes")), "despues": _entero(datos.get("despues"))}
-    if tabla == "ejercicios" and opciones["antes"] is None and opciones["despues"] is None and "seccion" in datos:
-        ejercicio = next((e for e in cuaderno.ejercicios() if e["id"] == objetivo), None)
-        if ejercicio is None or ejercicio["proyecto"] is None:
-            return _destino(request, volver)
-        opciones["seccion"] = _seccion_valida(cuaderno, ejercicio["proyecto"], datos.get("seccion"))
+    objetivo = _numero(cuaderno, tabla, datos.get("id"))
+    opciones = {sentido: _numero(cuaderno, tabla, datos[sentido]) for sentido in ("antes", "despues") if datos.get(sentido)}
+    if tabla == "ejercicios":
+        _en_su_lista(cuaderno, objetivo, datos)
+        proyecto, seccion = _lugar(cuaderno, datos.get("seccion")) or (None, None)
+        secciones = {e["id"]: e["seccion"] for e in cuaderno.ejercicios(proyecto)}
+        # El arrastrado sigue en ese proyecto y sus vecinos, además, en esa sección: si no, acabaría en otro sitio.
+        if proyecto is None or objetivo not in secciones or any(secciones.get(v, ...) != seccion for v in opciones.values()):
+            raise Conflicto(CADUCADO)
+        opciones = opciones or {"seccion": seccion}
     if not cuaderno.colocar(tabla, objetivo, **opciones):
         return _destino(request, volver, hecho="conflicto")
     return _destino(request, volver)
@@ -723,10 +787,9 @@ def _colocar(request, cuaderno, datos, volver):
 
 def _ordenar_referencia(request, cuaderno, lugar, sentido, vecino, volver):
     """Coloca una referencia antes o después de otra del mismo ejercicio; las dos deben seguir donde estaban."""
-    with cuaderno.transaccion():
-        propia, otra = _lugares(cuaderno, [lugar, vecino])
-        if not cuaderno.colocar("referencias", propia, **{sentido: otra}):
-            raise Conflicto(LUGAR_CADUCADO)
+    propia, otra = _lugares(cuaderno, [lugar, vecino])
+    if not cuaderno.colocar("referencias", propia, **{sentido: otra}):
+        raise Conflicto(LUGAR_CADUCADO)
     return _destino(request, volver)
 
 
@@ -749,21 +812,25 @@ def _elegir(cuaderno, resolucion, referencia, modo):
             "lugares": [lugar(r["ejercicio"]) for r in lugares if r is not origen]}
 
 
-def _lote(request, cuaderno, datos, proyecto):
+def _lote(request, cuaderno, datos, proyecto, marcados):
     """Una acción sobre los ejercicios elegidos por número («3-22, 35») o marcados en la lista.
 
     Sin ``confirmado`` (o con errores en los números, o para eliminar) devuelve la vista previa
-    para confirmarla: qué ejercicios y cuántos. Nunca ignora un número que no entiende.
+    para confirmarla: qué ejercicios y cuántos. Nunca ignora un número que no entiende ni un ejercicio marcado
+    que ya no está en el proyecto. Un número escrito puede pasar a otro ejercicio: «vistos» lleva la identidad de
+    los que mostró la vista previa y, si no son los mismos, se vuelve a mostrar en vez de aplicar.
     """
     datos_proyecto, ejercicios, secciones = _datos_proyecto(cuaderno, proyecto)
     orden = _en_orden(datos_proyecto, ejercicios, secciones)
     texto = (datos.get("numeros") or "").strip()
     eleccion = organizacion.seleccionar(texto, orden)
-    marcados = set(_ids(datos, "sel")) & {e["id"] for e in orden}
+    vistos = {_numero(cuaderno, "ejercicios", valor) for valor in datos.get("vistos", "").split()}
+    if not marcados | vistos <= {e["id"] for e in orden}:
+        raise Conflicto(CADUCADO)
     ids = [e["id"] for e in orden if e["id"] in marcados or e["id"] in eleccion["ids"]]
     operacion = datos.get("operacion")
     destino = datos.get(f"destino_{operacion}", "")
-    vista = {"texto": texto, "marcados": sorted(marcados), "operacion": operacion, "destino": destino,
+    vista = {"texto": texto, "marcados": marcados, "operacion": operacion, "destino": destino,
              "nueva_seccion": _texto(datos.get("nueva_seccion")), "errores": list(eleccion["errores"]),
              "avisos": eleccion["avisos"], "elegidos": [e for e in orden if e["id"] in ids],
              "rotulo": LOTE.get(operacion, "")}
@@ -780,7 +847,8 @@ def _lote(request, cuaderno, datos, proyecto):
             vista["errores"].append("Escribe el título de la sección nueva.")
         else:
             vista["destino_nombre"] = _nombre_lugar(cuaderno, *lugar, vista["nueva_seccion"])
-    if vista["errores"] or datos.get("confirmado") != "1" or operacion == "eliminar" and datos.get("confirmado_eliminar") != "1":
+    if (vista["errores"] or datos.get("confirmado") != "1" or texto and vistos != set(ids)
+            or operacion == "eliminar" and datos.get("confirmado_eliminar") != "1"):
         return {"lote": vista}
 
     cantidad = _ejercicios(len(ids))
@@ -801,6 +869,11 @@ def _lote(request, cuaderno, datos, proyecto):
     elif operacion == "eliminar":
         cuaderno.eliminar_ejercicios(ids)
     return _destino(request, _proyecto_url(proyecto), hecho=f"lote_{operacion}", e=cantidad)
+
+
+def rechazo(datos):
+    """El aviso de que no cambió nada, para las páginas de herramienta desde las que se usa el menú de proyectos."""
+    return _hecho(datos) if datos.get("hecho") in (CADUCADO, OTRA_APERTURA, SIN_IDENTIDAD, "conflicto") else None
 
 
 def _hecho(datos):

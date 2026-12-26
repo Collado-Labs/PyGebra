@@ -25,7 +25,7 @@
         <p class="proyecto-activo-destino">{% if p %}<span class="proyecto-activo-etiqueta">Destino de los nuevos cálculos</span><a href="{% url 'calculadora:proyecto' p.id %}{% if e %}#ejercicio-{{ e.id }}{% endif %}">{{ p.nombre }}</a>{% if e %} › <strong>{{ e.etiqueta }}</strong>{% endif %}<span class="proyecto-activo-progreso">{{ p.resueltos }} de {% if p.objetivo and p.objetivo > p.ejercicios %}{{ p.objetivo }}{% else %}{{ p.ejercicios }}{% endif %} ejercicios con alguna resolución</span>{% else %}<span class="proyecto-activo-etiqueta">Sin destino</span>Elige un ejercicio para que tus cálculos puedan añadirse con un clic.{% endif %}</p>
 
         <form class="proyecto-activo-abiertos-lista" method="post" action="{% url 'calculadora:resoluciones' %}" aria-label="Proyectos abiertos">
-            {% csrf_token %}<input type="hidden" name="volver" value="{{ aqui }}">
+            {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="volver" value="{{ aqui }}">
             <p class="proyecto-activo-etiqueta">Proyectos abiertos</p>
             {% if proyecto_activo.abiertos|length > 5 %}<label class="proyecto-activo-buscar" hidden data-buscar-abiertos><span class="sr-only">Buscar entre los proyectos abiertos</span><input class="field-input" type="search" placeholder="Buscar proyecto…" autocomplete="off"></label>{% endif %}
             <ul data-lista-abiertos>
@@ -34,9 +34,9 @@
                         {% if abierto.id == p.id %}
                             <span class="proyecto-activo-abierto-nombre">{{ abierto.nombre }}{% if abierto.corta %} · {{ abierto.corta }}{% endif %}</span><span class="proyecto-activo-marca">Destino</span>
                         {% else %}
-                            <button class="proyecto-activo-cambiar" type="submit" name="accion" value="activar:{{ abierto.id }}" title="Usar «{{ abierto.nombre }}» como destino">{{ abierto.nombre }}{% if abierto.corta %} · {{ abierto.corta }}{% endif %}</button>
+                            <button class="proyecto-activo-cambiar" type="submit" name="accion" value="activar:{{ abierto.ident }}" title="Usar «{{ abierto.nombre }}» como destino">{{ abierto.nombre }}{% if abierto.corta %} · {{ abierto.corta }}{% endif %}</button>
                         {% endif %}
-                        <button class="proyecto-activo-cerrar" type="submit" name="accion" value="cerrar:{{ abierto.id }}" title="Cerrar sin eliminar" aria-label="Cerrar «{{ abierto.nombre }}» sin eliminarlo">×</button>
+                        <button class="proyecto-activo-cerrar" type="submit" name="accion" value="cerrar:{{ abierto.ident }}" title="Cerrar sin eliminar" aria-label="Cerrar «{{ abierto.nombre }}» sin eliminarlo">×</button>
                     </li>
                 {% endfor %}
             </ul>
@@ -45,7 +45,7 @@
         <details class="proyecto-activo-cambio"{% if p and not e %} open{% endif %}>
             <summary>Cambiar de ejercicio o crear uno</summary>
             <form class="proyecto-activo-form" method="post" action="{% url 'calculadora:resoluciones' %}">
-                {% csrf_token %}<input type="hidden" name="accion" value="activar"><input type="hidden" name="volver" value="{{ aqui }}">
+                {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="activar"><input type="hidden" name="volver" value="{{ aqui }}">
                 {% include "calculadora/components/destino.html" with nuevo=True sin_independientes=True actual=e.id actual_p=p.id etiqueta="Ejercicio" %}
                 <button class="btn btn-secondary" type="submit">Trabajar aquí</button>
             </form>
@@ -53,9 +53,9 @@
 
         {% if proyecto_activo.cerrados %}
             <form class="proyecto-activo-form proyecto-activo-abrir" method="post" action="{% url 'calculadora:resoluciones' %}">
-                {% csrf_token %}<input type="hidden" name="accion" value="activar"><input type="hidden" name="volver" value="{{ aqui }}">
+                {% csrf_token %}<input type="hidden" name="apertura" value="{{ apertura_cuaderno }}" autocomplete="off"><input type="hidden" name="accion" value="activar"><input type="hidden" name="volver" value="{{ aqui }}">
                 <label class="cuaderno-filtro"><span>Abrir otro proyecto</span>
-                    <select class="field-select" name="proyecto">{% for c in proyecto_activo.cerrados %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}</select>
+                    <select class="field-select" name="proyecto">{% for c in proyecto_activo.cerrados %}<option value="{{ c.ident }}">{{ c.nombre }}</option>{% endfor %}</select>
                 </label>
                 <button class="btn btn-secondary" type="submit">Abrir</button>
             </form>
