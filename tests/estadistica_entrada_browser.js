@@ -99,6 +99,31 @@
             await pulsar("[data-calculo]");
             esperar(!q("#resultado") && frame.contentDocument.body.textContent.includes("tiene tabuladores"), "no rechaza el tabulador");
         }],
+        ["Lo que solo un Unicode más nuevo iguala: las fichas dan una escala que el servidor acepta", async () => {
+            const suelta = "\u{105d2}\u0307", junta = "\u{105c9}";
+            await abrir();
+            escribir("#id_variable", "Escritura");
+            elegirTipo("ordinal");
+            escribir("#id_datos", `${suelta}\n${junta}`);
+            igual(fichas(), [suelta, junta], "fichas");
+            pulsarFichas();
+            await pulsar("[data-calculo]");
+            esperar(q("#resultado"), "el servidor no acepta la escala armada con las fichas");
+            igual(filas().map(f => [f[0], f[1]]), [[suelta, "1"], [junta, "1"]], "tabla");
+        }],
+        ["CSV: un invisible no esconde un tabulador de una celda", async () => {
+            await abrir();
+            escribir("#id_variable", "Control");
+            elegirTipo("nominal");
+            elegirArchivo(BOM + `V,K\r\n"${ZW}\tB",o\r\n`);
+            q("#id_separador").value = "coma";
+            await pulsar('[name="accion"][value="previsualizar"]');
+            q('[name="columna"][value="0"]').click();
+            await pulsar('[name="accion"][value="usar"]');
+            igual(q("#id_datos").value, `${ZW}\tB\n`, "columna copiada");
+            await pulsar("[data-calculo]");
+            esperar(!q("#resultado") && frame.contentDocument.body.textContent.includes("tiene tabuladores"), "no rechaza el tabulador");
+        }],
     ];
 
     localStorage.clear();
