@@ -7,7 +7,7 @@
 {% block tool_input %}
 {% if interpretacion_pendiente %}
 <section class="panel workspace" id="interpretacion" aria-labelledby="titulo-pendiente">
-    <h2 id="titulo-pendiente" class="section-title">Tu interpretación no se guardó</h2>
+    <h2 id="titulo-pendiente" class="section-title">{% if interpretacion_pendiente.conflicto %}La interpretación guardada cambió{% else %}Tu interpretación no se guardó{% endif %}</h2>
     <div class="alert error" role="alert">{{ interpretacion_pendiente.error }}</div>
     {% if interpretacion_pendiente.solo_texto %}{# No hay ficha segura a la que escribir: ni formulario ni acciones, solo el texto para copiarlo. #}
     <div class="field-group">
@@ -15,10 +15,23 @@
         <textarea class="field-input estadistica-texto" id="id_interpretacion" rows="7" readonly data-pendiente>
 {{ interpretacion_pendiente.texto }}</textarea>
     </div>
+    {% elif interpretacion_pendiente.conflicto %}
+    <div class="estadistica-comparar">
+        <div>
+            <div class="field-group">
+                <label for="id_guardada">La que está en tu cuaderno</label>
+                <textarea class="field-input estadistica-texto" id="id_guardada" rows="10" readonly aria-describedby="ayuda-en-cuaderno">
+{{ interpretacion_pendiente.guardada }}</textarea>
+                <p class="field-help" id="ayuda-en-cuaderno">{% if not interpretacion_pendiente.guardada %}Está vacía: su texto se borró. {% endif %}Es la que sale en el PDF mientras no la reemplaces.</p>
+            </div>
+            <div class="workspace-actions estadistica-acciones"><a class="btn btn-secondary" href="{% url 'calculadora:tabla-frecuencias' %}?resolucion={{ interpretacion_pendiente.id }}#interpretacion" data-descartar>Conservar la guardada y descartar la mía</a></div>
+        </div>
+        {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=interpretacion_pendiente.texto id=interpretacion_pendiente.id marca=interpretacion_pendiente.marca partida=interpretacion_pendiente.partida conflicto=True reemplaza=interpretacion_pendiente.guardada|huella_texto al_pdf=interpretacion_pendiente.al_pdf %}
+    </div>
     {% else %}
-    {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=interpretacion_pendiente.texto id=interpretacion_pendiente.id marca=interpretacion_pendiente.marca %}
+    {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=interpretacion_pendiente.texto id=interpretacion_pendiente.id marca=interpretacion_pendiente.marca partida=interpretacion_pendiente.partida %}
     {% endif %}
-    {% if interpretacion_pendiente.id %}<p><a class="resolucion-aviso-enlace" href="{{ request.path }}?resolucion={{ interpretacion_pendiente.id }}#resultado" data-descartar>Volver a la tabla sin este texto</a></p>{% endif %}
+    {% if interpretacion_pendiente.id and not interpretacion_pendiente.conflicto %}<p><a class="resolucion-aviso-enlace" href="{{ request.path }}?resolucion={{ interpretacion_pendiente.id }}#resultado" data-descartar>Volver a la tabla sin este texto</a></p>{% endif %}
 </section>
 {% else %}
 <section class="panel workspace" aria-label="Datos de la variable">
@@ -131,7 +144,8 @@
     {% if resolucion_cuaderno.id %}
         {% if interpretada %}<p class="estadistica-estado" role="status">Interpretación guardada con esta tabla.</p>{% endif %}
         {% if borrador is not None and borrador != interpretacion %}<p class="estadistica-estado" role="status">Tu interpretación sigue como la dejaste, pero todavía no está guardada. Guárdala antes de salir.</p>{% endif %}
-        {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=borrador|default_if_none:interpretacion id=resolucion_cuaderno.id marca=resolucion_cuaderno.marca %}
+        {% firstof partida interpretacion|huella_texto as nota_leida %}
+        {% include "calculadora/modules/estadistica/_interpretacion.html" with texto=borrador|default_if_none:interpretacion id=resolucion_cuaderno.id marca=resolucion_cuaderno.marca partida=nota_leida %}
     {% elif interpretacion %}{# No hay ficha segura a la que escribir: ni formulario ni número, solo el texto para copiarlo. #}
         <div class="field-group">
             <label for="id_interpretacion">El texto que acompañaba a esta tabla</label>

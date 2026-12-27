@@ -272,6 +272,14 @@ class SinIdentidad(Conflicto):
     """El elemento existe pero no tiene registro: no se puede saber si es el de la página."""
 
 
+class EdicionPosterior(Conflicto):
+    """Lo guardado ya no es lo que leyó quien escribe; no se cambió nada y ``actual`` es lo que hay."""
+
+    def __init__(self, actual):
+        super().__init__("el texto guardado es posterior al que se leyó")
+        self.actual = actual
+
+
 class CuadernoLleno(Exception):
     """Guardar superaría el tamaño máximo del cuaderno o del documento."""
 
@@ -663,9 +671,13 @@ class Almacen:
             fila = db.execute(f"SELECT {_MARCA} FROM resoluciones WHERE id = ?", (identificador,)).fetchone()
         return fila and fila[0]
 
-    def editar_resultado(self, identificador, ruta, cambios, marca=None):
+    def editar_resultado(self, identificador, ruta, cambios, marca=None, partida=None):
         """Cambia claves del resultado que escribe la persona (``Adaptador.editables``); lo calculado y la
-        huella no se tocan. False si la resolución no existe, es de otra ruta o ya no es la de ``marca``."""
+        huella no se tocan. False si la resolución no existe, es de otra ruta o ya no es la de ``marca``.
+
+        ``marca`` dice qué ficha es; ``partida`` (clave → ``contrato.huella_texto``), qué texto leyó en ella quien
+        escribe. Si el guardado es otro, y no justo el que se envía, lanza EdicionPosterior. Se compara en la misma
+        transacción que escribe y con el texto, no con un contador: así cuenta también lo que guarde una versión anterior."""
         with self.conexion() as db:
             if not db.in_transaction:
                 db.execute("BEGIN IMMEDIATE")
@@ -677,6 +689,10 @@ class Almacen:
                 doc = contrato.leer(fila["documento"])
             except (contrato.DocumentoInvalido, contrato.DocumentoFuturo):
                 return False
+            for clave, huella in (partida or {}).items():
+                actual = doc["resultado"].get(clave) or ""
+                if actual != cambios[clave] and contrato.huella_texto(actual) != huella:
+                    raise EdicionPosterior(actual)
             doc["resultado"].update(contrato.codificar(cambios))
             texto = contrato.serializar(doc)
             if len(texto.encode("utf-8")) > MAX_DOCUMENTO:

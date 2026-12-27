@@ -21,11 +21,11 @@ function nodo(propiedades = {}) {
 
 const texto = nodo({ value: hoja.valor, defaultValue: hoja.valor,
     hasAttribute: atributo => atributo === "data-pendiente" && hoja.pendiente });
-const nota = { hidden: true };
+const nota = { hidden: true }, otra = { hidden: true };
 const formulario = hoja.formulario ? nodo({
-    elements: { interpretacion: texto, marca: { value: hoja.marca }, resolucion: { value: hoja.resolucion } },
+    elements: { interpretacion: texto, marca: { value: hoja.marca }, resolucion: { value: hoja.resolucion }, partida: { value: hoja.partida } },
     getAttribute: () => "/estadistica/frecuencias/",
-    querySelector: selector => selector === "[data-borrador]" ? nota : null }) : null;
+    querySelector: selector => ({ "[data-borrador]": nota, "[data-otra-guardada]": otra })[selector] ?? null }) : null;
 const enlace = hoja.descartar ? nodo() : null;
 const presentes = {
     "#id_interpretacion": texto, "#id_interpretacion[data-pendiente]": hoja.pendiente ? texto : null,
@@ -55,7 +55,7 @@ class DOMParser {
     parseFromString(cuerpo) {
         const otra = JSON.parse(cuerpo);
         return { querySelector: () => otra.formulario
-            ? { elements: { marca: { value: otra.marca }, interpretacion: { value: otra.valor } } } : null };
+            ? { elements: { marca: { value: otra.marca }, interpretacion: { value: otra.valor }, partida: { value: otra.partida } } } : null };
     }
 }
 const reposar = () => new Promise(listo => setImmediate(listo));
@@ -65,6 +65,7 @@ await reposar();
 for (const [accion, argumento] of acciones) {
     if (accion === "escribir") { texto.value = argumento; texto.emitir("input"); }
     else if (accion === "enviar") formulario.emitir("submit");
+    else if (accion === "volver") { window.emitir("pageshow", { persisted: true }); await reposar(); } // caché de retroceso
     else if (accion === "descartar") enlace.emitir("click", argumento || {});
     else if (accion === "almacen") for (const clave of Object.keys(almacen)) almacen[clave] = argumento;
     else if (accion === "exportar") document.emitir("click", { target: {
@@ -76,5 +77,5 @@ if (vigente !== "nunca") responder();
 await reposar();
 
 process.stdout.write(JSON.stringify({
-    peticiones, almacen, valor: texto.value, recuperado: !nota.hidden, advierte: window.emitir("beforeunload").defaultPrevented,
+    peticiones, almacen, partida: formulario?.elements.partida.value, otra: !otra.hidden, valor: texto.value, recuperado: !nota.hidden, advierte: window.emitir("beforeunload").defaultPrevented,
 }));
