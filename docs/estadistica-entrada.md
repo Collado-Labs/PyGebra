@@ -37,18 +37,27 @@ siendo el separador.
 
 ## Versiones de Unicode
 
-El servidor normaliza con las tablas de su Python, Unicode 15.1; el navegador,
-con las suyas, que pueden ser más nuevas. NFC da el mismo resultado en las dos
-mientras el texto use solo caracteres que ambas conocen. Para que las fichas no
-ofrezcan una escala que el servidor rechace, `estadistica.js` no normaliza los
-puntos de código que Unicode 15.1 no tiene asignados, ni compone a través de
-ellos: los deja como llegan, igual que el servidor. Así, U+105D2 seguido de
-U+0307 y U+105C9 siguen siendo dos categorías aunque Unicode 16 las iguale.
+El servidor normaliza con las tablas de su Python; el navegador, con las suyas,
+que pueden ser más nuevas. NFC da el mismo resultado en las dos mientras el texto
+use solo caracteres que ambas conocen. Para que las fichas no ofrezcan una escala
+que el servidor rechace, `estadistica.js` no normaliza los puntos de código que el
+servidor no tiene asignados, ni compone a través de ellos. Con Python 3.13
+(Unicode 15.1), U+105D2 seguido de U+0307 y U+105C9 siguen siendo dos categorías
+aunque Unicode 16 las iguale.
 
-- La lista va escrita en `estadistica.js`. Una prueba la compara con la del
-  Python en uso y falla si cambia de versión de Unicode.
-- Un navegador anterior a Unicode 15.1 no está cubierto: podría no reordenar
-  marcas añadidas en 15.0 que el servidor sí reordena.
+La lista de esos puntos no está escrita en el código:
+[`sin_asignar`](../frontend/web/calculadora/forms_estadistica.py) la saca del
+`unicodedata` del Python en uso, una vez por proceso, y viaja en el atributo
+`data-sin-asignar` del cuadro «Observaciones» (unos 4 KB). Al cambiar de Python,
+el servidor y la lista cambian a la vez, sin editar nada.
+
+Si la lista falta o llega incompleta, la hoja no propone categorías, lo dice y
+deja escribir el orden a mano; el recuento y el cálculo siguen igual.
+
+- Probado con Python 3.13, el que fijan `.python-version`, la CI y el instalador.
+  `pyproject.toml` admite versiones posteriores; no se han probado.
+- No está cubierto un navegador con un Unicode anterior al del servidor: podría
+  no reordenar o no componer lo que el servidor sí.
 
 ## Resoluciones guardadas antes
 

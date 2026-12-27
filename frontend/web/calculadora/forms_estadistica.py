@@ -1,6 +1,9 @@
 """Entrada de la tabla de frecuencias y del CSV que puede rellenarla."""
 
+import sys
 import unicodedata
+from functools import cache
+from itertools import groupby
 
 from django import forms
 
@@ -16,6 +19,24 @@ def _nombrar(valores, limite=12):
     """«a», «b» y 3 más: suficiente para corregir sin volcar la columna en un mensaje."""
     texto = ", ".join(f"«{valor[:MAX_ETIQUETA]}»" for valor in valores[:limite])
     return texto + (f" y {len(valores) - limite} más" if len(valores) > limite else "")
+
+
+@cache
+def sin_asignar():
+    """Puntos de código que este Python no tiene asignados: pares «salto longitud» en hexadecimal.
+
+    estadistica.js no aplica NFC a esos puntos, que un navegador con un Unicode más nuevo podría componer. Sale
+    del Python que cuenta, sea cual sea su versión, y se calcula una vez por proceso.
+    """
+    pares, previo = [], 0
+    for libre, grupo in groupby(range(sys.maxunicode + 1), lambda punto: unicodedata.category(chr(punto)) == "Cn"):
+        if libre:
+            inicio = final = next(grupo)
+            for final in grupo:
+                pass
+            pares += inicio - previo, final - inicio
+            previo = final
+    return " ".join(f"{cifra:x}" for cifra in pares)
 
 
 class FrecuenciasForm(FormularioDeHoja):
@@ -35,6 +56,10 @@ class FrecuenciasForm(FormularioDeHoja):
                              widget=forms.Textarea(attrs={"rows": 5, "wrap": "off", "spellcheck": "false"}))
     decimal = forms.ChoiceField(label="Separador decimal", choices=(("punto", "Punto (2.5)"), ("coma", "Coma (2,5)")),
                                 initial="punto", required=False, widget=forms.RadioSelect)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["datos"].widget.attrs["data-sin-asignar"] = sin_asignar()
 
     def clean_datos(self):
         # Se mira antes de recortar: strip() se llevaría el tabulador que delata una celda vecina vacía.

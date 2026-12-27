@@ -1,6 +1,7 @@
 """Contrato de las etiquetas: docs/estadistica-entrada.md. Datos inventados."""
 
 import json
+import random
 import re
 import shutil
 import subprocess
@@ -16,6 +17,7 @@ from django.test import SimpleTestCase
 
 from backend.estadistica import MAX_NORMALIZABLE, normalizar_etiqueta, tabla_frecuencias
 from frontend.web.calculadora.exportacion import fuente, modelo
+from frontend.web.calculadora.forms_estadistica import FrecuenciasForm, sin_asignar
 from frontend.web.calculadora.resoluciones.almacen import almacen
 from frontend.web.calculadora.servicios_estadistica import MAX_ETIQUETA, MAX_OBSERVACIONES, texto_de
 from tests.test_estadistica_web import RUTA, HojaTests, archivo, errores
@@ -29,7 +31,13 @@ INVISIBLE = f" {ZWSP}{NBSP}{BOM}\u2003{ZWSP} "
 PROGRAMADORA = f"👩{ZWJ}💻"
 NODE = shutil.which("node")
 RUNNER = Path(__file__).with_name("estadistica_entrada_runner.mjs")
-SCRIPT = Path(__file__).parents[1] / "frontend/web/calculadora/static/calculadora/estadistica.js"
+# Lo que Unicode 16 iguala y 15.1 no (inventario de la auditoría): cada escritura larga y su forma compuesta.
+NUEVAS_COMPOSICIONES = [tuple("".join(chr(int(p, 16)) for p in lado.split()) for lado in par.split("=")) for par in (
+    "105D2 0307=105C9", "105DA 0307=105E4", "11382 113C9=11383", "11384 113BB=11385", "1138B 113C2=1138E",
+    "11390 113C9=11391", "113C2 113C2=113C5", "113C2 113B8=113C7", "113C2 113C9=113C8", "1611E 1611E=16121",
+    "1611E 16129=16122", "1611E 1611F=16123", "16129 1611F=16124", "1611E 16120=16125", "1611E 1611E 1611F=16126",
+    "1611E 16129 1611F=16127", "1611E 1611E 16120=16128", "16D67 16D67=16D68", "16D63 16D67=16D69",
+    "16D63 16D67 16D67=16D6A")]
 # Todo lo que Python o JavaScript consideran espacio, los dos invisibles del contrato y otros que no se quitan.
 BORDES = [chr(i) for i in range(0x3100) if chr(i).isspace() and chr(i) not in "\r\n"] + list(
     f"{ZWSP}{BOM}\x00\x07\x08\x1b\x7f\x9f\xad\u180e\u200c{ZWJ}\u200e\u2060")
@@ -233,34 +241,39 @@ class EntradaTests(HojaTests):
                 self.assertIn(esperado, errores(respuesta)["datos"])
 
 
-def sin_asignar():
-    """Los rangos sin asignar del Unicode de este Python, como «salto longitud» en base 36."""
-    def base36(n):
-        return (base36(n // 36) if n >= 36 else "") + "0123456789abcdefghijklmnopqrstuvwxyz"[n % 36]
-
-    libres = [i for i in range(sys.maxunicode + 1) if unicodedata.category(chr(i)) == "Cn"]
-    inicios = [i for i in libres if unicodedata.category(chr(i - 1)) != "Cn"]
-    finales = [i for i in libres if i == sys.maxunicode or unicodedata.category(chr(i + 1)) != "Cn"]
-    trozos, previo = [], 0
-    for inicio, final in zip(inicios, finales, strict=True):
-        trozos += [base36(inicio - previo), base36(final - inicio)]
-        previo = final
-    return " ".join(trozos)
+def rangos(dato):
+    """Los puntos de código que dice una lista de pares «salto longitud»."""
+    cifras = [int(cifra, 16) for cifra in dato.split()]
+    puntos, final = [], 0
+    for salto, largo in zip(cifras[::2], cifras[1::2], strict=True):
+        puntos += range(final + salto, final + salto + largo + 1)
+        final += salto + largo
+    return puntos
 
 
-class TablaUnicodeTests(SimpleTestCase):
-    def test_la_tabla_del_navegador_es_la_de_este_python(self):
-        # Si falla al cambiar de Python: copiar en estadistica.js lo que devuelve sin_asignar().
-        escrita = re.search(r'const SIN_ASIGNAR = "([0-9a-z ]+)";', SCRIPT.read_text(encoding="utf-8"))
-        self.assertEqual(escrita[1] if escrita else "", sin_asignar())
+def dato_del_cuadro():
+    """El data-sin-asignar tal como lo escribe el widget de verdad."""
+    return re.search(r'data-sin-asignar="([^"]*)"', str(FrecuenciasForm()["datos"]))[1]
+
+
+class BarrerasTests(HojaTests):
+    def test_la_lista_es_exactamente_lo_que_este_python_no_tiene_asignado(self):
+        libres = [i for i in range(sys.maxunicode + 1) if unicodedata.category(chr(i)) == "Cn"]
+        self.assertEqual(rangos(sin_asignar()), libres)
+
+    def test_viaja_en_el_cuadro_de_observaciones_y_se_calcula_una_vez(self):
+        self.assertEqual(dato_del_cuadro(), sin_asignar())
+        self.assertIs(sin_asignar(), sin_asignar())
+        self.assertEqual(self.cliente.get(RUTA).content.decode().count(f'data-sin-asignar="{sin_asignar()}"'), 1)
 
 
 @skipUnless(NODE, "Sin Node: no se puede ejecutar estadistica.js")
 class NavegadorTests(HojaTests):
     """El recuento y las fichas de estadistica.js leen cada línea como el servidor."""
 
-    def navegador(self, *casos):
-        proceso = subprocess.run([NODE, str(RUNNER)], input=json.dumps(casos), capture_output=True, encoding="utf-8", timeout=60)
+    def navegador(self, *casos, dato=...):
+        entrada = {"sinAsignar": dato_del_cuadro() if dato is ... else dato, "casos": casos}
+        proceso = subprocess.run([NODE, str(RUNNER)], input=json.dumps(entrada), capture_output=True, encoding="utf-8", timeout=60)
         self.assertEqual(proceso.returncode, 0, proceso.stderr)
         return json.loads(proceso.stdout)
 
@@ -289,17 +302,43 @@ class NavegadorTests(HojaTests):
 
 
     def test_lo_que_el_servidor_distingue_no_se_junta_en_el_navegador(self):
-        # U+105C9 se descompone desde Unicode 16; el servidor (15.1) no conoce ninguno de los dos.
-        pares = [("\U000105d2\u0307", "\U000105c9"), ("\U000105da\u0307", "\U000105e4"),
-                 ("\U00011382\U000113c9", "\U00011383"), ("\U0001611e\U0001611e", "\U00016121"),
-                 ("\U00016d67\U00016d67", "\U00016d69"), ("a\u0897\u0655", "a\u0655\u0897")]
+        # Se compara con la normalización del Python en uso: con uno más nuevo, cada par pasa a ser una sola ficha.
+        pares = NUEVAS_COMPOSICIONES + [("a\u0897\u0655", "a\u0655\u0897")]
         casos = [{"datos": f"{a}\n{b}\n", "pulsar": True} for a, b in pares]
         for par, visto in zip(pares, self.navegador(*casos), strict=True):
             with self.subTest(par=ascii(par)):
                 self.assertEqual(visto["fichas"], list(dict.fromkeys(map(normalizar_etiqueta, par))))
-                self.assertEqual(visto["restantes"], 0)
+                self.assertEqual((visto["restantes"], visto["aviso"]), (0, ""))
                 respuesta = self.calcular(list(par), "ordinal", escala=visto["escala"])
                 self.assertEqual(errores(respuesta), {})
+
+    def test_el_script_sigue_la_lista_que_recibe(self):
+        # Solo cambia el dato: se finge que la marca kana U+3099 no está asignada en el servidor.
+        real = unicodedata.category
+        sin_asignar.cache_clear()
+        self.addCleanup(sin_asignar.cache_clear)
+        with patch("unicodedata.category", lambda c: "Cn" if c == "\u3099" else real(c)):
+            recortada = sin_asignar()
+        caso = {"datos": "\u304b\u3099\n"}
+        self.assertEqual(self.navegador(caso, dato=recortada)[0]["fichas"], ["\u304b\u3099"])
+        sin_asignar.cache_clear()
+        self.assertEqual(self.navegador(caso)[0]["fichas"], ["\u304c"])
+
+    def test_sin_una_lista_entera_no_propone_orden_pero_sigue_contando(self):
+        entera = dato_del_cuadro()
+        casos = {"ausente": None, "vacía": "", "no es hexadecimal": "378 zz", "impar": entera + " 1", "truncada": entera[:-8],
+                 "pasa del final": entera + " 1 0", "desmesurada": "f" * 40 + " 1"}
+        datos = f"{SI_NFD}\n{ZWSP}\n{SI}\n"
+        for nombre, dato in casos.items():
+            with self.subTest(dato=nombre):
+                visto, vacio = self.navegador({"datos": datos, "pulsar": True}, {"datos": f"{ZWSP}\n"}, dato=dato)
+                self.assertEqual((visto["fichas"], visto["escala"], visto["rol"]), ([], "", "status"))
+                self.assertIn("Escribe el orden a mano", visto["aviso"])
+                self.assertEqual(visto["recuento"], "3 observaciones, 1 en blanco (dato ausente)")
+                self.assertEqual(vacio["aviso"], "")
+        # El orden escrito a mano lo sigue resolviendo el servidor.
+        respuesta = self.calcular(datos=datos, tipo="ordinal", escala=SI)
+        self.assertEqual(filas(respuesta.context["resultado"]), [(SI, 2)])
 
     def test_ningun_caracter_del_navegador_se_lee_distinto(self):
         # Cada punto de código que este Node conoce: su descomposición y junto a marcas que se reordenan.
@@ -312,9 +351,16 @@ class NavegadorTests(HojaTests):
                     if (s.normalize("NFC") !== s) salida.push(s);
             }
             process.stdout.write(JSON.stringify(salida));"""], capture_output=True, encoding="utf-8", check=True).stdout)
+        # Mezclas al azar, siempre las mismas: marcas de cualquier versión, emojis, espacios e invisibles.
+        azar = random.Random(15)
+        piezas = [*dict.fromkeys("".join(lado for par in NUEVAS_COMPOSICIONES for lado in par)),
+                  *"aAeEiIoOuUnNsqx01 \t\u0301\u0300\u0303\u0308\u030a\u0316\u0323\u0327\u093c\u094d\u1100\u1161\u11a8\u3099\u304b"
+                  "\u200b\ufeff\u00a0\u0085\u001c\u001f\u200d\ufe0f\u2126\u0340\u0344\u037e\u2000\ufb2c\U0001f469\U0001f4bb"
+                  "\U0001f3fd\U0001d158\U0001d165\u0897\u1acf"]
+        lineas += ["".join(azar.choices(piezas, k=azar.randint(1, 7))) for _ in range(20_000)]
         vistas = self.navegador(*({"datos": f"{linea}\n"} for linea in lineas))
         distintas = [ascii(linea) for linea, visto in zip(lineas, vistas, strict=True)
-                     if visto["fichas"] != [normalizar_etiqueta(linea)]]
+                     if visto["fichas"] != ([normalizar_etiqueta(linea)] if normalizar_etiqueta(linea) else [])]
         self.assertGreater(len(lineas), 2000)
         self.assertEqual(distintas, [])
 
