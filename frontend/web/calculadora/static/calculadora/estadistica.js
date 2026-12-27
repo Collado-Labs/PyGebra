@@ -255,7 +255,15 @@
         const marca = formulario.elements.marca.value;
         const clave = `pygebra-borrador-${marca}`;
         // De qué nota guardada parte el borrador: viaja con él, para que uno antiguo no pase por reciente al recuperarlo.
+        // Con ella van un número irrepetible por cada cambio y el propio texto: otra página de la pestaña puede descartar
+        // el borrador y escribir después lo mismo sobre la misma nota, y ese ya es otro.
         const origen = `${clave}-partida`;
+        const sello = () => {
+            const anotado = sessionStorage.getItem(origen) ?? "", [nota, edicion] = anotado.split("|");
+            // Sin sello, o si no es el de este texto (lo escribió otra versión o no cupo), no se sabe de qué nota parte.
+            return anotado === [nota, edicion, sessionStorage.getItem(clave)].join("|") ? anotado : null;
+        };
+        let mio = null; // el sello del último borrador que escribió o recuperó esta hoja
         const partida = formulario.elements.partida;
         let vigente = partida.value; // la de la nota que trae la hoja (texto.defaultValue)
         let porConfirmar = false; // se espera a saber cuál es la nota de verdad
@@ -265,7 +273,15 @@
         const archivado = valor => sessionStorage.getItem(rechazo)
             ? valor === texto.defaultValue : valor.trim() === texto.defaultValue.trim();
         const olvidar = () => { for (const nombre of [clave, rechazo, origen]) sessionStorage.removeItem(nombre); };
-        const apuntar = () => { sessionStorage.setItem(clave, texto.value); sessionStorage.setItem(origen, partida.value); };
+        const apuntar = () => {
+            sessionStorage.setItem(clave, texto.value);
+            mio = null;
+            try {
+                const nuevo = [partida.value, crypto.randomUUID(), texto.value].join("|");
+                sessionStorage.setItem(origen, nuevo);
+                mio = nuevo;
+            } catch { sessionStorage.removeItem(origen); } // queda el texto; «Guardar» comparará
+        };
         const recordar = () => {
             if (!marca) return;
             try {
@@ -296,9 +312,9 @@
                 // Esta hoja pudo esperar dormida en la caché de retroceso mientras otra página de la pestaña cambiaba,
                 // guardaba o descartaba el borrador. Si ya no es el que dejó esta, la respuesta no lo toca.
                 const anotado = sessionStorage.getItem(clave);
-                const propio = anotado === texto.value && (sessionStorage.getItem(origen) ?? "") === partida.value;
-                // La nota guardada es la que mostraba o muestra el cuadro: lo que se escriba encima parte de ella.
-                if (archivado(mostrado) || archivado(texto.value)) partida.value = vigente;
+                const propio = anotado === texto.value && mio !== null && sello() === mio;
+                // La nota guardada es la que muestra el cuadro, o la que mostraba al empezar este borrador: parte de ella.
+                if (archivado(texto.value) || propio && archivado(mostrado)) partida.value = vigente;
                 recuperado.hidden ||= texto.value === leida.nota;
                 otra.hidden = texto.value === leida.nota || partida.value === vigente;
                 if (texto.value !== mostrado) { if (propio) recordar(); return; }
@@ -333,7 +349,8 @@
                 sessionStorage.setItem(rechazo, "1");
             } else if (borrador !== null && !archivado(borrador)) {
                 texto.value = borrador;
-                partida.value = sessionStorage.getItem(origen) ?? "";
+                mio = sello();
+                partida.value = mio?.split("|")[0] ?? "";
                 recuperado.hidden = false;
                 otra.hidden = partida.value === vigente;
                 if (carga === "back_forward") confirmar(borrador);

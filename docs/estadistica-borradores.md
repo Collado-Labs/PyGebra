@@ -18,7 +18,8 @@ espacios y saltos. El recorte de los extremos solo se aplica a lo que sí se gua
   ficha y retira el borrador solo si es la misma ficha, ya tiene ese texto y nada cambió
   mientras respondía. Sin respuesta, con error o con otra nota, el borrador y su aviso se quedan.
 - Esa respuesta puede llegar tarde, cuando otra página de la pestaña ya escribió, guardó o descartó
-  un borrador. Entonces no lo cambia ni lo recupera.
+  un borrador. Entonces no lo cambia ni lo recupera, aunque el nuevo diga exactamente lo mismo: cada
+  cambio lleva su propio número.
 - Abrir o reabrir la ficha solo lee: nunca guarda. Recargar la página de rechazo es distinto: el
   navegador pide confirmar el reenvío y, si lo confirmas, envía otra vez ese texto.
   - Si el motivo sigue, lo rechaza de nuevo, sin devolverlo a la ficha si ya lo guardaste o
@@ -47,7 +48,8 @@ En esa página puedes editar la tuya, reemplazar la guardada o conservarla y des
 «Reemplazar» solo vale para la nota que la página enseñó: si llega otra mientras decides, vuelve a
 preguntar. Un envío sin partida, o con una que no coincide, también pregunta.
 
-El borrador guarda su partida. Uno recuperado, devuelto por un rechazo o repintado al aplicar
+El borrador guarda su partida. Si falta o no corresponde a ese texto (lo dejó otra versión o no cupo
+en el navegador), el texto se conserva y «Guardar» pregunta. Uno recuperado, devuelto por un rechazo o repintado al aplicar
 colores sigue siendo antiguo si la nota cambió: la hoja lo dice y «Guardar» compara. Salir de la
 comparación no decide nada. Los colores no cuentan como otra nota y se guardan aparte.
 
