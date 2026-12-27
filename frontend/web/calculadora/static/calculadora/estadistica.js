@@ -10,14 +10,54 @@
         const fichas = document.querySelector("[data-fichas]");
         const escala = document.querySelector("#id_escala");
         const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+        // Como normalizar_etiqueta en el servidor. Los espacios de los dos lenguajes no coinciden: aquí \s
+        // no incluye U+001C a U+001F ni U+0085, y sí incluye U+FEFF.
+        const borde = /[\s\x1c-\x1f\x85\u200b]/;
+        // Puntos de código que el Python del servidor no tiene asignados, en pares «salto longitud» hexadecimales
+        // (sin_asignar() en forms_estadistica.py). Un navegador con un Unicode más nuevo podría componerlos o
+        // reordenarlos y el servidor no, así que NFC no los toca. Sin la lista entera no se normaliza nada.
+        const barreras = (dato = "") => {
+            if (!/^[0-9a-f]+( [0-9a-f]+)*$/.test(dato)) return null;
+            const cifras = dato.split(" ").map(cifra => parseInt(cifra, 16));
+            let punto = 0, clase = "";
+            for (let i = 0; i < cifras.length; i += 2) {
+                const inicio = punto += cifras[i];
+                clase += `\\u{${inicio.toString(16)}}-\\u{${(punto += cifras[i + 1]).toString(16)}}`;
+            }
+            // U+10FFFF no se asignará nunca: una lista entera termina justo ahí.
+            return punto === 0x10ffff ? new RegExp(`([${clase}]+)`, "u") : null;
+        };
+        const sinAsignar = barreras(datos.dataset.sinAsignar);
+        if (!sinAsignar) {
+            const aviso = document.createElement("span");
+            aviso.className = "field-help";
+            aviso.textContent = "No se pueden proponer las categorías. Escribe el orden a mano, una por línea.";
+            fichas.setAttribute("role", "status");
+            fichas.replaceChildren(aviso);
+        }
+        const etiqueta = linea => {
+            let inicio = 0, fin = linea.length;
+            while (inicio < fin && borde.test(linea[inicio])) inicio += 1;
+            while (fin > inicio && borde.test(linea[fin - 1])) fin -= 1;
+            const limpia = linea.slice(inicio, fin);
+            // El servidor cuenta caracteres, no unidades UTF-16, y rechaza lo que pasa de 4000.
+            if (!sinAsignar || [...limpia].length > 4000) return limpia;
+            // Las posiciones impares del corte son las que no se conocen: NFC no las toca ni las cruza.
+            return limpia.split(sinAsignar).map((parte, i) => i % 2 ? parte : parte.normalize("NFC")).join("");
+        };
         // La misma lectura que el servidor: el último salto termina la línea, no añade otra vacía.
         const celdas = texto => {
             const lineas = texto.split("\n");
             if (lineas.at(-1) === "") lineas.pop();
-            return lineas.map(linea => linea.trim());
+            return lineas.map(etiqueta);
         };
         const desplazar = () => { numeros.scrollTop = datos.scrollTop; };
         function ordenar(valores) {
+            // Sin la lista no se sabe qué junta el servidor: mejor no proponer un orden que rechace.
+            if (!sinAsignar) {
+                fichas.hidden = !valores.some(Boolean);
+                return;
+            }
             const puestos = new Set(celdas(escala.value));
             const faltan = [...new Set(valores)].filter(valor => valor && !puestos.has(valor));
             fichas.replaceChildren();
@@ -206,30 +246,73 @@
     const formulario = document.querySelector("[data-interpretacion]");
     if (formulario) {
         const texto = formulario.elements.interpretacion;
+        // El servidor marca el texto que no está en el cuaderno (envío rechazado): su valor inicial no es lo archivado.
+        let pendiente = texto.hasAttribute("data-pendiente");
         let enviado = false;
-        // Aplicar colores no envía el texto: la advertencia de salida sigue en pie.
-        formulario.addEventListener("submit", event => { if (!event.defaultPrevented) enviado = true; });
         window.addEventListener("pageshow", () => { enviado = false; });
 
         // El borrador vive solo en esta pestaña: sobrevive a ir a exportar y volver, sin guardarse en el cuaderno.
         // La marca, no el número: el número de una ficha borrada vuelve a usarse.
         const marca = formulario.elements.marca.value;
         const clave = `pygebra-borrador-${marca}`;
+        // Tras un rechazo, hasta los espacios cuentan; si no, lo guardado es el texto recortado.
+        const rechazo = `${clave}-rechazado`;
+        const archivado = valor => sessionStorage.getItem(rechazo)
+            ? valor === texto.defaultValue : valor.trim() === texto.defaultValue.trim();
+        const olvidar = () => { sessionStorage.removeItem(clave); sessionStorage.removeItem(rechazo); };
         const recordar = () => {
             if (!marca) return;
             try {
-                if (texto.value.trim() === texto.defaultValue.trim()) sessionStorage.removeItem(clave);
+                if (!pendiente && archivado(texto.value)) olvidar();
                 else sessionStorage.setItem(clave, texto.value);
             } catch { /* sin almacenamiento, queda el aviso al salir */ }
         };
         texto.addEventListener("input", recordar);
+        // La nota que hoy tiene esa ficha; null si no se puede confirmar, por ejemplo si otra heredó su número.
+        const notaVigente = async () => {
+            const direccion = `${formulario.getAttribute("action")}?resolucion=${formulario.elements.resolucion.value}`;
+            const respuesta = await fetch(direccion, { cache: "no-store" });
+            if (!respuesta.ok) return null;
+            const hoja = new DOMParser().parseFromString(await respuesta.text(), "text/html").querySelector("[data-interpretacion]");
+            return hoja?.elements.marca.value === marca ? hoja.elements.interpretacion.value : null;
+        };
+        // Aplicar colores no envía el texto: la advertencia de salida sigue en pie.
+        formulario.addEventListener("submit", event => {
+            if (event.defaultPrevented) return;
+            enviado = true;
+            try { sessionStorage.removeItem(rechazo); } catch { /* ídem */ }
+        });
         try {
             const borrador = marca ? sessionStorage.getItem(clave) : null;
-            if (borrador !== null && borrador.trim() !== texto.defaultValue.trim()) {
+            const carga = performance.getEntriesByType("navigation")[0]?.type ?? "navigate";
+            // Una página de rechazo recién llegada trae el último texto. Si es la de antes (atrás o
+            // recargar), no pisa un borrador más nuevo ni resucita uno ya guardado o descartado.
+            if (marca && pendiente && (carga === "navigate" || (carga === "reload" && (borrador === null || borrador === texto.value)))) {
+                sessionStorage.setItem(clave, texto.value);
+                sessionStorage.setItem(rechazo, "1");
+            } else if (borrador !== null && !archivado(borrador)) {
                 texto.value = borrador;
-                formulario.querySelector("[data-borrador]").hidden = false;
-            } else sessionStorage.removeItem(clave);
+                const nota = formulario.querySelector("[data-borrador]");
+                nota.hidden = false;
+                // «Atrás» puede repintar una hoja anterior al guardado. Sin respuesta, quedan borrador y aviso.
+                if (carga === "back_forward") notaVigente().then(vigente => {
+                    if (vigente === null) return;
+                    texto.defaultValue = vigente; // desde aquí, el aviso y «salir» comparan con la nota de verdad
+                    nota.hidden = texto.value === vigente;
+                    // Solo se borra si todo sigue como al preguntar: lo escrito, enviado o descartado después manda.
+                    if (enviado || texto.value !== borrador || sessionStorage.getItem(clave) !== borrador || !archivado(borrador)) return;
+                    pendiente = false;
+                    texto.value = vigente;
+                    nota.hidden = true;
+                    olvidar();
+                }).catch(() => { /* ídem */ });
+            } else if (!pendiente) olvidar();
         } catch { /* ídem */ }
+        document.querySelector("[data-descartar]")?.addEventListener("click", event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey) return; // se abre aparte: aquí no se sale
+            try { olvidar(); } catch { /* ídem */ }
+            enviado = true;
+        });
         // Sin JavaScript el enlace abre otra pestaña para no perder el texto; con borrador guardado no hace falta.
         document.addEventListener("click", event => {
             const enlace = event.target.closest?.("[data-exportar-guardado]");
@@ -239,7 +322,10 @@
             enviado = true;
         });
         window.addEventListener("beforeunload", event => {
-            if (!enviado && texto.value !== texto.defaultValue) event.preventDefault();
+            if (!enviado && (pendiente || texto.value !== texto.defaultValue)) event.preventDefault();
         });
+    } else if (document.querySelector("#id_interpretacion[data-pendiente]")) {
+        // Texto rechazado sin ficha a la que volver: solo queda copiarlo antes de salir.
+        window.addEventListener("beforeunload", event => event.preventDefault());
     }
 })();
