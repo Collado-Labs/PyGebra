@@ -360,12 +360,14 @@ def _creado(fecha):
 def fuente(modelo, opciones):
     """La fuente ``documento.typ`` completa: la cabecera con los metadatos y un bloque por línea."""
     meta = modelo["meta"]
+    # El índice lista secciones y ejercicios (niveles 1 y 2 de la plantilla): sin ninguno, ni rótulo ni salto.
+    hay_entradas = any(b["tipo"] in ("seccion", "ejercicio") for b in modelo["bloques"])
     argumentos = {
         "titulo": cadena(meta["titulo"]), "autor": cadena(meta.get("autor") or ""),
         "institucion": cadena(meta.get("institucion") or ""), "fecha": cadena(meta.get("fecha") or ""),
         "ejercicios": str(int(meta["ejercicios"])), "resoluciones": str(int(meta["resoluciones"])),
         "papel": cadena(PAPELES[opciones.papel]), "diseno": cadena(opciones.diseno), "nivel": cadena(opciones.nivel),
-        "portada": "true" if opciones.portada else "false", "indice": "true" if opciones.indice else "false",
+        "portada": "true" if opciones.portada else "false", "indice": _logico(opciones.indice and hay_entradas),
         "creado": _creado(meta.get("fecha") or ""),
     }
     cabecera = ('#import "plantilla.typ": *\n#show: documento.with('
