@@ -144,7 +144,9 @@ def _guardar_apariencia(request):
 
 def _interpretar(request):
     """Guarda el texto en la resolución ya archivada; si no se puede, lo devuelve para no perderlo."""
-    texto = request.POST.get("interpretacion", "").replace("\r\n", "\n").strip()
+    # Se archiva recortado; si se rechaza, vuelve a la pantalla tal como se escribió.
+    escrito = request.POST.get("interpretacion", "").replace("\r\n", "\n")
+    texto = escrito.strip()
     identificador, marca = request.POST.get("resolucion", ""), request.POST.get("marca", "")
     error, solo_texto = "", False
     # SQLite guarda enteros de 64 bits: un número más largo no es de ninguna resolución.
@@ -167,7 +169,7 @@ def _interpretar(request):
         except (AlmacenNoDisponible, CuadernoLleno):
             error = "El cuaderno no está disponible en este momento. Tu texto sigue aquí: vuelve a intentarlo."
     return _hoja(request, FrecuenciasForm(), interpretacion_pendiente={
-        "error": error, "texto": texto, "id": identificador, "marca": marca, "solo_texto": solo_texto})
+        "error": error, "texto": escrito, "id": identificador, "marca": marca, "solo_texto": solo_texto})
 
 
 def _hoja(request, form, *, csv=None, datos=None, sugerido="", **contexto):
