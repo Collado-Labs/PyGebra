@@ -3,9 +3,9 @@
 // borrador de la pestaña (sessionStorage) y el aviso al salir. Lo usa tests/test_estadistica_borrador.py.
 import fs from "node:fs";
 import vm from "node:vm";
-import { webcrypto as crypto } from "node:crypto";
+import { webcrypto } from "node:crypto";
 
-const { almacen, vigente, ...primera } = JSON.parse(fs.readFileSync(0, "utf8"));
+const { almacen, vigente, sin_uuid, ...primera } = JSON.parse(fs.readFileSync(0, "utf8"));
 const codigo = fs.readFileSync(new URL("../frontend/web/calculadora/static/calculadora/estadistica.js", import.meta.url), "utf8");
 
 function nodo(propiedades = {}) {
@@ -20,6 +20,7 @@ function nodo(propiedades = {}) {
     }, propiedades);
 }
 
+const crypto = sin_uuid ? {} : webcrypto; // «randomUUID» no existe fuera de un contexto seguro
 let sinSitio = null; // final de las claves que ya no caben: escribirlas falla, como con la cuota llena
 const sessionStorage = {
     get length() { return Object.keys(almacen).length; },

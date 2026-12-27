@@ -74,12 +74,12 @@ class BorradorTests(HojaTests):
         super().setUp()
         self.pestana = {}  # sessionStorage: dura lo que la pestaña
 
-    def cargar(self, respuesta, *acciones, tipo="navigate", servidor=None):
+    def cargar(self, respuesta, *acciones, tipo="navigate", servidor=None, sin_uuid=False):
         """Carga esa página en la pestaña. ``servidor`` es lo que respondería si la hoja vuelve a preguntar (None:
         sin red; «nunca»: no llega); las ``acciones`` ocurren antes de que llegue."""
         vigente = servidor if servidor in (None, "nunca") else leer(servidor) | {"ok": servidor.status_code < 400}
         entrada = {"hoja": leer(respuesta), "almacen": self.pestana, "tipo": tipo, "acciones": list(acciones),
-                   "vigente": vigente}
+                   "vigente": vigente, "sin_uuid": sin_uuid}
         proceso = subprocess.run([NODE, str(RUNNER)], input=json.dumps(entrada), capture_output=True, encoding="utf-8", timeout=60)
         self.assertEqual(proceso.returncode, 0, proceso.stderr)
         salida = json.loads(proceso.stdout)
@@ -515,13 +515,18 @@ class BorradorTests(HojaTests):
 
     def test_un_sello_ausente_ajeno_o_de_otra_version_conserva_el_texto_y_pregunta(self):
         clave = "pygebra-borrador-{}".format
-        vigente = "{partida}|11111111-1111-4111-8111-111111111111|{texto}".format
-        casos = {  # lo que hay en «-partida» junto a un borrador que dice «Mío | 👩‍🔬»
+        texto, edicion = "Mío | 👩‍🔬", "11111111-1111-4111-8111-111111111111"
+        casos = {  # lo que hay en «-partida» junto a ese borrador
             "sin sello, como en F3": lambda partida: None,
             "solo la huella, como en R1 y R2": lambda partida: partida,
-            "de otro texto": lambda partida: vigente(partida=partida, texto="Mío"),
-            "cortado": lambda partida: vigente(partida=partida, texto="Mío | 👩‍🔬")[:-1],
-            "sin edición": lambda partida: f"{partida}||Mío | 👩‍🔬x",
+            "de otro texto": lambda partida: f"{partida}|{edicion}|Mío",
+            "de otro texto con el mismo final": lambda partida: f"{partida}|{edicion}|Otro, {texto}",
+            "sin edición": lambda partida: f"{partida}||{texto}",
+            "edición cortada": lambda partida: f"{partida}|{edicion[:-1]}|{texto}",
+            "edición que no es un UUID": lambda partida: f"{partida}|1|{texto}",
+            "huella cortada": lambda partida: f"{partida[:-1]}|{edicion}|{texto}",
+            "huella que no lo es": lambda partida: f"ninguna|{edicion}|{texto}",
+            "sin edición ni texto": lambda partida: f"{partida}|",
             "vacío": lambda partida: "",
         }
         for nombre, poner in casos.items():
@@ -531,16 +536,41 @@ class BorradorTests(HojaTests):
                 hoja = self.abrir(identificador)
                 marca, partida = (leer(hoja)[c] for c in ("marca", "partida"))
                 sello = poner(partida)
-                dejado = {clave(marca): "Mío | 👩‍🔬"} | ({} if sello is None else {clave(marca) + "-partida": sello})
+                dejado = {clave(marca): texto} | ({} if sello is None else {clave(marca) + "-partida": sello})
                 # Volver y recibir la respuesta no lo adopta, tampoco si la nota guardada es ese mismo texto.
-                self.cliente.post(RUTA, envio(identificador, "Mío | 👩‍🔬"))
+                self.cliente.post(RUTA, envio(identificador, texto))
                 self.pestana = dict(dejado)
                 self.cargar(hoja, tipo="back_forward", servidor=self.abrir(identificador))
                 self.assertEqual(self.pestana, dejado)
                 self.cliente.post(RUTA, envio(identificador, "De otra ventana"))
-                self.assertEqual(self.cargar(self.abrir(identificador)), {"valor": "Mío | 👩‍🔬", "recuperado": True, "advierte": True})
+                self.assertEqual(self.cargar(self.abrir(identificador)), {"valor": texto, "recuperado": True, "advierte": True})
                 self.assertEqual((self.pestana, self.partida, self.otra), (dejado, "", True))
-                self.assert_pregunta(self.enviar(identificador, texto="Mío | 👩‍🔬"), "De otra ventana", "Mío | 👩‍🔬")
+                self.assert_pregunta(self.enviar(identificador, texto=texto), "De otra ventana", texto)
+                # Seguir escribiendo le pone sello, pero sigue sin saberse de qué nota parte.
+                self.cargar(self.abrir(identificador), ["escribir", texto + "."])
+                self.cargar(self.abrir(identificador))
+                self.assertEqual((self.borradores(), self.partida, self.otra), ([texto + "."], "", True))
+
+    def test_un_sello_entero_conserva_su_partida_con_barras_en_el_texto(self):
+        for texto in ("a|b||c|", "|", "||" + "0" * 64 + "|"):
+            with self.subTest(texto=texto):
+                self.pestana = {}
+                almacen().eliminar([f["id"] for f in almacen().listar()])
+                identificador = self.ficha()
+                self.cargar(self.abrir(identificador), ["escribir", texto])
+                self.assert_recuperado(identificador, texto)
+                self.assertEqual((self.partida, self.otra), (leer(self.abrir(identificador))["partida"], False))
+
+    def test_sin_uuid_el_borrador_se_guarda_y_la_partida_no_se_da_por_conocida(self):
+        identificador = self.ficha()
+        hoja = self.abrir(identificador)
+        self.cargar(hoja, ["escribir", "Mi borrador"], sin_uuid=True)
+        self.assertEqual((list(self.pestana.values()), self.borradores()), (["Mi borrador"], ["Mi borrador"]))
+        self.cliente.post(RUTA, envio(identificador, "Mi borrador"))
+        self.cargar(hoja, ["escribir", "Ampliado"], tipo="back_forward", servidor=self.abrir(identificador), sin_uuid=True)
+        self.assertEqual((self.borradores(), self.otra), (["Ampliado"], True))
+        self.assertTrue(self.cargar(self.abrir(identificador))["recuperado"])
+        self.assertEqual((self.partida, self.otra), ("", True))
 
     def test_sin_sitio_en_la_pestana_no_se_mezclan_dos_borradores(self):
         for falla, queda, conocida in (("-partida", "Segundo", False), ("", "Primero", True)):

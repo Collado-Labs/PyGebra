@@ -259,9 +259,11 @@
         // el borrador y escribir después lo mismo sobre la misma nota, y ese ya es otro.
         const origen = `${clave}-partida`;
         const sello = () => {
-            const anotado = sessionStorage.getItem(origen) ?? "", [nota, edicion] = anotado.split("|");
-            // Sin sello, o si no es el de este texto (lo escribió otra versión o no cupo), no se sabe de qué nota parte.
-            return anotado === [nota, edicion, sessionStorage.getItem(clave)].join("|") ? anotado : null;
+            // Huella (vacía si no se sabe), número y texto. Si falta, está mal formado o es de otro texto (lo escribió otra
+            // versión o no cupo), no se sabe de qué nota parte ni quién lo escribió.
+            const anotado = sessionStorage.getItem(origen) ?? "";
+            const inicio = /^([0-9a-f]{64})?\|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\|/.exec(anotado)?.[0];
+            return inicio && anotado.slice(inicio.length) === sessionStorage.getItem(clave) ? anotado : null;
         };
         let mio = null; // el sello del último borrador que escribió o recuperó esta hoja
         const partida = formulario.elements.partida;
