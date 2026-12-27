@@ -17,6 +17,8 @@ espacios y saltos. El recorte de los extremos solo se aplica a lo que sí se gua
 - «Atrás» puede repintar la hoja de antes de guardar. La hoja vuelve a pedir la nota de la
   ficha y retira el borrador solo si es la misma ficha, ya tiene ese texto y nada cambió
   mientras respondía. Sin respuesta, con error o con otra nota, el borrador y su aviso se quedan.
+- Esa respuesta puede llegar tarde, cuando otra página de la pestaña ya escribió, guardó o descartó
+  un borrador. Entonces no lo cambia ni lo recupera.
 - Recargar la página de rechazo confirmando el reenvío repite el rechazo y muestra otra vez ese
   texto, pero no lo devuelve a la ficha si ya lo guardaste o descartaste.
 - Mientras la hoja espera la nota de la ficha, todo lo que escribas queda como borrador, aunque
@@ -61,6 +63,8 @@ no recargó y guardas de nuevo, puede preguntar por la nota que acabas de guarda
 - Si la ficha se eliminó, el texto solo vive en la página de rechazo: cópialo antes de salir.
 - El borrador dura lo que la pestaña. Si el navegador no permite guardarlo, queda el aviso al
   salir.
+- La pestaña guarda un solo borrador por ficha: vale lo último que escribas, aunque sea en una hoja
+  anterior a la que volviste.
 - Si otra ventana guarda otra nota y después alguien repone la que tú leíste, no se avisa: al
   guardar hay exactamente el texto del que partiste, y el intermedio ya lo quitó quien lo repuso.
 - Sin borrador, «Atrás» puede mostrar la hoja con la nota de antes y sin aviso. Si escribes ahí,

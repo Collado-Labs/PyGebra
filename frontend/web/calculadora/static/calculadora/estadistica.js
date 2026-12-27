@@ -259,6 +259,7 @@
         const partida = formulario.elements.partida;
         let vigente = partida.value; // la de la nota que trae la hoja (texto.defaultValue)
         let porConfirmar = false; // se espera a saber cuál es la nota de verdad
+        let consulta = 0; // solo cuenta la respuesta a la última
         // Tras un rechazo, hasta los espacios cuentan; si no, lo guardado es el texto recortado.
         const rechazo = `${clave}-rechazado`;
         const archivado = valor => sessionStorage.getItem(rechazo)
@@ -286,19 +287,23 @@
         // «Atrás» puede mostrar una hoja anterior al guardado. Sin respuesta, quedan borrador y aviso.
         const confirmar = mostrado => {
             porConfirmar = true;
+            const turno = ++consulta;
             notaVigente().then(leida => {
-                if (leida === null) return;
+                if (leida === null || turno !== consulta || enviado) return; // lo enviado o descartado después manda
                 porConfirmar = false;
                 texto.defaultValue = leida.nota; // desde aquí, el aviso y «salir» comparan con la nota de verdad
                 vigente = leida.partida;
-                // La nota guardada es la que mostraba el cuadro: lo que se escriba o se haya escrito encima parte de ella.
-                if (archivado(mostrado)) partida.value = vigente;
+                // Esta hoja pudo esperar dormida en la caché de retroceso mientras otra página de la pestaña cambiaba,
+                // guardaba o descartaba el borrador. Si ya no es el que dejó esta, la respuesta no lo toca.
+                const anotado = sessionStorage.getItem(clave);
+                const propio = anotado === texto.value && (sessionStorage.getItem(origen) ?? "") === partida.value;
+                // La nota guardada es la que mostraba o muestra el cuadro: lo que se escriba encima parte de ella.
+                if (archivado(mostrado) || archivado(texto.value)) partida.value = vigente;
                 recuperado.hidden ||= texto.value === leida.nota;
                 otra.hidden = texto.value === leida.nota || partida.value === vigente;
-                if (enviado) return; // lo enviado o descartado después manda
-                if (texto.value !== mostrado) { recordar(); return; }
+                if (texto.value !== mostrado) { if (propio) recordar(); return; }
                 // Solo se borra si todo sigue como al preguntar.
-                if ((sessionStorage.getItem(clave) ?? mostrado) !== mostrado || !archivado(mostrado)) return;
+                if (anotado !== null && !propio || !archivado(mostrado)) return;
                 pendiente = false;
                 texto.value = leida.nota;
                 recuperado.hidden = true;
