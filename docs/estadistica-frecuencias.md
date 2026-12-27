@@ -36,6 +36,10 @@ local y el escritorio. La consola todavía no la incluye.
    a un ejercicio desde esa página: «Exportar PDF», «Guardar y preparar PDF» y «Añadir» avisan
    de que está desactualizada.
 
+   Si otra ventana guardó una interpretación distinta después de que abrieras la hoja, «Guardar» no
+   la sustituye: muestra las dos y decides cuál se queda. Los detalles están en
+   [Borradores de la interpretación](estadistica-borradores.md#dos-ventanas-sobre-la-misma-tabla).
+
 ### Qué cuenta como dato
 
 - Un tabulador indica un rango de varias columnas, aunque las celdas vecinas estén vacías: la

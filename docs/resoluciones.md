@@ -374,7 +374,9 @@ Dos campos opcionales cubren lo que no es un cálculo puro:
 - `editables` nombra las claves del resultado que la persona decide **después** de calcular, como
   su interpretación o los colores de una gráfica. `Almacen.editar_resultado(id, ruta, cambios)`
   las cambia en la misma resolución sin tocar lo calculado ni la huella. Repetir el cálculo las
-  recupera.
+  recupera. Si lo que cambia es un texto que la persona leyó antes de escribir, pasa también
+  `partida={clave: huella}` (`contrato.huella_texto`): si el guardado ya es otro, lanza
+  `EdicionPosterior` y no cambia nada. La `marca` dice qué ficha es; la partida, qué texto tenía.
 
 Si cambia la forma o el significado del resultado archivado, sube el `esquema` de la
 herramienta. Los documentos anteriores sin lector se abren con su entrada y ofrecen

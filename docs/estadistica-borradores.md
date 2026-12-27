@@ -17,28 +17,66 @@ espacios y saltos. El recorte de los extremos solo se aplica a lo que sí se gua
 - «Atrás» puede repintar la hoja de antes de guardar. La hoja vuelve a pedir la nota de la
   ficha y retira el borrador solo si es la misma ficha, ya tiene ese texto y nada cambió
   mientras respondía. Sin respuesta, con error o con otra nota, el borrador y su aviso se quedan.
+- Recargar la página de rechazo confirmando el reenvío repite el rechazo y muestra otra vez ese
+  texto, pero no lo devuelve a la ficha si ya lo guardaste o descartaste.
+- Mientras la hoja espera la nota de la ficha, todo lo que escribas queda como borrador, aunque
+  coincida con el texto antiguo.
 
 El borrador pertenece a la marca de la ficha, no a su número: una ficha nueva con el mismo
 número, aunque repita la pregunta y los datos, no lo recibe.
 
+## Dos ventanas sobre la misma tabla
+
+La marca dice de qué ficha es un texto; no dice sobre qué nota se escribió. Por eso la hoja lleva
+además la **partida**: la huella (SHA-256) de la interpretación guardada que mostraba al empezar.
+Al guardar, el almacén la compara con la que hay, en la misma transacción que escribe:
+
+| Lo guardado ahora | Resultado |
+|---|---|
+| Es la nota de partida | Se guarda |
+| Ya es el texto que envías | Se da por guardado: repetir un envío no es un conflicto |
+| Es otra nota, también si está vacía | No se guarda nada y la página muestra las dos |
+
+En esa página puedes editar la tuya, reemplazar la guardada o conservarla y descartar la tuya.
+«Reemplazar» solo vale para la nota que la página enseñó: si llega otra mientras decides, vuelve a
+preguntar. Un envío sin partida, o con una que no coincide, también pregunta.
+
+El borrador guarda su partida. Uno recuperado, devuelto por un rechazo o repintado al aplicar
+colores sigue siendo antiguo si la nota cambió: la hoja lo dice y «Guardar» compara. Salir de la
+comparación no decide nada. Los colores no cuentan como otra nota y se guardan aparte.
+
+Se compara el texto y no una fecha ni un contador. La fecha de uso solo distingue segundos y
+cambia también con los colores. Un contador obligaría a cambiar los documentos y no vería lo que
+guarde una compilación que no lo lleve. Así, el documento queda igual que antes y v0.22.0 abre el
+cuaderno sin diferencias.
+
 ## Sin JavaScript
 
-El rechazo devuelve el texto en el mismo cuadro. No hay borrador de pestaña ni aviso al salir.
+El rechazo devuelve el texto en el mismo cuadro. No hay borrador de pestaña ni aviso al salir. La
+comparación de las dos notas funciona igual. Si guardas, vuelves atrás a una hoja que el navegador
+no recargó y guardas de nuevo, puede preguntar por la nota que acabas de guardar tú.
 
 ## Límites
 
 - Si la ficha se eliminó, el texto solo vive en la página de rechazo: cópialo antes de salir.
 - El borrador dura lo que la pestaña. Si el navegador no permite guardarlo, queda el aviso al
   salir.
-- Dos ventanas sobre la misma ficha no se comparan: un borrador recuperado puede cubrir una
-  nota que otra ventana guardó después, y guardarlo la sustituye.
+- Si otra ventana guarda otra nota y después alguien repone la que tú leíste, no se avisa: al
+  guardar hay exactamente el texto del que partiste, y el intermedio ya lo quitó quien lo repuso.
+- Sin borrador, «Atrás» puede mostrar la hoja con la nota de antes y sin aviso. Si escribes ahí,
+  «Guardar» compara.
+- Solo compara esta versión. Una compilación de desarrollo anterior puede sustituir una nota sin
+  avisar, aunque lo que guarde sí se nota aquí. La v0.22.0 publicada no tiene Estadística y no edita
+  notas.
+- Los colores no se comparan: vale el último cambio.
 
 ## Pruebas
 
 ```bash
-uv run --locked python -m unittest tests.test_estadistica_borrador
+uv run --locked python -m unittest tests.test_estadistica_borrador tests.test_estadistica_concurrencia
 ```
 
-Piden las páginas a Django y ejecutan `estadistica.js` en Node sobre un DOM mínimo
-(`tests/estadistica_borrador_runner.mjs`). No sustituyen la comprobación en un navegador de
-los avisos al salir ni de la caché de retroceso.
+La primera pide las páginas a Django y ejecuta `estadistica.js` en Node sobre un DOM mínimo
+(`tests/estadistica_borrador_runner.mjs`). La segunda usa dos sesiones que envían lo que enviaría cada
+página sin JavaScript, también a la vez y sobre conexiones distintas de SQLite. No sustituyen la
+comprobación en un navegador de los avisos al salir ni de la caché de retroceso.
