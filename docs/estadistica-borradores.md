@@ -19,8 +19,12 @@ espacios y saltos. El recorte de los extremos solo se aplica a lo que sí se gua
   mientras respondía. Sin respuesta, con error o con otra nota, el borrador y su aviso se quedan.
 - Esa respuesta puede llegar tarde, cuando otra página de la pestaña ya escribió, guardó o descartó
   un borrador. Entonces no lo cambia ni lo recupera.
-- Recargar la página de rechazo confirmando el reenvío repite el rechazo y muestra otra vez ese
-  texto, pero no lo devuelve a la ficha si ya lo guardaste o descartaste.
+- Abrir o reabrir la ficha solo lee: nunca guarda. Recargar la página de rechazo es distinto: el
+  navegador pide confirmar el reenvío y, si lo confirmas, envía otra vez ese texto.
+  - Si el motivo sigue, lo rechaza de nuevo, sin devolverlo a la ficha si ya lo guardaste o
+    descartaste.
+  - Si el cuaderno estaba ocupado y ya está libre, **lo guarda**, aunque lo hubieras descartado. Si
+    la nota cambió entretanto, muestra las dos.
 - Mientras la hoja espera la nota de la ficha, todo lo que escribas queda como borrador, aunque
   coincida con el texto antiguo.
 
