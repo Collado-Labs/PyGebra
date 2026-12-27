@@ -24,14 +24,19 @@ function nodo(propiedades = {}) {
     }, propiedades);
 }
 
+// Una sola carga de la página: cada caso es volver a escribir en los dos cuadros.
+const fichas = nodo();
+const presentes = {
+    "#id_datos": nodo({ value: "", scrollTop: 0 }), "#id_escala": nodo({ value: "" }),
+    "[data-numeros]": nodo(), "[data-recuento]": nodo(), "[data-fichas]": fichas,
+};
+const document = nodo({ querySelector: selector => presentes[selector] ?? null, createElement: () => nodo() });
+vm.runInNewContext(codigo, { document, window: nodo(), Event });
+
 const salida = casos.map(({ datos, escala = "", pulsar = false }) => {
-    const fichas = nodo();
-    const presentes = {
-        "#id_datos": nodo({ value: datos, scrollTop: 0 }), "#id_escala": nodo({ value: escala }),
-        "[data-numeros]": nodo(), "[data-recuento]": nodo(), "[data-fichas]": fichas,
-    };
-    const document = nodo({ querySelector: selector => presentes[selector] ?? null, createElement: () => nodo() });
-    vm.runInNewContext(codigo, { document, window: nodo(), Event });
+    presentes["#id_datos"].value = datos;
+    presentes["#id_escala"].value = escala;
+    presentes["#id_datos"].dispatchEvent(new Event("input"));
     const botones = () => fichas.hidden ? [] : fichas.hijos.filter(hijo => hijo.className === "estadistica-ficha");
     const ofrecidas = botones().map(boton => boton.textContent);
     // Como la persona: se añade la primera ficha hasta que no quede ninguna.

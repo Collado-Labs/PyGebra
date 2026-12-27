@@ -9,7 +9,7 @@ Cada observación y cada categoría de la escala pasan por
 que se escriban, se peguen o vengan de una columna de un CSV, y la vista previa
 del CSV muestra ya el resultado. El recuento bajo «Observaciones» y las fichas
 para ordenar de [estadistica.js](../frontend/web/calculadora/static/calculadora/estadistica.js)
-leen las líneas igual.
+leen las líneas igual, con la salvedad de [Versiones de Unicode](#versiones-de-unicode).
 
 1. El texto se normaliza a Unicode NFC: «Sí» compuesto y descompuesto son la
    misma categoría.
@@ -28,6 +28,27 @@ En una variable numérica el valor se lee después de este recorte, con el mismo
 lector de números de antes. El separador decimal, los límites de tamaño y el
 rechazo de tabuladores y caracteres de control no cambian; el máximo de 80
 caracteres se mide sobre la etiqueta ya normalizada.
+
+Un invisible no esconde una celda mal cortada. Si al quitar solo los espacios de
+los lados una celda importada conserva un tabulador o un salto de línea dentro
+(por ejemplo, U+200B, tabulador y `B`), no se recorta más y se rechaza igual que
+escrita a mano. En un archivo separado por tabuladores, el tabulador sigue
+siendo el separador.
+
+## Versiones de Unicode
+
+El servidor normaliza con las tablas de su Python, Unicode 15.1; el navegador,
+con las suyas, que pueden ser más nuevas. NFC da el mismo resultado en las dos
+mientras el texto use solo caracteres que ambas conocen. Para que las fichas no
+ofrezcan una escala que el servidor rechace, `estadistica.js` no normaliza los
+puntos de código que Unicode 15.1 no tiene asignados, ni compone a través de
+ellos: los deja como llegan, igual que el servidor. Así, U+105D2 seguido de
+U+0307 y U+105C9 siguen siendo dos categorías aunque Unicode 16 las iguale.
+
+- La lista va escrita en `estadistica.js`. Una prueba la compara con la del
+  Python en uso y falla si cambia de versión de Unicode.
+- Un navegador anterior a Unicode 15.1 no está cubierto: podría no reordenar
+  marcas añadidas en 15.0 que el servidor sí reordena.
 
 ## Resoluciones guardadas antes
 

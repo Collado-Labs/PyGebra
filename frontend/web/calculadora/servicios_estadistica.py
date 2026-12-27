@@ -44,6 +44,12 @@ def celdas_de(texto):
     return [normalizar_etiqueta(linea) for linea in lineas_de(texto)]
 
 
+def _celda_csv(campo):
+    """Un tabulador o un salto que quedaba dentro de la celda se conserva: recortar un invisible no puede esconderlo."""
+    celda = campo.strip()
+    return celda if any(c in celda for c in "\t\r\n") else normalizar_etiqueta(celda)
+
+
 def nombre_de_columna(encabezado):
     """El encabezado completo, en una línea. Si ni así cabe, una huella lo distingue de otro que empiece igual."""
     nombre = re.sub(r"\s*[\r\n\t]+\s*", " ", encabezado).strip()
@@ -218,7 +224,7 @@ def leer_csv(texto, separador=None, con_encabezado=True):
         raise CsvInvalido(f"El archivo tiene {len(filas)} filas de datos y se admiten hasta {MAX_OBSERVACIONES}.")
     columnas = []
     for i in range(ancho):
-        celdas = [normalizar_etiqueta(fila[i]) for fila in filas]
+        celdas = [_celda_csv(fila[i]) for fila in filas]
         nombre = encabezado[i]
         repetido = nombre and encabezado.count(nombre) > 1
         columnas.append({
@@ -226,7 +232,7 @@ def leer_csv(texto, separador=None, con_encabezado=True):
             "rotulo": f"{nombre} (columna {i + 1})" if repetido else nombre or f"Columna {i + 1}",
         })
     return {"separador": NOMBRES_SEPARADOR[separador], "detectado": detectado, "columnas": columnas, "total": len(filas),
-            "previas": [[normalizar_etiqueta(celda)[:MAX_ETIQUETA] for celda in fila] for fila in filas[:FILAS_PREVIAS]],
+            "previas": [[_celda_csv(celda)[:MAX_ETIQUETA] for celda in fila] for fila in filas[:FILAS_PREVIAS]],
             "resto": max(0, len(filas) - FILAS_PREVIAS), "omitidas": omitidas}
 
 

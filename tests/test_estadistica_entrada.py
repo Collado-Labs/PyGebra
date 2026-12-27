@@ -1,8 +1,10 @@
 """Contrato de las etiquetas: docs/estadistica-entrada.md. Datos inventados."""
 
 import json
+import re
 import shutil
 import subprocess
+import sys
 import unicodedata
 from contextlib import contextmanager
 from fractions import Fraction
@@ -27,6 +29,7 @@ INVISIBLE = f" {ZWSP}{NBSP}{BOM}\u2003{ZWSP} "
 PROGRAMADORA = f"👩{ZWJ}💻"
 NODE = shutil.which("node")
 RUNNER = Path(__file__).with_name("estadistica_entrada_runner.mjs")
+SCRIPT = Path(__file__).parents[1] / "frontend/web/calculadora/static/calculadora/estadistica.js"
 # Todo lo que Python o JavaScript consideran espacio, los dos invisibles del contrato y otros que no se quitan.
 BORDES = [chr(i) for i in range(0x3100) if chr(i).isspace() and chr(i) not in "\r\n"] + list(
     f"{ZWSP}{BOM}\x00\x07\x08\x1b\x7f\x9f\xad\u180e\u200c{ZWJ}\u200e\u2060")
@@ -136,6 +139,36 @@ class EntradaTests(HojaTests):
                 self.assertEqual(otro["id"], aviso["id"])
         self.assertEqual(len(almacen().listar()), 1)
 
+    def test_un_invisible_no_esconde_un_tabulador_ni_un_salto_de_una_celda_importada(self):
+        def importar(celda):
+            previa = self.cliente.post(RUTA, {"accion": "previsualizar", "archivo": archivo(f'{BOM}V,K\r\n"{celda}",o\r\n'),
+                                             "separador": "coma"})
+            self.assertEqual(previa.context["csv"]["error"], "")
+            usada = self.cliente.post(RUTA, {"accion": "usar", "csv": previa.context["lector"]["csv"].value(),
+                                             "columna": "0", "separador": "coma"})
+            return usada
+
+        for celda in (f"{ZWSP}\tB", f"{BOM}\tB", f"A\t{ZWSP}", f" {ZWSP}\t{ZWSP} ", f"A\tB"):
+            with self.subTest(celda=ascii(celda)):
+                datos = importar(celda).context["form"]["datos"].value()
+                self.assertEqual(datos, celda.strip() + "\n")
+                if "\t" in celda:
+                    for texto in (datos, celda):  # importada o escrita a mano, el mismo rechazo
+                        respuesta = self.calcular(datos=texto)
+                        self.assertIsNone(respuesta.context["resultado"])
+                        self.assertIn("tabuladores", errores(respuesta)["datos"])
+        for salto in "\n\r":  # al leer el archivo, los dos son el mismo salto
+            self.assertIn("salto de línea", importar(f"{ZWSP}{salto}B").context["csv"]["error"])
+        # Un tabulador que solo acompaña a espacios se recortaba ya, y sigue igual.
+        for celda in ("A\t", "\tA", f"{ZWSP}A\t"):
+            with self.subTest(celda=ascii(celda)):
+                self.assertEqual(importar(celda).context["form"]["datos"].value(), "A\n")
+        self.assertEqual(almacen().listar(), [])
+        # En un archivo separado por tabuladores, el tabulador sigue siendo el separador.
+        tsv = self.cliente.post(RUTA, {"accion": "previsualizar", "separador": "tabulador",
+                                       "archivo": archivo(f"V\tK\n{ZWSP}\tB\n{BOM}C{ZWSP}\tD\n")})
+        self.assertEqual([c["celdas"] for c in tsv.context["csv"]["lectura"]["columnas"]], [["", "C"], ["B", "D"]])
+
     def test_ordinal_cuenta_ordena_avisa_y_exporta_lo_mismo(self):
         tabla, aviso = self.resultado(
             [f"{SI_NFD}{ZWSP}", ZWSP, "No", SI, ""], "ordinal",
@@ -200,6 +233,28 @@ class EntradaTests(HojaTests):
                 self.assertIn(esperado, errores(respuesta)["datos"])
 
 
+def sin_asignar():
+    """Los rangos sin asignar del Unicode de este Python, como «salto longitud» en base 36."""
+    def base36(n):
+        return (base36(n // 36) if n >= 36 else "") + "0123456789abcdefghijklmnopqrstuvwxyz"[n % 36]
+
+    libres = [i for i in range(sys.maxunicode + 1) if unicodedata.category(chr(i)) == "Cn"]
+    inicios = [i for i in libres if unicodedata.category(chr(i - 1)) != "Cn"]
+    finales = [i for i in libres if i == sys.maxunicode or unicodedata.category(chr(i + 1)) != "Cn"]
+    trozos, previo = [], 0
+    for inicio, final in zip(inicios, finales, strict=True):
+        trozos += [base36(inicio - previo), base36(final - inicio)]
+        previo = final
+    return " ".join(trozos)
+
+
+class TablaUnicodeTests(SimpleTestCase):
+    def test_la_tabla_del_navegador_es_la_de_este_python(self):
+        # Si falla al cambiar de Python: copiar en estadistica.js lo que devuelve sin_asignar().
+        escrita = re.search(r'const SIN_ASIGNAR = "([0-9a-z ]+)";', SCRIPT.read_text(encoding="utf-8"))
+        self.assertEqual(escrita[1] if escrita else "", sin_asignar())
+
+
 @skipUnless(NODE, "Sin Node: no se puede ejecutar estadistica.js")
 class NavegadorTests(HojaTests):
     """El recuento y las fichas de estadistica.js leen cada línea como el servidor."""
@@ -231,6 +286,37 @@ class NavegadorTests(HojaTests):
         self.assertEqual(errores(respuesta), {})
         tabla = respuesta.context["resultado"]
         self.assertEqual((recuento(tabla), filas(tabla)), ((7, 4, 3), [(SI, 2), ("No", 2)]))
+
+
+    def test_lo_que_el_servidor_distingue_no_se_junta_en_el_navegador(self):
+        # U+105C9 se descompone desde Unicode 16; el servidor (15.1) no conoce ninguno de los dos.
+        pares = [("\U000105d2\u0307", "\U000105c9"), ("\U000105da\u0307", "\U000105e4"),
+                 ("\U00011382\U000113c9", "\U00011383"), ("\U0001611e\U0001611e", "\U00016121"),
+                 ("\U00016d67\U00016d67", "\U00016d69"), ("a\u0897\u0655", "a\u0655\u0897")]
+        casos = [{"datos": f"{a}\n{b}\n", "pulsar": True} for a, b in pares]
+        for par, visto in zip(pares, self.navegador(*casos), strict=True):
+            with self.subTest(par=ascii(par)):
+                self.assertEqual(visto["fichas"], list(dict.fromkeys(map(normalizar_etiqueta, par))))
+                self.assertEqual(visto["restantes"], 0)
+                respuesta = self.calcular(list(par), "ordinal", escala=visto["escala"])
+                self.assertEqual(errores(respuesta), {})
+
+    def test_ningun_caracter_del_navegador_se_lee_distinto(self):
+        # Cada punto de código que este Node conoce: su descomposición y junto a marcas que se reordenan.
+        lineas = json.loads(subprocess.run([NODE, "-e", """
+            const salida = [];
+            for (let i = 0; i < 0x110000; i += 1) {
+                const c = String.fromCodePoint(i);
+                if (/[\\p{Cn}\\p{Cs}\\p{Cc}]/u.test(c) || /\\s/.test(c)) continue;
+                for (const s of [c.normalize("NFD"), "a\\u0301" + c, "a" + c + "\\u0316"])
+                    if (s.normalize("NFC") !== s) salida.push(s);
+            }
+            process.stdout.write(JSON.stringify(salida));"""], capture_output=True, encoding="utf-8", check=True).stdout)
+        vistas = self.navegador(*({"datos": f"{linea}\n"} for linea in lineas))
+        distintas = [ascii(linea) for linea, visto in zip(lineas, vistas, strict=True)
+                     if visto["fichas"] != [normalizar_etiqueta(linea)]]
+        self.assertGreater(len(lineas), 2000)
+        self.assertEqual(distintas, [])
 
 
 class FichasAnterioresTests(HojaTests):
