@@ -10,14 +10,54 @@
         const fichas = document.querySelector("[data-fichas]");
         const escala = document.querySelector("#id_escala");
         const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+        // Como normalizar_etiqueta en el servidor. Los espacios de los dos lenguajes no coinciden: aquí \s
+        // no incluye U+001C a U+001F ni U+0085, y sí incluye U+FEFF.
+        const borde = /[\s\x1c-\x1f\x85\u200b]/;
+        // Puntos de código que el Python del servidor no tiene asignados, en pares «salto longitud» hexadecimales
+        // (sin_asignar() en forms_estadistica.py). Un navegador con un Unicode más nuevo podría componerlos o
+        // reordenarlos y el servidor no, así que NFC no los toca. Sin la lista entera no se normaliza nada.
+        const barreras = (dato = "") => {
+            if (!/^[0-9a-f]+( [0-9a-f]+)*$/.test(dato)) return null;
+            const cifras = dato.split(" ").map(cifra => parseInt(cifra, 16));
+            let punto = 0, clase = "";
+            for (let i = 0; i < cifras.length; i += 2) {
+                const inicio = punto += cifras[i];
+                clase += `\\u{${inicio.toString(16)}}-\\u{${(punto += cifras[i + 1]).toString(16)}}`;
+            }
+            // U+10FFFF no se asignará nunca: una lista entera termina justo ahí.
+            return punto === 0x10ffff ? new RegExp(`([${clase}]+)`, "u") : null;
+        };
+        const sinAsignar = barreras(datos.dataset.sinAsignar);
+        if (!sinAsignar) {
+            const aviso = document.createElement("span");
+            aviso.className = "field-help";
+            aviso.textContent = "No se pueden proponer las categorías. Escribe el orden a mano, una por línea.";
+            fichas.setAttribute("role", "status");
+            fichas.replaceChildren(aviso);
+        }
+        const etiqueta = linea => {
+            let inicio = 0, fin = linea.length;
+            while (inicio < fin && borde.test(linea[inicio])) inicio += 1;
+            while (fin > inicio && borde.test(linea[fin - 1])) fin -= 1;
+            const limpia = linea.slice(inicio, fin);
+            // El servidor cuenta caracteres, no unidades UTF-16, y rechaza lo que pasa de 4000.
+            if (!sinAsignar || [...limpia].length > 4000) return limpia;
+            // Las posiciones impares del corte son las que no se conocen: NFC no las toca ni las cruza.
+            return limpia.split(sinAsignar).map((parte, i) => i % 2 ? parte : parte.normalize("NFC")).join("");
+        };
         // La misma lectura que el servidor: el último salto termina la línea, no añade otra vacía.
         const celdas = texto => {
             const lineas = texto.split("\n");
             if (lineas.at(-1) === "") lineas.pop();
-            return lineas.map(linea => linea.trim());
+            return lineas.map(etiqueta);
         };
         const desplazar = () => { numeros.scrollTop = datos.scrollTop; };
         function ordenar(valores) {
+            // Sin la lista no se sabe qué junta el servidor: mejor no proponer un orden que rechace.
+            if (!sinAsignar) {
+                fichas.hidden = !valores.some(Boolean);
+                return;
+            }
             const puestos = new Set(celdas(escala.value));
             const faltan = [...new Set(valores)].filter(valor => valor && !puestos.has(valor));
             fichas.replaceChildren();
