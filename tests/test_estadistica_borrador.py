@@ -87,6 +87,16 @@ class BorradorTests(HojaTests):
         self.peticiones, self.partida, self.otra = salida.pop("peticiones"), salida.pop("partida", None), salida.pop("otra")
         return salida
 
+    @staticmethod
+    def otra_pagina(respuesta, *acciones, tipo="navigate"):
+        """Otra página de la misma pestaña: mismo borrador, otro documento. La primera duerme mientras en la caché de retroceso."""
+        return ["otra", {"hoja": leer(respuesta), "tipo": tipo, "acciones": list(acciones)}]
+
+    @staticmethod
+    def contestar(consulta, respuesta):
+        """El servidor contesta ahora, y con esa página, la consulta número ``consulta`` de la hoja."""
+        return ["responder", leer(respuesta) | {"ok": True}, consulta]
+
     def ficha(self, nota="Nota corta"):
         identificador = self.calcular().context["resolucion_cuaderno"]["id"]
         if nota:
@@ -415,6 +425,73 @@ class BorradorTests(HojaTests):
                 self.assertEqual(self.borradores(), ["archivo"])
                 self.assertEqual(self.cargar(self.abrir(identificador)), {"valor": "archivo", "recuperado": True, "advierte": True})
                 self.assertEqual(self.archivada(identificador), "nueva")
+
+    def test_una_respuesta_tardia_no_toca_el_borrador_que_dejo_otra_pagina_de_la_pestana(self):
+        # La hoja pregunta por la nota y, antes de la respuesta, se sale de ella. El navegador la guarda entera, con la
+        # consulta en curso; al volver, la respuesta llega a un documento más viejo que el borrador.
+        editado = "Edición de la hoja dormida 👩‍🔬 e\u0301\u200b\t \n"
+
+        def escribe(identificador, cuadro):
+            return [self.otra_pagina(self.abrir(identificador), ["escribir", "Posterior 🧪 \n"])], "Posterior 🧪 \n"
+
+        def descarta(identificador, cuadro):
+            with patch(ALMACEN_DE_LA_HOJA, side_effect=AlmacenNoDisponible("ocupado")):
+                rechazo = self.cliente.post(RUTA, envio(identificador, crlf(cuadro)))
+            return [self.otra_pagina(rechazo, ["descartar"])], None
+
+        def guarda(identificador, cuadro):
+            hoja = self.otra_pagina(self.abrir(identificador), ["escribir", "Guardada después"], ["enviar"])
+            self.cliente.post(RUTA, envio(identificador, "Guardada después"))
+            return [hoja, self.otra_pagina(self.abrir(identificador))], None
+
+        def reescribe_sobre_otra_nota(identificador, cuadro):
+            self.cliente.post(RUTA, envio(identificador, "De otra ventana"))
+            # Vuelve a la nota guardada y teclea justo lo mismo que la hoja dormida: igual texto, pero otra partida.
+            return [self.otra_pagina(self.abrir(identificador), ["escribir", "De otra ventana"], ["escribir", cuadro])], cuadro
+
+        for otra in (escribe, descarta, guarda, reescribe_sobre_otra_nota):
+            for cuadro in (editado, "Borrador inicial"):
+                for nota in ("Nota corta", "Borrador inicial", editado.strip()):
+                    with self.subTest(otra_pagina=otra.__name__, cuadro=cuadro, respuesta=nota):
+                        self.pestana = {}
+                        almacen().eliminar([f["id"] for f in almacen().listar()])
+                        identificador = self.ficha()
+                        antigua = self.abrir(identificador)
+                        self.cargar(antigua, ["escribir", "Borrador inicial"])
+                        inicial = dict(self.pestana)
+                        self.cliente.post(RUTA, envio(identificador, crlf(nota)))
+                        respuesta = self.abrir(identificador)
+                        acciones, queda = otra(identificador, cuadro)
+                        acciones = [*([["escribir", editado]] if cuadro == editado else []), *acciones, ["volver"]]
+                        archivada = self.archivada(identificador)
+                        self.cargar(antigua, *acciones, tipo="back_forward", servidor="nunca")
+                        dejado, self.pestana = self.pestana, inicial
+                        self.assertEqual([v for c, v in dejado.items() if not c.endswith(("-rechazado", "-partida"))], [queda] if queda else [])
+                        self.cargar(antigua, *acciones, tipo="back_forward", servidor=respuesta)
+                        self.assertEqual(self.pestana, dejado)
+                        abierta = self.cargar(self.abrir(identificador))
+                        self.assertEqual((abierta["valor"], abierta["recuperado"]), (queda, True) if queda else (archivada, False))
+                        self.assertEqual(self.archivada(identificador), archivada)
+
+    def test_la_respuesta_a_una_consulta_anterior_no_deshace_la_siguiente(self):
+        # Guardar desde la hoja mientras espera y volver a ella pregunta otra vez; la primera respuesta puede llegar la última.
+        for caso in ("llega la última", "llega al enviar", "llega al enviar y se vuelve del PDF"):
+            with self.subTest(primera_respuesta=caso):
+                self.pestana = {}
+                almacen().eliminar([f["id"] for f in almacen().listar()])
+                identificador = self.ficha()
+                antigua = self.abrir(identificador)
+                self.guardar_hacia_el_pdf(identificador, antigua, "Primera")
+                primera = self.contestar(0, self.abrir(identificador))
+                self.cliente.post(RUTA, envio(identificador, "Segunda"))
+                hoja = self.abrir(identificador)
+                segunda = self.contestar(1, hoja)
+                guardada = [] if caso.endswith("PDF") else [self.otra_pagina(hoja)]  # la de exportar no toca el borrador
+                orden = [*guardada, ["volver"], segunda, primera] if caso == "llega la última" else [primera, *guardada, ["volver"], segunda]
+                salida = self.cargar(antigua, ["escribir", "Segunda \n"], ["enviar"], *orden, tipo="back_forward", servidor="nunca")
+                self.assertEqual(len(self.peticiones), 2)
+                self.assertEqual(salida, {"valor": "Segunda", "recuperado": False, "advierte": False})
+                self.assertEqual((self.pestana, self.partida, self.otra), ({}, leer(hoja)["partida"], False))
 
     def test_reenviar_un_rechazo_ya_resuelto_no_devuelve_su_borrador(self):
         identificador = self.ficha()
