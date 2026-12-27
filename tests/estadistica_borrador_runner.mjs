@@ -3,6 +3,7 @@
 // borrador de la pestaña (sessionStorage) y el aviso al salir. Lo usa tests/test_estadistica_borrador.py.
 import fs from "node:fs";
 import vm from "node:vm";
+import { webcrypto as crypto } from "node:crypto";
 
 const { almacen, vigente, ...primera } = JSON.parse(fs.readFileSync(0, "utf8"));
 const codigo = fs.readFileSync(new URL("../frontend/web/calculadora/static/calculadora/estadistica.js", import.meta.url), "utf8");
@@ -19,10 +20,14 @@ function nodo(propiedades = {}) {
     }, propiedades);
 }
 
+let sinSitio = null; // final de las claves que ya no caben: escribirlas falla, como con la cuota llena
 const sessionStorage = {
     get length() { return Object.keys(almacen).length; },
     getItem: clave => Object.hasOwn(almacen, clave) ? almacen[clave] : null,
-    setItem: (clave, valor) => { almacen[clave] = String(valor); },
+    setItem: (clave, valor) => {
+        if (sinSitio !== null && clave.endsWith(sinSitio)) throw new Error("cuota");
+        almacen[clave] = String(valor);
+    },
     removeItem: clave => { delete almacen[clave]; },
 };
 class DOMParser {
@@ -57,7 +62,7 @@ async function abrir({ hoja, tipo }) {
         return new Promise((llega, falla) => esperan.push(respuesta => respuesta
             ? llega({ ok: respuesta.ok, text: () => Promise.resolve(JSON.stringify(respuesta)) }) : falla(new Error("sin red"))));
     };
-    vm.runInNewContext(codigo, { document, window, sessionStorage, performance, fetch, DOMParser });
+    vm.runInNewContext(codigo, { document, window, sessionStorage, performance, fetch, DOMParser, crypto });
     await reposar();
     return { texto, nota, otra, formulario, enlace, document, window, peticiones, esperan };
 }
@@ -70,6 +75,7 @@ async function hacer(pagina, acciones) {
         else if (accion === "volver") { window.emitir("pageshow", { persisted: true }); await reposar(); } // caché de retroceso
         else if (accion === "descartar") enlace.emitir("click", argumento || {});
         else if (accion === "almacen") for (const clave of Object.keys(almacen)) almacen[clave] = argumento;
+        else if (accion === "sin_sitio") sinSitio = argumento;
         // Otra página de la misma pestaña, mientras esta duerme en la caché de retroceso.
         else if (accion === "otra") await hacer(await abrir(argumento), argumento.acciones);
         else if (accion === "responder") { esperan[turno](argumento); await reposar(); }
@@ -81,11 +87,12 @@ async function hacer(pagina, acciones) {
 
 const pagina = await abrir(primera);
 await hacer(pagina, primera.acciones);
+const anterior = { ...almacen }; // lo que había en la pestaña cuando llega esa última respuesta
 // Sin «responder», la última consulta se contesta después de las acciones (o nunca), para probar lo que se hace mientras tanto.
 if (vigente !== "nunca") pagina.esperan.at(-1)?.(vigente);
 await reposar();
 
 process.stdout.write(JSON.stringify({
-    peticiones: pagina.peticiones, almacen, partida: pagina.formulario?.elements.partida.value, otra: !pagina.otra.hidden,
+    peticiones: pagina.peticiones, almacen, anterior, partida: pagina.formulario?.elements.partida.value, otra: !pagina.otra.hidden,
     valor: pagina.texto.value, recuperado: !pagina.nota.hidden, advierte: pagina.window.emitir("beforeunload").defaultPrevented,
 }));
