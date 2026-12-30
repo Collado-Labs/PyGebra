@@ -114,9 +114,12 @@ form:not(:has([name="tipo"][value="numerico"]:checked)) .estadistica-decimal { d
 .estadistica-interpretacion { margin-top: var(--space-4); scroll-margin-top: calc(var(--header-height) + 1rem); }
 .estadistica-texto { font: inherit; line-height: 1.6; }
 .estadistica-acciones { flex-wrap: wrap; gap: var(--space-2); }
+.estadistica-comparar { display: grid; gap: var(--space-4); margin-top: var(--space-3); }
+.estadistica-comparar > * { min-width: 0; }
 
 @media (min-width: 761px) {
     .estadistica-variable { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+    .estadistica-comparar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .estadistica-opciones { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
     .estadistica-opciones > :first-child { grid-row: span 2; }
 }

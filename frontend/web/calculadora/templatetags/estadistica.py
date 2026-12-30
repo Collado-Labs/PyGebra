@@ -3,8 +3,10 @@
 from django import template
 
 from ..apariencia_grafica import para_la_hoja
+from ..resoluciones.contrato import huella_texto
 
 register = template.Library()
+register.filter(huella_texto)
 
 
 @register.simple_tag

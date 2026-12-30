@@ -134,6 +134,11 @@ def huella(herramienta, esquema, entrada, ignorar=frozenset(), *, ruta=None):
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
 
+def huella_texto(texto):
+    """De qué texto partió quien escribe: la hoja la lleva y ``Almacen.editar_resultado`` la compara con el guardado."""
+    return hashlib.sha256(str(texto or "").encode("utf-8", "surrogatepass")).hexdigest()
+
+
 def documento(*, herramienta, nombre_herramienta, ruta, esquema, entrada, resultado, creado, resumen="", grafica=None):
     """Arma el documento del contrato; ``codificar`` rechaza lo que no pueda guardarse."""
     return {

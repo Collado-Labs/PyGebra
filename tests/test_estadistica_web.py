@@ -13,7 +13,7 @@ from django.test import Client, SimpleTestCase
 
 from frontend.web.calculadora import catalogo
 from frontend.web.calculadora.exportacion import fuente, modelo, motor, servicio
-from frontend.web.calculadora.resoluciones import servicio as cuaderno
+from frontend.web.calculadora.resoluciones import contrato, servicio as cuaderno
 from frontend.web.calculadora.resoluciones.almacen import Almacen, AlmacenNoDisponible, Conflicto, almacen
 from frontend.web.calculadora.resoluciones.registro import abreviar_en_medio
 from frontend.web.calculadora.servicios_estadistica import (
@@ -57,9 +57,11 @@ class HojaTests(CuadernoTemporal, SimpleTestCase):
 
 
 def envio(resolucion, texto, **otros):
-    """Lo que manda el formulario de la interpretación de esa ficha."""
-    marca = almacen().marca(resolucion) if str(resolucion).isdecimal() and len(str(resolucion)) <= 18 else None
-    return {"accion": "interpretar", "resolucion": resolucion, "marca": marca or "", "interpretacion": texto, **otros}
+    """Lo que manda el formulario de la interpretación de esa ficha, con la hoja recién cargada."""
+    ficha = almacen().obtener(resolucion) if str(resolucion).isdecimal() and len(str(resolucion)) <= 18 else None
+    marca, nota = (ficha[0]["marca"], json.loads(ficha[1])["resultado"].get("interpretacion")) if ficha else ("", "")
+    return {"accion": "interpretar", "resolucion": resolucion, "marca": marca, "partida": contrato.huella_texto(nota),
+            "interpretacion": texto, **otros}
 
 
 class EquivalenciaTests(HojaTests):

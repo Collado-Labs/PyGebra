@@ -16,7 +16,7 @@ from django.views.decorators.http import require_http_methods
 from .apariencia_grafica import desde_formulario
 from .forms_estadistica import MAX_INTERPRETACION, CsvForm, FrecuenciasForm
 from .resoluciones import registro, servicio
-from .resoluciones.almacen import AlmacenNoDisponible, CuadernoLleno, OtraApertura, almacen
+from .resoluciones.almacen import AlmacenNoDisponible, CuadernoLleno, EdicionPosterior, OtraApertura, almacen
 from .servicios_estadistica import MAX_CSV_KB, CsvInvalido, columna_de, decodificar_csv, leer_csv, presentar_frecuencias, texto_de
 
 LOG = logging.getLogger(__name__)
@@ -37,6 +37,8 @@ EJEMPLOS = {
 # La hoja no dice de qué cuaderno salió su número: se vuelve a abrir la tabla en vez de reintentar con ella.
 OTRA_APERTURA = ("Esta hoja se cargó antes de que el cuaderno se volviera a abrir. No se guardó nada: abre la tabla otra vez "
                  "desde Resoluciones.")
+OTRA_NOTA = ("Esta tabla tiene ahora otra interpretación, guardada después de que abrieras esta hoja. No se guardó nada: "
+             "compara las dos y decide cuál se queda.")
 SEPARADORES = {"": None, "coma": ",", "punto_coma": ";", "tabulador": "\t", "ninguno": ""}
 
 
@@ -72,12 +74,17 @@ def _importar(datos, archivo, usar):
     return csv, cambios
 
 
-def _archivar(request, identificador, marca, cambios):
+def _partida(request):
+    """La huella de la nota de la que partió el texto enviado. Sin ella no coincide con ninguna: se pregunta antes de sustituir."""
+    return request.POST.get("partida") or "ninguna"
+
+
+def _archivar(request, identificador, marca, cambios, partida=None):
     """Cambia una tabla ya archivada si la hoja es de esta apertura del cuaderno; False si ya no es esa ficha."""
     cuaderno = almacen()
     with cuaderno.transaccion():
         cuaderno.exigir_apertura(request.POST.get("apertura"))
-        return cuaderno.editar_resultado(int(identificador), "tabla-frecuencias", cambios, marca=marca)
+        return cuaderno.editar_resultado(int(identificador), "tabla-frecuencias", cambios, marca=marca, partida=partida)
 
 
 def _repintar_colores(request, identificador, marca, borrador):
@@ -94,6 +101,8 @@ def _repintar_colores(request, identificador, marca, borrador):
         return None
     hoja = _hoja(request, FrecuenciasForm(), borrador=borrador, colores="1")
     aviso = servicio.reabrir(abierta, registro.adaptador(request.resolver_match), hoja.context_data)
+    if borrador != hoja.context_data.get("interpretacion"):
+        hoja.context_data["partida"] = _partida(request)  # el cuadro no muestra la nota recién leída, sino lo escrito sobre otra
     hoja.context_data["resolucion_cuaderno"] = aviso
     pagina = hoja.render().content
     if aviso.get("marca") != marca or almacen().marca(int(identificador)) != marca:
@@ -139,16 +148,20 @@ def _guardar_apariencia(request):
         error = ("No se vuelve a mostrar la tabla: su ficha se eliminó o no se pudo abrir. "
                  "Tu texto sigue aquí; cópialo si lo necesitas.")
     return _hoja(request, FrecuenciasForm(), interpretacion_pendiente={
-        "error": error, "texto": borrador, "id": identificador, "marca": marca, "solo_texto": solo_texto})
+        "error": error, "texto": borrador, "id": identificador, "marca": marca, "solo_texto": solo_texto, "partida": _partida(request)})
 
 
 def _interpretar(request):
-    """Guarda el texto en la resolución ya archivada; si no se puede, lo devuelve para no perderlo."""
+    """Guarda el texto en la resolución ya archivada; si no se puede, lo devuelve para no perderlo.
+
+    Si la nota guardada ya no es la que leyó la persona, vuelven las dos. «Reemplazar» envía en ``reemplaza`` la que
+    enseñó esa página: si entretanto llegó otra más, se vuelve a preguntar.
+    """
     # Se archiva recortado; si se rechaza, vuelve a la pantalla tal como se escribió.
     escrito = request.POST.get("interpretacion", "").replace("\r\n", "\n")
     texto = escrito.strip()
     identificador, marca = request.POST.get("resolucion", ""), request.POST.get("marca", "")
-    error, solo_texto = "", False
+    error, solo_texto, guardada = "", False, None
     # SQLite guarda enteros de 64 bits: un número más largo no es de ninguna resolución.
     if not (identificador.isdecimal() and len(identificador) <= 18):
         identificador = ""
@@ -157,19 +170,23 @@ def _interpretar(request):
         error = f"La interpretación tiene {len(texto)} caracteres y se admiten hasta {MAX_INTERPRETACION}."
     else:
         try:
-            if _archivar(request, identificador, marca, {"interpretacion": texto}):
+            if _archivar(request, identificador, marca, {"interpretacion": texto},
+                         {"interpretacion": request.POST.get("reemplaza") or _partida(request)}):
                 if request.POST.get("seguir") == "pdf":
                     return redirect(f"{reverse('calculadora:exportar')}?{urlencode({'resolucion': identificador, 'marca': marca})}")
                 return redirect(f"{request.path}?resolucion={identificador}&interpretada=1#interpretacion")
             error = "La resolución ya no está en el cuaderno. Copia tu texto y vuelve a crear la tabla."
             identificador = marca = ""  # ese número puede ser hoy de otra ficha: ni se enlaza ni se reintenta
+        except EdicionPosterior as posterior:
+            error, guardada = OTRA_NOTA, posterior.actual
         except OtraApertura:
             error, solo_texto = f"{OTRA_APERTURA} Tu texto sigue aquí; cópialo si lo necesitas.", True
             identificador = marca = ""
         except (AlmacenNoDisponible, CuadernoLleno):
             error = "El cuaderno no está disponible en este momento. Tu texto sigue aquí: vuelve a intentarlo."
     return _hoja(request, FrecuenciasForm(), interpretacion_pendiente={
-        "error": error, "texto": escrito, "id": identificador, "marca": marca, "solo_texto": solo_texto})
+        "error": error, "texto": escrito, "id": identificador, "marca": marca, "solo_texto": solo_texto, "partida": _partida(request),
+        "conflicto": guardada is not None, "guardada": guardada, "al_pdf": request.POST.get("seguir") == "pdf"})
 
 
 def _hoja(request, form, *, csv=None, datos=None, sugerido="", **contexto):

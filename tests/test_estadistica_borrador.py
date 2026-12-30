@@ -27,7 +27,7 @@ class _Hoja(HTMLParser):
 
     def __init__(self):
         super().__init__()
-        self.datos = {"formulario": False, "marca": "", "resolucion": "", "valor": "", "pendiente": False, "descartar": False,
+        self.datos = {"formulario": False, "marca": "", "resolucion": "", "partida": "", "valor": "", "pendiente": False, "descartar": False,
                       "cuadro": False}
         self._en_formulario = self._en_cuadro = False
 
@@ -35,7 +35,7 @@ class _Hoja(HTMLParser):
         atributos = dict(atributos)
         if etiqueta == "form" and "data-interpretacion" in atributos:
             self._en_formulario = self.datos["formulario"] = True
-        elif etiqueta == "input" and self._en_formulario and atributos.get("name") in ("marca", "resolucion"):
+        elif etiqueta == "input" and self._en_formulario and atributos.get("name") in ("marca", "resolucion", "partida"):
             self.datos[atributos["name"]] = atributos["value"]
         elif etiqueta == "textarea" and atributos.get("id") == "id_interpretacion":
             self._en_cuadro = self.datos["cuadro"] = True
@@ -74,18 +74,28 @@ class BorradorTests(HojaTests):
         super().setUp()
         self.pestana = {}  # sessionStorage: dura lo que la pestaña
 
-    def cargar(self, respuesta, *acciones, tipo="navigate", servidor=None):
+    def cargar(self, respuesta, *acciones, tipo="navigate", servidor=None, sin_uuid=False):
         """Carga esa página en la pestaña. ``servidor`` es lo que respondería si la hoja vuelve a preguntar (None:
         sin red; «nunca»: no llega); las ``acciones`` ocurren antes de que llegue."""
         vigente = servidor if servidor in (None, "nunca") else leer(servidor) | {"ok": servidor.status_code < 400}
         entrada = {"hoja": leer(respuesta), "almacen": self.pestana, "tipo": tipo, "acciones": list(acciones),
-                   "vigente": vigente}
+                   "vigente": vigente, "sin_uuid": sin_uuid}
         proceso = subprocess.run([NODE, str(RUNNER)], input=json.dumps(entrada), capture_output=True, encoding="utf-8", timeout=60)
         self.assertEqual(proceso.returncode, 0, proceso.stderr)
         salida = json.loads(proceso.stdout)
-        self.pestana = salida.pop("almacen")
-        self.peticiones = salida.pop("peticiones")
+        self.pestana, self.anterior = salida.pop("almacen"), salida.pop("anterior")
+        self.peticiones, self.partida, self.otra = salida.pop("peticiones"), salida.pop("partida", None), salida.pop("otra")
         return salida
+
+    @staticmethod
+    def otra_pagina(respuesta, *acciones, tipo="navigate"):
+        """Otra página de la misma pestaña: mismo borrador, otro documento. La primera duerme mientras en la caché de retroceso."""
+        return ["otra", {"hoja": leer(respuesta), "tipo": tipo, "acciones": list(acciones)}]
+
+    @staticmethod
+    def contestar(consulta, respuesta):
+        """El servidor contesta ahora, y con esa página, la consulta número ``consulta`` de la hoja."""
+        return ["responder", leer(respuesta) | {"ok": True}, consulta]
 
     def ficha(self, nota="Nota corta"):
         identificador = self.calcular().context["resolucion_cuaderno"]["id"]
@@ -100,7 +110,7 @@ class BorradorTests(HojaTests):
         return json.loads(almacen().obtener(identificador)[1])["resultado"]["interpretacion"]
 
     def borradores(self):
-        return [v for c, v in self.pestana.items() if not c.endswith("-rechazado")]
+        return [v for c, v in self.pestana.items() if not c.endswith(("-rechazado", "-partida"))]
 
     def rechazar(self, identificador, texto, **otros):
         """Escribe en la ficha, envía y devuelve la página de rechazo del cuaderno ocupado."""
@@ -260,7 +270,7 @@ class BorradorTests(HojaTests):
         casos = (  # (mientras responde, el cuadro, borrador que queda, ¿avisa al salir?)
             ("nada", [], "Nota hacia el PDF", [], False),
             ("escribe otra cosa", [["escribir", "Más nuevo"]], "Más nuevo", ["Más nuevo"], True),
-            ("vuelve a la nota antigua", [["escribir", "Nota corta"]], "Nota corta", [], True),
+            ("vuelve a la nota antigua", [["escribir", "Nota corta"]], "Nota corta", ["Nota corta"], True),
             ("guarda lo que ve", [["enviar"]], texto, [texto], False),
             ("escribe y guarda", [["escribir", "Más nuevo"], ["enviar"]], "Más nuevo", ["Más nuevo"], False),
             ("la pestaña guarda algo distinto", [["almacen", "Más nuevo"]], texto, ["Más nuevo"], True))
@@ -309,6 +319,316 @@ class BorradorTests(HojaTests):
         salida = self.cargar(antigua, tipo="back_forward", servidor=self.abrir(identificador))
         self.assertEqual(salida, {"valor": "Mismo texto", "recuperado": True, "advierte": True})
         self.assertEqual(self.borradores(), ["Mismo texto"])
+
+    # ---- De qué nota parte cada borrador (tests/test_estadistica_concurrencia.py prueba la comparación al guardar) ----
+
+    def enviar(self, identificador, **otros):
+        """Guarda lo que quedó en el cuadro con la referencia que lleva el formulario."""
+        return self.cliente.post(RUTA, envio(identificador, crlf(otros.pop("texto")), partida=self.partida, **otros))
+
+    def assert_pregunta(self, respuesta, guardada, mia):
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "decide cuál se queda")
+        self.assertIn(f">\n{guardada}</textarea>", respuesta.content.decode())
+        self.assertEqual(leer(respuesta)["valor"], mia)
+
+    def test_un_borrador_recuperado_no_sustituye_la_nota_que_otra_ventana_guardo_despues(self):
+        def sin_enviar(identificador):
+            self.cargar(self.abrir(identificador), ["escribir", "Mi borrador"])
+
+        def rechazado(identificador):
+            self.cargar(self.rechazar(identificador, "Mi borrador"))
+
+        for nombre, preparar in (("sin enviar", sin_enviar), ("rechazado", rechazado)):
+            with self.subTest(borrador=nombre):
+                self.pestana = {}
+                almacen().eliminar([f["id"] for f in almacen().listar()])
+                identificador = self.ficha()
+                preparar(identificador)
+                self.cliente.post(RUTA, envio(identificador, "De otra ventana"))
+                salida = self.cargar(self.abrir(identificador))
+                self.assertEqual((salida["valor"], salida["recuperado"], self.otra), ("Mi borrador", True, True))
+                self.assertEqual(self.archivada(identificador), "De otra ventana")  # reabrir no escribe
+                pregunta = self.enviar(identificador, texto=salida["valor"])
+                self.assert_pregunta(pregunta, "De otra ventana", "Mi borrador")
+                self.assertEqual(self.archivada(identificador), "De otra ventana")
+                # Salir de la página que pregunta no decide nada: al reabrir, sigue siendo un borrador antiguo.
+                self.cargar(pregunta)
+                self.assertEqual(self.cargar(self.abrir(identificador))["valor"], "Mi borrador")
+                self.assertTrue(self.otra)
+                self.assert_pregunta(self.enviar(identificador, texto="Mi borrador"), "De otra ventana", "Mi borrador")
+
+    def test_un_borrador_recuperado_se_guarda_sin_preguntar_si_la_nota_no_cambio(self):
+        identificador = self.ficha()
+        self.cargar(self.rechazar(identificador, "Mi borrador"))
+        self.cargar(self.abrir(identificador))
+        self.assertFalse(self.otra)
+        self.assertEqual(self.enviar(identificador, texto="Mi borrador").status_code, 302)
+
+    def test_un_borrador_sin_referencia_no_pasa_por_reciente(self):
+        identificador = self.ficha()
+        self.pestana = {f"pygebra-borrador-{almacen().marca(identificador)}": "De una hoja anterior"}
+        self.cargar(self.abrir(identificador))
+        self.assertTrue(self.otra)
+        self.assert_pregunta(self.enviar(identificador, texto="De una hoja anterior"), "Nota corta", "De una hoja anterior")
+
+    def test_seguir_escribiendo_tras_volver_del_pdf_no_choca_con_lo_que_uno_mismo_guardo(self):
+        for cache in (False, True):
+            for cuando in ("antes de la respuesta", "después"):
+                with self.subTest(cache_de_retroceso=cache, escribe=cuando):
+                    self.pestana = {}
+                    almacen().eliminar([f["id"] for f in almacen().listar()])
+                    identificador = self.ficha()
+                    antigua, sigue = self.abrir(identificador), ["escribir", "Nota hacia el PDF, ampliada"]
+                    if cache:
+                        self.cliente.post(RUTA, envio(identificador, "Nota hacia el PDF"))
+                        acciones = [["escribir", "Nota hacia el PDF"], ["enviar"], ["volver"]]
+                        self.cargar(antigua, *acciones, *([sigue] if cuando != "después" else []), servidor=self.abrir(identificador))
+                    else:
+                        self.guardar_hacia_el_pdf(identificador, antigua)
+                        self.cargar(antigua, *([sigue] if cuando != "después" else []), tipo="back_forward", servidor=self.abrir(identificador))
+                    self.assertEqual(self.partida, leer(self.abrir(identificador))["partida"])
+                    self.assertFalse(self.otra)
+                    if cuando == "después":
+                        self.assertEqual(self.pestana, {})
+                    else:
+                        self.cargar(self.abrir(identificador))  # y el borrador también lo sabe al reabrir
+                        self.assertFalse(self.otra)
+                    self.assertEqual(self.enviar(identificador, texto=sigue[1]).status_code, 302)
+
+    def test_volver_a_una_hoja_cuya_nota_cambio_otra_ventana_si_pregunta(self):
+        for cache in (False, True):
+            with self.subTest(cache_de_retroceso=cache):
+                self.pestana = {}
+                almacen().eliminar([f["id"] for f in almacen().listar()])
+                identificador = self.ficha()
+                antigua = self.abrir(identificador)
+                self.guardar_hacia_el_pdf(identificador, antigua, "Mía")
+                self.cliente.post(RUTA, envio(identificador, "De otra ventana"))
+                if cache:
+                    self.cargar(antigua, ["escribir", "Mía"], ["enviar"], ["volver"], servidor=self.abrir(identificador))
+                else:
+                    self.cargar(antigua, tipo="back_forward", servidor=self.abrir(identificador))
+                self.assertTrue(self.otra)
+                self.assert_pregunta(self.enviar(identificador, texto="Mía, ampliada"), "De otra ventana", "Mía, ampliada")
+
+    def test_escribir_el_texto_antiguo_mientras_se_consulta_no_pierde_la_edicion(self):
+        for servidor in ("responde", "no responde"):
+            with self.subTest(servidor=servidor):
+                self.pestana = {}
+                almacen().eliminar([f["id"] for f in almacen().listar()])
+                identificador = self.ficha(nota="archivo")
+                antigua = self.abrir(identificador)
+                self.guardar_hacia_el_pdf(identificador, antigua, "nueva")
+                self.cargar(antigua, ["escribir", "archivo"], tipo="back_forward",
+                            servidor=self.abrir(identificador) if servidor == "responde" else "nunca")
+                self.assertEqual(self.borradores(), ["archivo"])
+                self.assertEqual(self.cargar(self.abrir(identificador)), {"valor": "archivo", "recuperado": True, "advierte": True})
+                self.assertEqual(self.archivada(identificador), "nueva")
+
+    def test_una_respuesta_tardia_no_toca_el_borrador_que_dejo_otra_pagina_de_la_pestana(self):
+        # La hoja pregunta por la nota y, antes de la respuesta, se sale de ella. El navegador la guarda entera, con la
+        # consulta en curso; al volver, la respuesta llega a un documento más viejo que el borrador.
+        editado = "Edición de la hoja dormida 👩‍🔬 e\u0301\u200b\t \n"
+
+        def escribe(identificador, cuadro):
+            return [self.otra_pagina(self.abrir(identificador), ["escribir", "Posterior 🧪 \n"])], "Posterior 🧪 \n"
+
+        def descarta(identificador, cuadro):
+            with patch(ALMACEN_DE_LA_HOJA, side_effect=AlmacenNoDisponible("ocupado")):
+                rechazo = self.cliente.post(RUTA, envio(identificador, crlf(cuadro)))
+            return [self.otra_pagina(rechazo, ["descartar"])], None
+
+        def guarda(identificador, cuadro):
+            hoja = self.otra_pagina(self.abrir(identificador), ["escribir", "Guardada después"], ["enviar"])
+            self.cliente.post(RUTA, envio(identificador, "Guardada después"))
+            return [hoja, self.otra_pagina(self.abrir(identificador))], None
+
+        def reescribe_sobre_otra_nota(identificador, cuadro):
+            self.cliente.post(RUTA, envio(identificador, "De otra ventana"))
+            # Vuelve a la nota guardada y teclea justo lo mismo que la hoja dormida: igual texto, pero otra partida.
+            return [self.otra_pagina(self.abrir(identificador), ["escribir", "De otra ventana"], ["escribir", cuadro])], cuadro
+
+        for otra in (escribe, descarta, guarda, reescribe_sobre_otra_nota):
+            for cuadro in (editado, "Borrador inicial"):
+                for nota in ("Nota corta", "Borrador inicial", editado.strip()):
+                    with self.subTest(otra_pagina=otra.__name__, cuadro=cuadro, respuesta=nota):
+                        self.pestana = {}
+                        almacen().eliminar([f["id"] for f in almacen().listar()])
+                        identificador = self.ficha()
+                        antigua = self.abrir(identificador)
+                        self.cargar(antigua, ["escribir", "Borrador inicial"])
+                        self.cliente.post(RUTA, envio(identificador, crlf(nota)))
+                        respuesta = self.abrir(identificador)
+                        acciones, queda = otra(identificador, cuadro)
+                        acciones = [*([["escribir", editado]] if cuadro == editado else []), *acciones, ["volver"]]
+                        archivada = self.archivada(identificador)
+                        self.cargar(antigua, *acciones, tipo="back_forward", servidor=respuesta)
+                        self.assertEqual(self.pestana, self.anterior)
+                        self.assertEqual(self.borradores(), [queda] if queda else [])
+                        abierta = self.cargar(self.abrir(identificador))
+                        self.assertEqual((abierta["valor"], abierta["recuperado"]), (queda, True) if queda else (archivada, False))
+                        self.assertEqual(self.archivada(identificador), archivada)
+
+    def test_el_mismo_texto_reescrito_en_otra_pagina_es_otro_borrador(self):
+        # La hoja dormida mostraba «Borrador inicial» y se cambió a «Edición». Otra página de la pestaña descarta ese borrador y
+        # escribe exactamente lo mismo sobre la misma nota. Otra ventana guarda justo «Borrador inicial» y llega la respuesta: la
+        # edición de la hoja dormida partía de ese texto, pero el borrador que hay ahora no lo vio nunca.
+        edicion = "Edición 👩‍🔬 e\u0301|\u200b\t \n"
+        for cuadro in (edicion, "Borrador inicial"):
+            for guardada in ("Borrador inicial", "De otra ventana", edicion.strip()):
+                with self.subTest(cuadro=cuadro, guardada=guardada):
+                    self.pestana = {}
+                    almacen().eliminar([f["id"] for f in almacen().listar()])
+                    identificador = self.ficha()
+                    antigua = self.abrir(identificador)
+                    self.cargar(antigua, ["escribir", "Borrador inicial"])
+                    acciones = [["escribir", edicion]] if cuadro == edicion else []
+                    acciones.append(self.otra_pagina(antigua, ["escribir", "Nota corta"], ["escribir", cuadro]))
+                    self.cliente.post(RUTA, envio(identificador, crlf(guardada)))
+                    hoja = self.abrir(identificador)
+                    self.cargar(antigua, *acciones, ["volver"], tipo="back_forward", servidor=hoja)
+                    self.assertEqual(self.pestana, self.anterior)
+                    self.assertEqual(self.borradores(), [cuadro])
+                    dormida = self.partida
+                    abierta = self.cargar(hoja)
+                    if guardada == cuadro.strip():  # ya está en el cuaderno: no queda nada pendiente
+                        self.assertEqual((abierta["recuperado"], self.pestana), (False, {}))
+                        continue
+                    self.assertEqual((abierta["valor"], self.otra), (cuadro, True))
+                    for partida in (self.partida, dormida):  # guardar desde la ficha reabierta o desde la hoja dormida
+                        pregunta = self.cliente.post(RUTA, envio(identificador, crlf(cuadro), partida=partida))
+                        if pregunta.status_code == 200:
+                            self.assert_pregunta(pregunta, guardada.strip(), cuadro)
+                        self.assertEqual(self.archivada(identificador), guardada.strip())
+
+    def test_mirar_el_borrador_en_otra_pagina_no_lo_cambia_de_dueno(self):
+        # Guardar hacia el PDF, volver, seguir escribiendo y abrir la ficha en otra página sin tocar nada: sigue siendo el mismo.
+        identificador = self.ficha()
+        antigua = self.abrir(identificador)
+        self.guardar_hacia_el_pdf(identificador, antigua, "Mía")
+        hoja = self.abrir(identificador)
+        self.cargar(antigua, ["escribir", "Mía, ampliada"], self.otra_pagina(hoja), ["volver"], tipo="back_forward", servidor=hoja)
+        self.assertEqual((self.borradores(), self.otra), (["Mía, ampliada"], False))
+        self.assertTrue(self.cargar(hoja)["recuperado"])
+        self.assertEqual((self.otra, self.enviar(identificador, texto="Mía, ampliada").status_code), (False, 302))
+
+    def test_un_sello_ausente_ajeno_o_de_otra_version_conserva_el_texto_y_pregunta(self):
+        clave = "pygebra-borrador-{}".format
+        texto, edicion = "Mío | 👩‍🔬", "11111111-1111-4111-8111-111111111111"
+        casos = {  # lo que hay en «-partida» junto a ese borrador
+            "sin sello, como en F3": lambda partida: None,
+            "solo la huella, como en R1 y R2": lambda partida: partida,
+            "de otro texto": lambda partida: f"{partida}|{edicion}|Mío",
+            "de otro texto con el mismo final": lambda partida: f"{partida}|{edicion}|Otro, {texto}",
+            "sin edición": lambda partida: f"{partida}||{texto}",
+            "edición cortada": lambda partida: f"{partida}|{edicion[:-1]}|{texto}",
+            "edición que no es un UUID": lambda partida: f"{partida}|1|{texto}",
+            "huella cortada": lambda partida: f"{partida[:-1]}|{edicion}|{texto}",
+            "huella que no lo es": lambda partida: f"ninguna|{edicion}|{texto}",
+            "sin edición ni texto": lambda partida: f"{partida}|",
+            "vacío": lambda partida: "",
+        }
+        for nombre, poner in casos.items():
+            with self.subTest(sello=nombre):
+                almacen().eliminar([f["id"] for f in almacen().listar()])
+                identificador = self.ficha()
+                hoja = self.abrir(identificador)
+                marca, partida = (leer(hoja)[c] for c in ("marca", "partida"))
+                sello = poner(partida)
+                dejado = {clave(marca): texto} | ({} if sello is None else {clave(marca) + "-partida": sello})
+                # Volver y recibir la respuesta no lo adopta, tampoco si la nota guardada es ese mismo texto.
+                self.cliente.post(RUTA, envio(identificador, texto))
+                self.pestana = dict(dejado)
+                self.cargar(hoja, tipo="back_forward", servidor=self.abrir(identificador))
+                self.assertEqual(self.pestana, dejado)
+                self.cliente.post(RUTA, envio(identificador, "De otra ventana"))
+                self.assertEqual(self.cargar(self.abrir(identificador)), {"valor": texto, "recuperado": True, "advierte": True})
+                self.assertEqual((self.pestana, self.partida, self.otra), (dejado, "", True))
+                self.assert_pregunta(self.enviar(identificador, texto=texto), "De otra ventana", texto)
+                # Seguir escribiendo le pone sello, pero sigue sin saberse de qué nota parte.
+                self.cargar(self.abrir(identificador), ["escribir", texto + "."])
+                self.cargar(self.abrir(identificador))
+                self.assertEqual((self.borradores(), self.partida, self.otra), ([texto + "."], "", True))
+
+    def test_un_sello_entero_conserva_su_partida_con_barras_en_el_texto(self):
+        for texto in ("a|b||c|", "|", "||" + "0" * 64 + "|"):
+            with self.subTest(texto=texto):
+                self.pestana = {}
+                almacen().eliminar([f["id"] for f in almacen().listar()])
+                identificador = self.ficha()
+                self.cargar(self.abrir(identificador), ["escribir", texto])
+                self.assert_recuperado(identificador, texto)
+                self.assertEqual((self.partida, self.otra), (leer(self.abrir(identificador))["partida"], False))
+
+    def test_sin_uuid_el_borrador_se_guarda_y_la_partida_no_se_da_por_conocida(self):
+        identificador = self.ficha()
+        hoja = self.abrir(identificador)
+        self.cargar(hoja, ["escribir", "Mi borrador"], sin_uuid=True)
+        self.assertEqual((list(self.pestana.values()), self.borradores()), (["Mi borrador"], ["Mi borrador"]))
+        self.cliente.post(RUTA, envio(identificador, "Mi borrador"))
+        self.cargar(hoja, ["escribir", "Ampliado"], tipo="back_forward", servidor=self.abrir(identificador), sin_uuid=True)
+        self.assertEqual((self.borradores(), self.otra), (["Ampliado"], True))
+        self.assertTrue(self.cargar(self.abrir(identificador))["recuperado"])
+        self.assertEqual((self.partida, self.otra), ("", True))
+
+    def test_sin_sitio_en_la_pestana_no_se_mezclan_dos_borradores(self):
+        for falla, queda, conocida in (("-partida", "Segundo", False), ("", "Primero", True)):
+            with self.subTest(no_cabe=falla or "nada"):
+                self.pestana = {}
+                almacen().eliminar([f["id"] for f in almacen().listar()])
+                identificador = self.ficha()
+                hoja = self.abrir(identificador)
+                self.cargar(hoja, ["escribir", "Primero"], tipo="navigate")
+                # La hoja vuelve con «Primero», cambia a «Segundo» sin sitio para todo y otra ventana guarda «Primero».
+                self.cliente.post(RUTA, envio(identificador, "Primero"))
+                self.cargar(hoja, ["sin_sitio", falla], ["escribir", "Segundo"], tipo="back_forward", servidor=self.abrir(identificador))
+                self.assertEqual((self.borradores(), self.pestana, self.otra), ([queda], self.anterior, True))
+                self.cliente.post(RUTA, envio(identificador, "Tercera"))
+                self.assertTrue(self.cargar(self.abrir(identificador))["recuperado"])
+                self.assertEqual((bool(self.partida), self.otra), (conocida, True))
+                self.assert_pregunta(self.enviar(identificador, texto=queda), "Tercera", queda)
+
+    def test_la_respuesta_a_una_consulta_anterior_no_deshace_la_siguiente(self):
+        # Guardar desde la hoja mientras espera y volver a ella pregunta otra vez; la primera respuesta puede llegar la última.
+        for caso in ("llega la última", "llega al enviar", "llega al enviar y se vuelve del PDF"):
+            with self.subTest(primera_respuesta=caso):
+                self.pestana = {}
+                almacen().eliminar([f["id"] for f in almacen().listar()])
+                identificador = self.ficha()
+                antigua = self.abrir(identificador)
+                self.guardar_hacia_el_pdf(identificador, antigua, "Primera")
+                primera = self.contestar(0, self.abrir(identificador))
+                self.cliente.post(RUTA, envio(identificador, "Segunda"))
+                hoja = self.abrir(identificador)
+                segunda = self.contestar(1, hoja)
+                guardada = [] if caso.endswith("PDF") else [self.otra_pagina(hoja)]  # la de exportar no toca el borrador
+                orden = [*guardada, ["volver"], segunda, primera] if caso == "llega la última" else [primera, *guardada, ["volver"], segunda]
+                salida = self.cargar(antigua, ["escribir", "Segunda \n"], ["enviar"], *orden, tipo="back_forward", servidor="nunca")
+                self.assertEqual(len(self.peticiones), 2)
+                self.assertEqual(salida, {"valor": "Segunda", "recuperado": False, "advierte": False})
+                self.assertEqual((self.pestana, self.partida, self.otra), ({}, leer(hoja)["partida"], False))
+
+    def test_reenviar_un_rechazo_ya_resuelto_no_devuelve_su_borrador(self):
+        identificador = self.ficha()
+        largo = "m" * 4001
+        for resolver in ("descartar", "guardar"):
+            with self.subTest(resuelto=resolver):
+                self.pestana = {}
+                rechazo = self.cliente.post(RUTA, envio(identificador, largo))
+                if resolver == "descartar":
+                    self.cargar(rechazo, ["descartar"])
+                else:
+                    self.cargar(rechazo, ["escribir", "Corregida"], ["enviar"])
+                    self.cliente.post(RUTA, envio(identificador, "Corregida"))
+                self.cargar(self.abrir(identificador))
+                self.assertEqual(self.pestana, {})
+                # Recargar la página del rechazo confirmando el reenvío: el texto sigue en ella y avisa, pero no vuelve a la ficha.
+                repetido = self.cargar(rechazo, tipo="reload")
+                self.assertEqual((repetido["valor"], repetido["advierte"], self.pestana), (largo, True, {}))
+                self.assertFalse(self.cargar(self.abrir(identificador))["recuperado"])
+                self.cargar(rechazo, ["escribir", largo + "."], tipo="reload")  # seguir escribiendo ahí sí es un borrador
+                self.assertEqual(self.borradores(), [largo + "."])
 
     def test_control_lo_escrito_sin_enviar_avisa_vuelve_y_exportar_no_avisa(self):
         identificador = self.ficha()
