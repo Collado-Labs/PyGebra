@@ -662,6 +662,18 @@ class BorradorTests(HojaTests):
                 self.assertEqual(self.cargar(self.abrir(identificador)), {"valor": "A", "recuperado": True, "advierte": True})
                 self.assertEqual(self.archivada(identificador), "B")
 
+    def test_lo_que_se_pregunto_antes_de_dormir_la_hoja_no_retira_su_borrador(self):
+        # Otra ventana guarda justo A, el servidor la lee para la hoja y, con la hoja dormida, llega otra nota más.
+        identificador, antigua, _ = self.historica("A")
+        self.cliente.post(RUTA, envio(identificador, "A"))
+        respuesta = self.contestar(0, self.abrir(identificador))
+        self.cliente.post(RUTA, envio(identificador, "Posterior"))
+        hoja = self.abrir(identificador)
+        self.cargar(antigua, self.otra_pagina(hoja), ["volver"], respuesta, tipo="back_forward", servidor="nunca")
+        self.assertEqual(self.borradores(), ["A"])
+        self.assertEqual(self.cargar(hoja), {"valor": "A", "recuperado": True, "advierte": True})
+        self.assert_pregunta(self.enviar(identificador, texto="A"), "Posterior", "A")
+
     def test_editar_igual_mientras_responde_conserva_la_partida_del_borrador(self):
         identificador, antigua, actual = self.historica("A")
         self.cargar(antigua, ["escribir", "X"], ["escribir", "A"], tipo="back_forward", servidor=actual)

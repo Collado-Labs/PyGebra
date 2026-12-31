@@ -323,8 +323,8 @@
                 recuperado.hidden ||= texto.value === leida.nota;
                 otra.hidden = texto.value === leida.nota || partida.value === vigente;
                 if (texto.value !== mostrado) { if (propio) recordar(); return; }
-                // Solo se borra si todo sigue como al preguntar.
-                if (anotado !== null && !propio || !archivado(mostrado)) return;
+                // Solo se borra si todo sigue como al preguntar y no se volvió a la hoja desde entonces.
+                if (porConfirmar || anotado !== null && !propio || !archivado(mostrado)) return;
                 pendiente = false;
                 texto.value = leida.nota;
                 recuperado.hidden = true;
