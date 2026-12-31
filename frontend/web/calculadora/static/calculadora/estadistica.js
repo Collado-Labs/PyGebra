@@ -271,7 +271,9 @@
         // Una hoja a la que se vuelve («Atrás») enseña la nota de cuando se cargó: hasta que el cuaderno responda, que el
         // texto coincida con ella no dice que esté guardado, y no se borra ningún borrador.
         let porConfirmar = false;
-        let regresos = 0; // veces que volvió de la caché de retroceso: lo preguntado antes no confirma lo de ahora
+        // Cambia con cada edición, aunque deje el mismo texto, y con cada regreso de la caché de retroceso: una respuesta
+        // solo vale para lo que había al preguntar.
+        let generacion = 0;
         let consulta = 0; // solo cuenta la respuesta a la última
         // Tras un rechazo, hasta los espacios cuentan; si no, lo guardado es el texto recortado.
         const rechazo = `${clave}-rechazado`;
@@ -294,7 +296,7 @@
                 else apuntar();
             } catch { /* sin almacenamiento, queda el aviso al salir */ }
         };
-        texto.addEventListener("input", recordar);
+        texto.addEventListener("input", () => { generacion += 1; recordar(); });
         // La nota que hoy tiene esa ficha; null si no se puede confirmar, por ejemplo si otra heredó su número.
         const notaVigente = async () => {
             const direccion = `${formulario.getAttribute("action")}?resolucion=${formulario.elements.resolucion.value}`;
@@ -305,13 +307,17 @@
                 ? { nota: hoja.elements.interpretacion.value, partida: hoja.elements.partida.value } : null;
         };
         const recuperado = formulario.querySelector("[data-borrador]"), otra = formulario.querySelector("[data-otra-guardada]");
-        // «Atrás» puede mostrar una hoja anterior al guardado. Sin respuesta, quedan borrador y aviso.
+        // «Atrás» puede mostrar una hoja anterior al guardado. Sin respuesta, quedan borrador y aviso. «mostrado» es el texto
+        // del que parte lo que se escriba mientras responde.
         const confirmar = mostrado => {
             porConfirmar = true;
-            const turno = ++consulta, vez = regresos;
+            const turno = ++consulta, preguntada = generacion;
             notaVigente().then(leida => {
                 if (leida === null || turno !== consulta || enviado) return; // lo enviado o descartado después manda
-                porConfirmar = vez !== regresos;
+                // Se escribió o se volvió a la hoja mientras respondía: esa nota pudo cambiar después. No toca nada y se
+                // pregunta por lo de ahora.
+                if (preguntada !== generacion) return confirmar(mostrado);
+                porConfirmar = false;
                 texto.defaultValue = leida.nota; // desde aquí, el aviso y «salir» comparan con la nota de verdad
                 vigente = leida.partida;
                 // Esta hoja pudo esperar dormida en la caché de retroceso mientras otra página de la pestaña cambiaba,
@@ -323,8 +329,8 @@
                 recuperado.hidden ||= texto.value === leida.nota;
                 otra.hidden = texto.value === leida.nota || partida.value === vigente;
                 if (texto.value !== mostrado) { if (propio) recordar(); return; }
-                // Solo se borra si todo sigue como al preguntar y no se volvió a la hoja desde entonces.
-                if (porConfirmar || anotado !== null && !propio || !archivado(mostrado)) return;
+                // Solo se borra si todo sigue como al preguntar.
+                if (anotado !== null && !propio || !archivado(mostrado)) return;
                 pendiente = false;
                 texto.value = leida.nota;
                 recuperado.hidden = true;
@@ -335,7 +341,7 @@
             const salio = enviado;
             enviado = false;
             if (!event.persisted) return;
-            regresos += 1;
+            generacion += 1;
             porConfirmar = true;
             // Si se envió desde ella, puede que su nota ya sea la guardada.
             if (marca && salio) confirmar(texto.value);

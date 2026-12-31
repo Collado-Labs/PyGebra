@@ -21,6 +21,11 @@ espacios y saltos. El recorte de los extremos solo se aplica a lo que sí se gua
 - Esa respuesta puede llegar tarde, cuando otra página de la pestaña ya escribió, guardó o descartó
   un borrador. Entonces no lo cambia ni lo recupera, aunque el nuevo diga exactamente lo mismo: cada
   cambio lleva su propio número.
+- También puede llegar después de que sigas escribiendo en la misma hoja, aunque vuelvas a dejar el
+  mismo texto. Esa respuesta es de antes de la edición: no cambia nada y la hoja pregunta otra vez.
+  Solo la segunda respuesta puede retirar el borrador o decir de qué nota parte.
+- Si el navegador guardó la hoja entera en su caché de retroceso y la restaura, ocurre lo mismo con
+  lo que preguntó antes de dormir. Si no la guardó, la carga de nuevo y pregunta desde el principio.
 - Abrir o reabrir la ficha solo lee: nunca guarda. Recargar la página de rechazo es distinto: el
   navegador pide confirmar el reenvío y, si lo confirmas, envía otra vez ese texto.
   - Si el motivo sigue, lo rechaza de nuevo, sin devolverlo a la ficha si ya lo guardaste o
@@ -75,8 +80,9 @@ no recargó y guardas de nuevo, puede preguntar por la nota que acabas de guarda
   anterior a la que volviste.
 - Si otra ventana guarda otra nota y después alguien repone la que tú leíste, no se avisa: al
   guardar hay exactamente el texto del que partiste, y el intermedio ya lo quitó quien lo repuso.
-- Sin borrador, «Atrás» puede mostrar la hoja con la nota de antes y sin aviso. Si escribes ahí,
-  «Guardar» compara.
+- Sin borrador, «Atrás» puede mostrar la hoja con la nota de antes y sin aviso. También si la restaura
+  la caché de retroceso y no habías enviado nada desde ella ni quedaba una respuesta por llegar. Si
+  escribes ahí, «Guardar» compara.
 - Solo compara esta versión. Una compilación de desarrollo anterior puede sustituir una nota sin
   avisar, aunque lo que guarde sí se nota aquí. La v0.22.0 publicada no tiene Estadística y no edita
   notas.
