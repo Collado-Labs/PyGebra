@@ -14,9 +14,10 @@ espacios y saltos. El recorte de los extremos solo se aplica a lo que sí se gua
 - Un guardado válido limpia el borrador.
 - «Volver a la tabla sin este texto» lo descarta sin preguntar.
 - Volver atrás o recargar no sustituye un borrador más nuevo ni recupera uno ya guardado.
-- «Atrás» puede repintar la hoja de antes de guardar. La hoja vuelve a pedir la nota de la
-  ficha y retira el borrador solo si es la misma ficha, ya tiene ese texto y nada cambió
-  mientras respondía. Sin respuesta, con error o con otra nota, el borrador y su aviso se quedan.
+- «Atrás» puede repintar una hoja antigua, con la nota de cuando se cargó. Que el borrador coincida
+  con ella no dice que esté guardado: la hoja vuelve a pedir la nota de la ficha y retira el
+  borrador solo si es la misma ficha, ya tiene ese texto y nada cambió mientras respondía. Sin
+  respuesta, con error o con otra nota, el borrador, su partida y su aviso se quedan.
 - Esa respuesta puede llegar tarde, cuando otra página de la pestaña ya escribió, guardó o descartó
   un borrador. Entonces no lo cambia ni lo recupera, aunque el nuevo diga exactamente lo mismo: cada
   cambio lleva su propio número.
@@ -26,8 +27,9 @@ espacios y saltos. El recorte de los extremos solo se aplica a lo que sí se gua
     descartaste.
   - Si el cuaderno estaba ocupado y ya está libre, **lo guarda**, aunque lo hubieras descartado. Si
     la nota cambió entretanto, muestra las dos.
-- Mientras la hoja espera la nota de la ficha, todo lo que escribas queda como borrador, aunque
-  coincida con el texto antiguo.
+- Mientras una hoja antigua no confirme la nota de la ficha, todo lo que escribas en ella queda como
+  borrador, aunque coincida con el texto que mostraba. Al reabrir la ficha se retira si ya está
+  guardado.
 
 El borrador pertenece a la marca de la ficha, no a su número: una ficha nueva con el mismo
 número, aunque repita la pregunta y los datos, no lo recibe.

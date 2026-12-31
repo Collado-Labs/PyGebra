@@ -620,6 +620,7 @@ class BorradorTests(HojaTests):
                     salida = self.cargar(antigua, tipo="back_forward", servidor=servidor)
                     self.assertEqual((self.anterior, self.pestana), (dejado, dejado))  # antes y después de la respuesta
                     self.assertEqual((salida["valor"], salida["recuperado"], self.partida), (texto, True, leer(actual)["partida"]))
+                    self.assertFalse(self.otra)  # la guardada no cambió desde entonces, o no se sabe
                     if respuesta == "otra ficha":
                         self.assertFalse(self.cargar(servidor)["recuperado"])
                         continue
