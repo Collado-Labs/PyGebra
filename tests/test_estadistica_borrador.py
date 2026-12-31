@@ -662,17 +662,67 @@ class BorradorTests(HojaTests):
                 self.assertEqual(self.cargar(self.abrir(identificador)), {"valor": "A", "recuperado": True, "advierte": True})
                 self.assertEqual(self.archivada(identificador), "B")
 
-    def test_lo_que_se_pregunto_antes_de_dormir_la_hoja_no_retira_su_borrador(self):
-        # Otra ventana guarda justo A, el servidor la lee para la hoja y, con la hoja dormida, llega otra nota más.
-        identificador, antigua, _ = self.historica("A")
-        self.cliente.post(RUTA, envio(identificador, "A"))
+    def respuesta_atrasada(self, texto):
+        """Otra ventana guarda justo ese borrador, el servidor lo lee para la hoja antigua y, antes de que llegue, guardan «Posterior»."""
+        identificador, antigua, actual = self.historica(texto)
+        self.cliente.post(RUTA, envio(identificador, texto))
         respuesta = self.contestar(0, self.abrir(identificador))
         self.cliente.post(RUTA, envio(identificador, "Posterior"))
-        hoja = self.abrir(identificador)
-        self.cargar(antigua, self.otra_pagina(hoja), ["volver"], respuesta, tipo="back_forward", servidor="nunca")
-        self.assertEqual(self.borradores(), ["A"])
-        self.assertEqual(self.cargar(hoja), {"valor": "A", "recuperado": True, "advierte": True})
-        self.assert_pregunta(self.enviar(identificador, texto="A"), "Posterior", "A")
+        return identificador, antigua, leer(actual)["partida"], respuesta
+
+    def assert_sigue_pendiente(self, salida, texto, partida, otra):
+        """En la propia hoja, antes de reabrir: ni el borrador, ni su sello, ni su partida, ni su aviso cambiaron."""
+        self.assertEqual((self.pestana, self.borradores()), (self.anterior, [texto]))
+        self.assertEqual((salida["valor"], salida["recuperado"], self.partida, self.otra), (texto, True, partida, otra))
+        sellos = [valor for nombre, valor in self.pestana.items() if nombre.endswith("-partida")]
+        self.assertEqual([(s.split("|")[0], s.split("|")[2]) for s in sellos], [(partida, texto)])
+
+    def test_una_respuesta_antigua_no_toca_lo_reescrito_despues_en_la_misma_hoja(self):
+        # A es lo que ya mostraba la hoja antigua; Q, no. Se reescribe igual: mismo texto, otra edición.
+        for texto in ("A", "Q"):
+            for ediciones in ((texto,), ("X", texto)):
+                for segunda in ("no llega", "sin red", "nota vigente"):
+                    with self.subTest(borrador=texto, ediciones=ediciones, segunda_respuesta=segunda):
+                        identificador, antigua, partida, atrasada = self.respuesta_atrasada(texto)
+                        original = dict(self.pestana)
+                        servidor = {"no llega": "nunca", "sin red": None}.get(segunda, self.abrir(identificador))
+                        salida = self.cargar(antigua, *(["escribir", e] for e in ediciones), atrasada, tipo="back_forward", servidor=servidor)
+                        self.assert_sigue_pendiente(salida, texto, partida, otra=segunda == "nota vigente")
+                        self.assertNotEqual(self.pestana, original)
+                        self.assertEqual(len(self.peticiones), 2)  # pregunta otra vez, por la edición de ahora
+                        self.assertEqual(self.cargar(self.abrir(identificador)), {"valor": texto, "recuperado": True, "advierte": True})
+                        self.assertEqual((self.archivada(identificador), self.partida, self.otra), ("Posterior", partida, True))
+                        self.assert_pregunta(self.enviar(identificador, texto=texto), "Posterior", texto)
+
+    def test_la_edicion_posterior_se_retira_si_la_segunda_respuesta_la_confirma(self):
+        for texto in ("A", "Q"):
+            with self.subTest(borrador=texto):
+                identificador, antigua, _, atrasada = self.respuesta_atrasada(texto)
+                self.cliente.post(RUTA, envio(identificador, texto))  # quien guardó «Posterior» repone la otra
+                hoja = self.abrir(identificador)
+                salida = self.cargar(antigua, ["escribir", "X"], ["escribir", texto], atrasada, tipo="back_forward", servidor=hoja)
+                self.assertEqual(self.borradores(), [])
+                self.assertEqual(salida, {"valor": texto, "recuperado": False, "advierte": False})
+                self.assertEqual((self.pestana, self.partida, self.otra), ({}, leer(hoja)["partida"], False))
+                self.assertEqual(len(self.peticiones), 2)
+            with self.subTest(borrador=texto, control="sin editar"):  # la primera respuesta sí es de esta edición
+                identificador, antigua, _, respuesta = self.respuesta_atrasada(texto)
+                salida = self.cargar(antigua, respuesta, tipo="back_forward", servidor="nunca")
+                self.assertEqual((salida["valor"], salida["recuperado"], self.pestana), (texto, False, {}))
+                self.assertEqual(len(self.peticiones), 1)
+
+    def test_lo_que_se_pregunto_antes_de_dormir_la_hoja_no_cambia_nada_en_ella(self):
+        for texto in ("A", "Q"):
+            for segunda in ("no llega", "sin red", "nota vigente"):
+                with self.subTest(borrador=texto, segunda_respuesta=segunda):
+                    identificador, antigua, partida, atrasada = self.respuesta_atrasada(texto)
+                    hoja = self.abrir(identificador)
+                    servidor = {"no llega": "nunca", "sin red": None}.get(segunda, hoja)
+                    salida = self.cargar(antigua, self.otra_pagina(hoja), ["volver"], atrasada, tipo="back_forward", servidor=servidor)
+                    self.assert_sigue_pendiente(salida, texto, partida, otra=segunda == "nota vigente")
+                    self.assert_pregunta(self.enviar(identificador, texto=texto), "Posterior", texto)  # también desde esta hoja
+                    self.assertEqual(self.cargar(hoja), {"valor": texto, "recuperado": True, "advierte": True})
+                    self.assert_pregunta(self.enviar(identificador, texto=texto), "Posterior", texto)
 
     def test_editar_igual_mientras_responde_conserva_la_partida_del_borrador(self):
         identificador, antigua, actual = self.historica("A")
