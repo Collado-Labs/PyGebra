@@ -14,10 +14,11 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from .apariencia_grafica import desde_formulario
-from .forms_estadistica import MAX_INTERPRETACION, CsvForm, FrecuenciasForm
+from .forms_estadistica import MAX_INTERPRETACION, FrecuenciasForm
+from .importador_csv import CsvForm, importar
 from .resoluciones import registro, servicio
 from .resoluciones.almacen import AlmacenNoDisponible, CuadernoLleno, EdicionPosterior, OtraApertura, almacen
-from .servicios_estadistica import MAX_CSV_KB, CsvInvalido, columna_de, decodificar_csv, leer_csv, presentar_frecuencias, texto_de
+from .servicios_estadistica import presentar_frecuencias
 
 LOG = logging.getLogger(__name__)
 
@@ -39,39 +40,6 @@ OTRA_APERTURA = ("Esta hoja se cargó antes de que el cuaderno se volviera a abr
                  "desde Resoluciones.")
 OTRA_NOTA = ("Esta tabla tiene ahora otra interpretación, guardada después de que abrieras esta hoja. No se guardó nada: "
              "compara las dos y decide cuál se queda.")
-SEPARADORES = {"": None, "coma": ",", "punto_coma": ";", "tabulador": "\t", "ninguno": ""}
-
-
-def _importar(datos, archivo, usar):
-    """(contexto del importador, campos de la hoja que cambian). Un CSV con problemas no toca la hoja."""
-    csv = {"error": "", "avisos": [], "lectura": None, "usada": None}
-    cambios = {}
-    try:
-        if archivo is not None:
-            datos["csv"] = ""
-            datos["csv"], aviso = decodificar_csv(archivo.read(MAX_CSV_KB * 1024 + 1))
-            csv["avisos"] = [aviso] if aviso else []
-        if not datos.get("csv", "").strip():
-            raise CsvInvalido("Elige un archivo CSV y pulsa «Previsualizar».")
-        lector = CsvForm(datos)
-        if not lector.is_valid():
-            raise CsvInvalido("Revisa las opciones del importador.")
-        opciones = lector.cleaned_data
-        lectura = csv["lectura"] = leer_csv(
-            opciones["csv"].replace("\r\n", "\n"), SEPARADORES[opciones["separador"]], opciones["encabezado"] != "no")
-        if usar and archivo is None:
-            elegida = opciones["columna"]
-            if elegida is None or elegida >= len(lectura["columnas"]):
-                raise CsvInvalido("Elige una columna de la vista previa.")
-            columna = csv["usada"] = columna_de(lectura, elegida)
-            cambios["datos"] = texto_de(columna["celdas"])
-            # No se pisa un nombre escrito a mano; sí el que puso la aplicación, venga del archivo que venga.
-            if datos.get("variable", "").strip() in {"", datos.get("sugerido", "").strip()}:
-                cambios["variable"] = datos["sugerido"] = columna["nombre"]
-    except CsvInvalido as error:
-        csv["error"] = str(error)
-    csv["abierto"] = csv["usada"] is None or bool(csv["error"])
-    return csv, cambios
 
 
 def _partida(request):
@@ -190,10 +158,8 @@ def _interpretar(request):
 
 
 def _hoja(request, form, *, csv=None, datos=None, sugerido="", **contexto):
-    lector = CsvForm(initial={"encabezado": "si", "sugerido": sugerido} if datos is None else {
-        clave: datos.get(clave, "") for clave in ("csv", "separador", "columna", "sugerido")} | {"encabezado": datos.get("encabezado") or "si"})
     return TemplateResponse(request, "calculadora/modules/estadistica/index.html", {
-        "form": form, "lector": lector, "csv": csv, "resultado": None, "max_interpretacion": MAX_INTERPRETACION, "borrador": None,
+        "form": form, "lector": CsvForm.para_hoja(datos, sugerido), "csv": csv, "resultado": None, "max_interpretacion": MAX_INTERPRETACION, "borrador": None,
         "ejemplos": [(clave, rotulo) for clave, (rotulo, _) in EJEMPLOS.items()], **contexto})
 
 
@@ -212,7 +178,7 @@ def tabla_frecuencias(request):
     datos, archivo = request.POST.copy(), request.FILES.get("archivo")
     if archivo is not None or accion in ("previsualizar", "usar"):
         # Un archivo recién elegido se revisa siempre antes de contar: nunca se ignora en silencio.
-        csv, cambios = _importar(datos, archivo, accion == "usar")
+        csv, cambios = importar(datos, archivo, accion == "usar", campo_datos="datos", campo_nombre="variable")
         return _hoja(request, FrecuenciasForm(initial=datos.dict() | cambios), csv=csv, datos=datos)
     form, resultado = FrecuenciasForm(datos), None
     if form.is_valid():

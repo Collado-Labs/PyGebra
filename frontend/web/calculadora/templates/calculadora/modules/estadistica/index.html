@@ -55,7 +55,7 @@
             <h2 class="section-title">Datos</h2>
             {% if csv.usada %}<p class="estadistica-estado" role="status">Se copió «{{ csv.usada.rotulo }}»: {{ csv.lectura.total }} observacion{{ csv.lectura.total|pluralize:",es" }}, {{ csv.usada.blancos }} en blanco. Revisa el tipo de variable antes de crear la tabla.</p>{% endif %}
             {% disclosure titulo="Importar un CSV" id="importar" clase="estadistica-csv" abierto=csv.abierto %}
-                {% include "calculadora/modules/estadistica/_importar.html" %}
+                {% include "calculadora/components/importar_csv.html" with destino_id="observaciones" destino_rotulo="Observaciones" %}
             {% enddisclosure %}
             <div class="field-group">
                 {{ form.datos.label_tag }}
