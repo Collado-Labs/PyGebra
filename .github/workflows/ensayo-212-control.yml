@@ -34,7 +34,7 @@ jobs:
           for m in a b; do
             printf 'import unittest\nclass T(unittest.TestCase):\n    def test_1(self): pass\n    def test_2(self): pass\n' > tests/test_$m.py
           done
-          falla() { printf '    def test_3(self): self.fail("provocado")\n' >> tests/test_$1.py; }
+          falla() { sed -i 's/def test_2(self): pass/def test_2(self): self.fail("provocado")/' tests/test_$1.py; }
           case "$CASO" in
             falla-grupo-1) falla a ;;
             falla-grupo-2) falla b ;;
