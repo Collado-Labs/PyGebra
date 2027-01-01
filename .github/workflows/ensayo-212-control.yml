@@ -1,0 +1,156 @@
+name: Ensayo 212 control
+# windows_python y windows_resultado son los de ci.yml más una pausa; los demás, sintéticos.
+on:
+  workflow_call:
+    inputs:
+      caso:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  windows_grupos:
+    name: Suite Python de Windows (grupo ${{ matrix.grupo }} de 2)
+    if: ${{ inputs.caso != 'grupos-omitidos' }}
+    runs-on: windows-2025
+    timeout-minutes: ${{ inputs.caso == 'grupo-cancelado' && 1 || 10 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        grupo: [1, 2]
+    env:
+      CASO: ${{ inputs.caso }}
+      GRUPO: ${{ matrix.grupo }}
+      INTENTO: ${{ github.run_attempt }}
+      PYGEBRA_REQUIERE_TYPST: ${{ inputs.caso == 'sin-typst' && '0' || '1' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.12.7"
+          enable-cache: false
+      - name: Suite sintética con el fallo del caso
+        shell: bash
+        run: |
+          rm -rf tests actualizador backend frontend && mkdir tests && touch tests/__init__.py
+          for m in a b; do
+            printf 'import unittest\nclass T(unittest.TestCase):\n    def test_1(self): pass\n    def test_2(self): pass\n' > tests/test_$m.py
+          done
+          falla() { sed -i 's/def test_2(self): pass/def test_2(self): self.fail("provocado")/' tests/test_$1.py; }
+          case "$CASO" in
+            falla-grupo-1) falla a ;;
+            falla-grupo-2) falla b ;;
+            reintento) if [[ "$INTENTO" == 1 ]]; then falla a; fi ;;
+            suite-propia) printf 'class S(unittest.TestSuite): pass\ndef load_tests(l, t, p): return S(t)\n' >> tests/test_b.py ;;
+            repetida) echo 'from tests.test_a import T' > tests/test_c.py ;;
+            modulo-omitido) printf 'import unittest\nraise unittest.SkipTest("x")\n' > tests/test_c.py ;;
+            modulo-roto) echo 'import no_existe' > tests/test_b.py ;;
+          esac
+          if [[ "$CASO" == grupo-cancelado && "$GRUPO" == 2 ]]; then sleep 400; fi
+      - name: Ejecutar el grupo
+        run: uv run --no-project python -m scripts.reparto_pruebas ${{ matrix.grupo }}
+      - name: Perder una prueba ejecutada sin que el grupo falle
+        if: ${{ inputs.caso == 'cobertura-incompleta' && matrix.grupo == 2 }}
+        shell: python
+        run: |
+          import json, pathlib
+          p = pathlib.Path("build/pruebas-windows/grupo-2.json")
+          d = json.loads(p.read_text("utf-8")); d["ejecutadas"].pop(); p.write_text(json.dumps(d), "utf-8")
+      - name: Conservar lo descubierto y lo ejecutado
+        if: ${{ !cancelled() && !(inputs.caso == 'sin-manifiesto' && matrix.grupo == 2) }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pruebas-windows-${{ matrix.grupo }}
+          path: build/pruebas-windows/grupo-${{ matrix.grupo }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+      - name: Relleno para que la descarga dure
+        if: ${{ inputs.caso == 'cancelar-descarga' && matrix.grupo == 2 }}
+        run: fsutil file createnew relleno.bin 6442450944
+      - if: ${{ inputs.caso == 'cancelar-descarga' && matrix.grupo == 2 }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pruebas-windows-relleno
+          path: relleno.bin
+          compression-level: 0
+          retention-days: 1
+
+  windows_python:
+    # Solo pasa si ambos grupos pasan y juntos ejecutaron la suite completa de este SHA.
+    name: Suite Python de Windows
+    needs: windows_grupos
+    # Un grupo sin éxito lo pone en rojo antes de clonar o descargar; una cancelación lo detiene.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pausa del ensayo
+        if: ${{ inputs.caso == 'cancelar-antes' }}
+        run: sleep 150
+
+      - name: Exigir que pasen ambos grupos
+        shell: bash
+        env:
+          GRUPOS: ${{ needs.windows_grupos.result }}
+        run: |
+          printf 'Grupos de la suite de Windows: %s\n' "$GRUPOS"
+          [[ "$GRUPOS" == success ]]
+
+      - name: Clonar el repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Descargar lo que ejecutó cada grupo
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: pruebas-windows-*
+          path: pruebas-windows
+          merge-multiple: true
+
+      - name: Exigir la cobertura completa
+        run: python3 -m scripts.reparto_pruebas verificar --ci pruebas-windows
+
+  windows:
+    name: Empaquetado y pruebas del instalador de Windows
+    if: ${{ inputs.caso != 'instalador-omitido' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.caso == 'instalador-cancelado' && 1 || 5 }}
+    env:
+      CASO: ${{ inputs.caso }}
+    steps:
+      - run: |
+          if [[ "$CASO" == instalador-cancelado ]]; then sleep 400; fi
+          [[ "$CASO" != instalador-falla ]]
+
+  windows_resultado:
+    # Conserva el check que cubría toda la validación de Windows.
+    name: Distribución de Windows
+    needs: [windows_python, windows]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Pausa del ensayo
+        if: ${{ inputs.caso == 'cancelar-final' }}
+        run: sleep 150
+
+      - name: Rechazar una ejecución cancelada
+        if: ${{ cancelled() }}
+        run: exit 1
+
+      - name: Exigir que pasen las pruebas y el empaquetado
+        shell: bash
+        env:
+          PRUEBAS: ${{ needs.windows_python.result }}
+          DISTRIBUCION: ${{ needs.windows.result }}
+        run: |
+          printf 'Suite Python de Windows: %s\nEmpaquetado y pruebas del instalador: %s\n' "$PRUEBAS" "$DISTRIBUCION"
+          [[ "$PRUEBAS" == success && "$DISTRIBUCION" == success ]]

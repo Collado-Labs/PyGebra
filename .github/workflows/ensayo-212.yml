@@ -1,0 +1,45 @@
+name: Ensayo 212
+run-name: Ensayo 212 ${{ inputs.modalidad }} ${{ inputs.etiqueta }}
+# TEMPORAL: se retira del PR antes de entregarlo. El push solo registra el workflow.
+on:
+  push:
+    branches:
+      - ci/212-windows-paralelo
+  workflow_dispatch:
+    inputs:
+      modalidad:
+        type: choice
+        options: [paralelo, control]
+        required: true
+      etiqueta:
+        description: Par del ensayo o caso de control
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  paralelo:
+    if: ${{ inputs.modalidad == 'paralelo' }}
+    uses: ./.github/workflows/ci.yml
+  control:
+    if: ${{ inputs.modalidad == 'control' }}
+    uses: ./.github/workflows/ensayo-212-control.yml
+    with:
+      caso: ${{ inputs.etiqueta }}
+  # Lo que haría «publicar» en release.yml con el artefacto, sin permisos de escritura.
+  publicable:
+    name: Artefacto descargable como en Release
+    needs: paralelo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: algebra-lineal-windows
+          path: release-assets
+      - shell: bash
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          ls -l
+          test -f PyGebra-Setup-0.22.0.exe
+          test "$(find . -mindepth 1 | wc -l)" -eq 1
