@@ -30,7 +30,7 @@ jobs:
       - name: Suite sintética con el fallo del caso
         shell: bash
         run: |
-          rm -rf tests && mkdir tests && touch tests/__init__.py
+          rm -rf tests actualizador backend frontend && mkdir tests && touch tests/__init__.py
           for m in a b; do
             printf 'import unittest\nclass T(unittest.TestCase):\n    def test_1(self): pass\n    def test_2(self): pass\n' > tests/test_$m.py
           done
