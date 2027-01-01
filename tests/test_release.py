@@ -275,19 +275,32 @@ class PruebasWorkflowRelease(unittest.TestCase):
         for job in (linux, grupos):
             self.assertIn('PYGEBRA_REQUIERE_TYPST: "1"', job)
         self.assertIn("uv run --locked python -m scripts.reparto_pruebas ${{ matrix.grupo }}", grupos)
-        self.assertIn("if-no-files-found: error", grupos)
+        # Un reintento parcial sustituye solo el manifiesto de su grupo y conserva el otro.
+        for opcion in ("if: ${{ !cancelled() }}", "name: pruebas-windows-${{ matrix.grupo }}",
+                       "path: build/pruebas-windows/grupo-${{ matrix.grupo }}.json",
+                       "if-no-files-found: error", "overwrite: true"):
+            self.assertRegex(grupos, rf"(?m)^ +{re.escape(opcion)}$")
+        for opcion in ("pattern: pruebas-windows-*", "path: pruebas-windows", "merge-multiple: true"):
+            self.assertRegex(python, rf"(?m)^ +{re.escape(opcion)}$")
         self.assertRegex(python, r"(?m)^    name: Suite Python de Windows$")
         self.assertRegex(python, r"(?m)^    needs: windows_grupos$")
-        self.assertRegex(python, r"(?m)^    if: \$\{\{ always\(\) \}\}$")
-        self.assertIn("GRUPOS: ${{ needs.windows_grupos.result }}", python)
-        self.assertIn("python3 -m scripts.reparto_pruebas verificar pruebas-windows", python)
-        self.assertIn('[[ "$GRUPOS" == success ]]', python)
+        # Cancelable: no clona ni descarga en una ejecución cancelada o con un grupo sin éxito.
+        # Ningún paso puede omitirse y dejar el job en verde.
+        self.assertEqual(re.findall(r"(?m)^ +(?:- )?if: (.+)$", python), ["${{ !cancelled() }}"])
+        self.assertNotIn("always()", python)
+        pasos = ["GRUPOS: ${{ needs.windows_grupos.result }}", '[[ "$GRUPOS" == success ]]',
+                 "actions/checkout@", "actions/download-artifact@",
+                 "run: python3 -m scripts.reparto_pruebas verificar --ci pruebas-windows"]
+        posiciones = [python.index(paso) for paso in pasos]
+        self.assertEqual(posiciones, sorted(posiciones))
         for job in (grupos, windows):
             self.assertIn("runs-on: windows-2025", job)
             self.assertNotRegex(job, r"(?m)^    needs:")
         self.assertIn("name: Distribución de Windows", resultado)
         self.assertIn("needs: [windows_python, windows]", resultado)
-        self.assertIn("if: ${{ always() }}", resultado)
+        self.assertRegex(resultado, r"(?m)^    if: \$\{\{ always\(\) \}\}$")
+        self.assertIn("permissions: {}", resultado)
+        self.assertNotIn("uses:", resultado)
         self.assertIn("PRUEBAS: ${{ needs.windows_python.result }}", resultado)
         self.assertIn("DISTRIBUCION: ${{ needs.windows.result }}", resultado)
         self.assertIn('[[ "$PRUEBAS" == success && "$DISTRIBUCION" == success ]]', resultado)

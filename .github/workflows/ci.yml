@@ -145,10 +145,19 @@ jobs:
     # Solo pasa si ambos grupos pasan y juntos ejecutaron la suite completa de este SHA.
     name: Suite Python de Windows
     needs: windows_grupos
-    if: ${{ always() }}
+    # Un grupo sin éxito lo pone en rojo antes de clonar o descargar; una cancelación lo detiene.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Exigir que pasen ambos grupos
+        shell: bash
+        env:
+          GRUPOS: ${{ needs.windows_grupos.result }}
+        run: |
+          printf 'Grupos de la suite de Windows: %s\n' "$GRUPOS"
+          [[ "$GRUPOS" == success ]]
+
       - name: Clonar el repositorio
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,14 +171,8 @@ jobs:
           path: pruebas-windows
           merge-multiple: true
 
-      - name: Exigir ambos grupos y la cobertura completa
-        shell: bash
-        env:
-          GRUPOS: ${{ needs.windows_grupos.result }}
-        run: |
-          printf 'Grupos de la suite de Windows: %s\n' "$GRUPOS"
-          python3 -m scripts.reparto_pruebas verificar pruebas-windows
-          [[ "$GRUPOS" == success ]]
+      - name: Exigir la cobertura completa
+        run: python3 -m scripts.reparto_pruebas verificar --ci pruebas-windows
 
   windows:
     name: Empaquetado y pruebas del instalador de Windows
@@ -284,6 +287,10 @@ jobs:
     permissions: {}
     timeout-minutes: 2
     steps:
+      - name: Rechazar una ejecución cancelada
+        if: ${{ cancelled() }}
+        run: exit 1
+
       - name: Exigir que pasen las pruebas y el empaquetado
         shell: bash
         env:

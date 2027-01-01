@@ -6,7 +6,11 @@
 
 Cada grupo hace el mismo descubrimiento que ``python -m unittest discover -v``, ejecuta módulos
 completos en su orden y deja en ``build/pruebas-windows/`` lo que descubrió y lo que ejecutó de
-verdad. La verificación solo usa la biblioteca estándar y falla ante cualquier diferencia.
+verdad. La verificación solo usa la biblioteca estándar y falla ante cualquier diferencia. Con
+``--ci`` exige además el SHA del evento, Windows, el Python del proyecto y Typst obligatorio.
+
+Lo que el reparto no puede garantizar se rechaza aunque la serie lo admita: suites con ``run``
+propio, identificadores repetidos, módulos que se omiten al importar y omisiones sin ``@skip``.
 """
 
 from collections import Counter
@@ -14,12 +18,16 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import sys
 import time
 import unittest
 
 GRUPOS = (1, 2)
 CARPETA = Path("build/pruebas-windows")
+RAIZ = Path(__file__).resolve().parents[1]
+DECLARABLES = {"ok", "omitida", "fallo esperado"}  # lo que un decorador puede anunciar
+ESTADOS = DECLARABLES | {"fallo", "error", "sin resultado"}
 # Segundos por módulo en windows-2025: mediana de los CI 52845919389, 53178675826 y 53182385225.
 # Solo equilibran el reparto. Un módulo que no esté aquí entra igual, estimado por su número de
 # pruebas; conviene actualizar la tabla si la diferencia entre grupos crece.
@@ -68,6 +76,10 @@ def repartir(pruebas_por_modulo):
 
 
 def aplanar(suite):
+    """Pruebas de una suite estándar, en orden. Otra podría cambiar cómo se ejecutan: se rechaza."""
+    if type(suite) is not unittest.TestSuite or vars(suite).keys() != vars(unittest.TestSuite()).keys():
+        raise SystemExit(f"El reparto no conserva la suite {type(suite).__module__}."
+                         f"{type(suite).__qualname__}: usa unittest.TestSuite sin modificar en load_tests")
     for prueba in suite:
         if isinstance(prueba, unittest.TestSuite):
             yield from aplanar(prueba)
@@ -75,12 +87,16 @@ def aplanar(suite):
             yield prueba
 
 
-def omision_declarada(prueba):
-    """Motivo de ``@skip`` en la clase o el método, o None si la prueba debe ejecutarse."""
-    for objeto in (type(prueba), getattr(prueba, prueba._testMethodName, None)):
-        if getattr(objeto, "__unittest_skip__", False):
-            return objeto.__unittest_skip_why__
-    return None
+def declarada(prueba):
+    """[id, estado, motivo] que anuncian los decoradores, con la misma prioridad que unittest."""
+    clase, metodo = type(prueba), getattr(prueba, prueba._testMethodName, None)
+    if any(getattr(objeto, "__unittest_skip__", False) for objeto in (clase, metodo)):
+        motivo = (getattr(clase, "__unittest_skip_why__", "")
+                  or getattr(metodo, "__unittest_skip_why__", ""))
+        return [prueba.id(), "omitida", str(motivo)]
+    if any(getattr(objeto, "__unittest_expecting_failure__", False) for objeto in (prueba, metodo)):
+        return [prueba.id(), "fallo esperado", None]
+    return [prueba.id(), "ok", None]
 
 
 class Cargador(unittest.TestLoader):
@@ -93,7 +109,7 @@ class Cargador(unittest.TestLoader):
 
     def discover(self, *args, **kwargs):
         pruebas = list(aplanar(super().discover(*args, **kwargs)))
-        self.descubiertas = [[prueba.id(), omision_declarada(prueba)] for prueba in pruebas]
+        self.descubiertas = [declarada(prueba) for prueba in pruebas]
         asignacion = repartir(Counter(type(prueba).__module__ for prueba in pruebas))
         return self.suiteClass(
             prueba for prueba in pruebas if asignacion[type(prueba).__module__] == self.grupo)
@@ -142,7 +158,7 @@ class Resultado(unittest.TextTestResult):
 
     def addSkip(self, test, reason):
         super().addSkip(test, reason)
-        self.anotar(test, "omitida", reason)
+        self.anotar(test, "omitida", str(reason))
 
     def addExpectedFailure(self, test, err):
         super().addExpectedFailure(test, err)
@@ -170,7 +186,9 @@ def ejecutar(grupo, carpeta=CARPETA):
     manifiesto.write_text(json.dumps({
         "grupo": grupo,
         "sha": os.environ.get("GITHUB_SHA", ""),
-        "entorno": [sys.platform, platform.python_version()],
+        "intento": os.environ.get("GITHUB_RUN_ATTEMPT", ""),
+        "entorno": {"sistema": sys.platform, "python": platform.python_version(),
+                    "typst_obligatorio": os.environ.get("PYGEBRA_REQUIERE_TYPST") == "1"},
         "segundos": round(time.monotonic() - inicio, 1),
         "errores_carga": cargador.errors,
         "descubiertas": cargador.descubiertas,
@@ -185,7 +203,33 @@ def diferencias(esperado, obtenido, texto):
             for elemento, veces in sorted((Counter(esperado) - Counter(obtenido)).items())]
 
 
-def verificar(carpeta=CARPETA):
+def exigir(condicion, texto):
+    if not condicion:
+        raise ValueError(texto)
+
+
+def leer(archivo):
+    """Un manifiesto con exactamente los campos, tipos y estados que escribe ``ejecutar``."""
+    datos = json.loads(archivo.read_text(encoding="utf-8"))
+    campos = {"grupo": int, "sha": str, "intento": str, "entorno": dict, "segundos": (int, float),
+              "errores_carga": list, "descubiertas": list, "ejecutadas": list, "incidencias": list}
+    exigir(type(datos) is dict and datos.keys() == campos.keys(), "campos distintos de los esperados")
+    for campo, tipo in campos.items():
+        exigir(isinstance(datos[campo], tipo) and not isinstance(datos[campo], bool), f"tipo de {campo}")
+    entorno = datos["entorno"]
+    exigir({clave: type(valor) for clave, valor in entorno.items()}
+           == {"sistema": str, "python": str, "typst_obligatorio": bool}, "entorno")
+    exigir(all(type(error) is str for error in datos["errores_carga"]), "tipo de errores_carga")
+    for campo, estados in (("descubiertas", DECLARABLES), ("ejecutadas", ESTADOS), ("incidencias", ESTADOS)):
+        for fila in datos[campo]:
+            exigir(type(fila) is list and len(fila) == 3 and type(fila[0]) is str and fila[0]
+                   and type(fila[1]) is str and fila[1] in estados
+                   and (type(fila[2]) is str if fila[1] == "omitida"
+                        else fila[2] is None or type(fila[2]) is str), f"fila de {campo}: {fila!r}")
+    return datos
+
+
+def verificar(carpeta=CARPETA, ci=False):
     """Lista de problemas; vacía solo si ambos grupos equivalen a la suite completa del SHA."""
     carpeta = Path(carpeta)
     esperados = [f"grupo-{grupo}.json" for grupo in GRUPOS]
@@ -193,10 +237,25 @@ def verificar(carpeta=CARPETA):
     if hallados != esperados:
         return [f"Se esperaban los manifiestos {esperados} y hay {hallados}"]
     try:
-        return comparar([json.loads((carpeta / nombre).read_text(encoding="utf-8"))
-                         for nombre in esperados])
-    except (ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
-        return [f"Manifiesto ilegible o incompleto: {error!r}"]
+        manifiestos = [leer(carpeta / nombre) for nombre in esperados]
+    except ValueError as error:
+        return [f"Manifiesto ilegible o incompleto: {error}"]
+    return (exigencias_ci(manifiestos) if ci else []) + comparar(manifiestos)
+
+
+def exigencias_ci(manifiestos):
+    """Lo que en local puede variar y en el CI no: revisión conocida y entorno del proyecto."""
+    problemas = []
+    if not re.fullmatch("[0-9a-f]{40}", os.environ.get("GITHUB_SHA", "")):
+        problemas.append("Falta el SHA del evento en GITHUB_SHA")
+    serie = (RAIZ / ".python-version").read_text(encoding="utf-8").strip()
+    for datos in manifiestos:
+        entorno = datos["entorno"]
+        if (entorno["sistema"] != "win32" or not entorno["typst_obligatorio"]
+                or not re.fullmatch(re.escape(serie) + r"\.\d+", entorno["python"])):
+            problemas.append(f"Grupo {datos['grupo']}: se exige win32, Python {serie} y Typst "
+                             f"obligatorio, no {entorno}")
+    return problemas
 
 
 def comparar(manifiestos):
@@ -225,45 +284,54 @@ def comparar(manifiestos):
     modulos = [{identificador.rsplit(".", 2)[0] for identificador in ids} for ids in por_grupo]
     problemas += [f"Módulo en ambos grupos: {modulo}" for modulo in sorted(modulos[0] & modulos[1])]
 
-    referencia = [identificador for identificador, _ in descubiertas]
+    referencia = [identificador for identificador, _, _ in descubiertas]
     ejecutadas = por_grupo[0] + por_grupo[1]
+    omitido = "unittest.loader.ModuleSkipped."
+    problemas += [f"Módulo omitido al importar: {identificador.removeprefix(omitido)}"
+                  for identificador in referencia if identificador.startswith(omitido)]
+    # Dos pruebas con el mismo ID no se distinguen: una podría faltar y la otra contarse dos veces.
+    repetidos = {identificador for lista in (referencia, ejecutadas)
+                 for identificador, veces in Counter(lista).items() if veces > 1}
+    problemas += [f"Identificador repetido: {identificador}" for identificador in sorted(repetidos)]
     problemas += diferencias(referencia, ejecutadas, "Falta")
     problemas += diferencias(ejecutadas, referencia, "Sobra")
 
-    declaradas = dict(descubiertas)
+    esperado = {identificador: (estado, motivo) for identificador, estado, motivo in descubiertas}
     for datos in manifiestos:
-        for identificador, estado, motivo in datos["ejecutadas"]:
-            declarado = declaradas.get(identificador)
-            correcto = (estado == "omitida" and motivo == declarado if declarado is not None
-                        else estado in ("ok", "fallo esperado"))
-            if not correcto:
-                problemas.append(f"{identificador}: {estado} {motivo or ''}".rstrip()
-                                 + (f" (omisión declarada: {declarado})" if declarado else ""))
+        for identificador, *obtenido in datos["ejecutadas"]:
+            previsto = esperado.get(identificador)
+            if previsto and tuple(obtenido) != previsto:
+                problemas.append(f"{identificador}: {describir(obtenido)}, se declaró {describir(previsto)}")
     return problemas
+
+
+def describir(resultado):
+    return " ".join(texto for texto in resultado if texto)
 
 
 def resumen(carpeta=CARPETA):
     for grupo in GRUPOS:
-        datos = json.loads((Path(carpeta) / f"grupo-{grupo}.json").read_text(encoding="utf-8"))
+        datos = leer(Path(carpeta) / f"grupo-{grupo}.json")
         estados = Counter(estado for _, estado, _ in datos["ejecutadas"])
+        intento = f", intento {datos['intento']}" if datos["intento"] else ""
         print(f"Grupo {grupo}: {len(datos['ejecutadas'])} de {len(datos['descubiertas'])} pruebas "
-              f"en {datos['segundos']} s {dict(estados)}")
-        for identificador, estado, motivo in datos["ejecutadas"]:
-            if estado != "ok":
-                print(f"  {identificador}: {estado} {motivo or ''}")
-    print("Cobertura completa: cada prueba descubierta se ejecutó una vez por aparición.")
+              f"en {datos['segundos']} s {dict(estados)}{intento}")
+        for identificador, *resultado in datos["ejecutadas"]:
+            if resultado[0] != "ok":
+                print(f"  {identificador}: {describir(resultado)}")
+    print("Cobertura completa: cada prueba descubierta se ejecutó exactamente una vez.")
 
 
 def main(argumentos):
     match argumentos:
         case [("1" | "2") as grupo]:
             return 0 if ejecutar(int(grupo)) else 1
-        case ["verificar", *resto] if len(resto) <= 1:
-            problemas = verificar(*resto)
+        case ["verificar", *resto] if len(carpeta := [arg for arg in resto if arg != "--ci"]) <= 1:
+            problemas = verificar(*carpeta, ci="--ci" in resto)
             for problema in problemas:
                 print(problema, file=sys.stderr)
             if not problemas:
-                resumen(*resto)
+                resumen(*carpeta)
             return 1 if problemas else 0
     print(__doc__, file=sys.stderr)
     return 2
