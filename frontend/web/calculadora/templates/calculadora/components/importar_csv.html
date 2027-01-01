@@ -23,8 +23,8 @@
     </div>
     {% if lectura.resto %}<p class="field-help">Se muestran las primeras {{ lectura.previas|length }} filas; quedan {{ lectura.resto }}.</p>{% endif %}
     <div class="estadistica-usar">
-        <button class="btn btn-primary" type="submit" name="accion" value="usar" formaction="{{ herramienta_actual.ruta }}#observaciones" aria-describedby="ayuda-usar">Usar esta columna</button>
-        <p class="field-help" id="ayuda-usar">Reemplaza lo que haya en «Observaciones».</p>
+        <button class="btn btn-primary" type="submit" name="accion" value="usar" formaction="{{ herramienta_actual.ruta }}#{{ destino_id }}" aria-describedby="ayuda-usar">Usar esta columna</button>
+        <p class="field-help" id="ayuda-usar">Reemplaza lo que haya en «{{ destino_rotulo }}».</p>
     </div>
 </fieldset>
 {% endif %}{% endwith %}

@@ -79,6 +79,11 @@ ti no se toca): desde ahí, escribir e importar siguen el mismo camino.
 
 Un CSV con errores no cambia lo que ya había en la hoja.
 
+El importador es un componente que otra hoja puede incluir:
+[`importador_csv.py`](../frontend/web/calculadora/importador_csv.py) recibe los nombres de sus campos
+de datos y de nombre, y [`importar_csv.html`](../frontend/web/calculadora/templates/calculadora/components/importar_csv.html)
+recibe `destino_id` y `destino_rotulo`. Sus estilos siguen en `styles/estadistica.css`.
+
 ## Colores de la gráfica
 
 Debajo de las barras, «Colores de la gráfica» cambia su aspecto sin volver a contar.

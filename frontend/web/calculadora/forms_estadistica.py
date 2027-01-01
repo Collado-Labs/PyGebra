@@ -1,4 +1,4 @@
-"""Entrada de la tabla de frecuencias y del CSV que puede rellenarla."""
+"""Entrada de la tabla de frecuencias. El CSV que puede rellenarla está en ``importador_csv``."""
 
 import sys
 import unicodedata
@@ -10,7 +10,7 @@ from django import forms
 from backend.estadistica import MAX_NORMALIZABLE
 
 from .forms_feedback import FormularioDeHoja
-from .servicios_estadistica import MAX_CSV_KB, MAX_ETIQUETA, MAX_OBSERVACIONES, MAX_VARIABLE, TIPOS, celdas_de, lineas_de
+from .servicios_estadistica import MAX_ETIQUETA, MAX_OBSERVACIONES, MAX_VARIABLE, TIPOS, celdas_de, lineas_de
 
 MAX_INTERPRETACION = 4000
 
@@ -114,20 +114,3 @@ class FrecuenciasForm(FormularioDeHoja):
             elif fuera := [c for c in observadas if c not in datos["escala"]]:
                 self.add_error("escala", f"Falta en el orden {_nombrar(fuera)}. Las mayúsculas y las tildes cuentan.")
         return datos
-
-
-class CsvForm(FormularioDeHoja):
-    """El importador, dentro de la misma hoja: rellena «Observaciones» y nada más."""
-
-    archivo = forms.FileField(label="Archivo CSV", required=False, widget=forms.FileInput(attrs={"accept": ".csv,.tsv,.txt,text/csv"}),
-                              help_text=f"Hasta {MAX_CSV_KB} KB y {MAX_OBSERVACIONES} filas. Se lee en tu equipo; solo se guarda la columna que uses.")
-    # El texto viaja con la página para poder elegir otra columna sin volver a buscar el archivo.
-    csv = forms.CharField(required=False, strip=False, widget=forms.Textarea(attrs={"hidden": True}))
-    separador = forms.ChoiceField(label="Separador de columnas", required=False, choices=(
-        ("", "Detectar"), ("coma", "Coma (,)"), ("punto_coma", "Punto y coma (;)"), ("tabulador", "Tabulador"),
-        ("ninguno", "Una sola columna")))
-    encabezado = forms.ChoiceField(label="Primera fila", required=False, initial="si", widget=forms.RadioSelect,
-                                   choices=(("si", "Nombres de las columnas"), ("no", "Ya son datos")))
-    columna = forms.IntegerField(required=False, min_value=0)
-    # El último nombre que puso la aplicación: mientras la casilla lo conserve, se puede reemplazar.
-    sugerido = forms.CharField(required=False, widget=forms.HiddenInput)
