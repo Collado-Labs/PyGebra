@@ -68,6 +68,7 @@ async function abrir({ hoja, tipo }) {
     return { texto, nota, otra, formulario, enlace, document, window, peticiones, esperan };
 }
 
+let anterior = null; // lo que había en la pestaña cuando llega la última respuesta
 async function hacer(pagina, acciones) {
     const { texto, formulario, enlace, document, window, esperan } = pagina;
     for (const [accion, argumento, turno] of acciones) {
@@ -79,7 +80,7 @@ async function hacer(pagina, acciones) {
         else if (accion === "sin_sitio") sinSitio = argumento;
         // Otra página de la misma pestaña, mientras esta duerme en la caché de retroceso.
         else if (accion === "otra") await hacer(await abrir(argumento), argumento.acciones);
-        else if (accion === "responder") { esperan[turno](argumento); await reposar(); }
+        else if (accion === "responder") { anterior = { ...almacen }; esperan[turno](argumento); await reposar(); }
         else if (accion === "exportar") document.emitir("click", { target: {
             closest: selector => selector === "[data-exportar-guardado]" ? { removeAttribute() {} } : null } });
         else throw new Error(`acción desconocida: ${accion}`);
@@ -88,10 +89,14 @@ async function hacer(pagina, acciones) {
 
 const pagina = await abrir(primera);
 await hacer(pagina, primera.acciones);
-const anterior = { ...almacen }; // lo que había en la pestaña cuando llega esa última respuesta
-// Sin «responder», la última consulta se contesta después de las acciones (o nunca), para probar lo que se hace mientras tanto.
-if (vigente !== "nunca") pagina.esperan.at(-1)?.(vigente);
-await reposar();
+if (vigente !== "nunca" || !anterior) anterior = { ...almacen };
+// La última consulta se contesta después de las acciones (o nunca), para probar lo que se hace mientras tanto. Si esa respuesta
+// hace que la hoja vuelva a preguntar, se contesta lo mismo.
+const { esperan } = pagina;
+if (vigente !== "nunca") for (let n = Math.max(0, esperan.length - 1); n < esperan.length; n += 1) {
+    esperan[n](vigente);
+    await reposar();
+}
 
 process.stdout.write(JSON.stringify({
     peticiones: pagina.peticiones, almacen, anterior, partida: pagina.formulario?.elements.partida.value, otra: !pagina.otra.hidden,

@@ -268,7 +268,12 @@
         let mio = null; // el sello del último borrador que escribió o recuperó esta hoja
         const partida = formulario.elements.partida;
         let vigente = partida.value; // la de la nota que trae la hoja (texto.defaultValue)
-        let porConfirmar = false; // se espera a saber cuál es la nota de verdad
+        // Una hoja a la que se vuelve («Atrás») enseña la nota de cuando se cargó: hasta que el cuaderno responda, que el
+        // texto coincida con ella no dice que esté guardado, y no se borra ningún borrador.
+        let porConfirmar = false;
+        // Cambia con cada edición, aunque deje el mismo texto, y con cada regreso de la caché de retroceso: una respuesta
+        // solo vale para lo que había al preguntar.
+        let generacion = 0;
         let consulta = 0; // solo cuenta la respuesta a la última
         // Tras un rechazo, hasta los espacios cuentan; si no, lo guardado es el texto recortado.
         const rechazo = `${clave}-rechazado`;
@@ -291,7 +296,7 @@
                 else apuntar();
             } catch { /* sin almacenamiento, queda el aviso al salir */ }
         };
-        texto.addEventListener("input", recordar);
+        texto.addEventListener("input", () => { generacion += 1; recordar(); });
         // La nota que hoy tiene esa ficha; null si no se puede confirmar, por ejemplo si otra heredó su número.
         const notaVigente = async () => {
             const direccion = `${formulario.getAttribute("action")}?resolucion=${formulario.elements.resolucion.value}`;
@@ -302,12 +307,16 @@
                 ? { nota: hoja.elements.interpretacion.value, partida: hoja.elements.partida.value } : null;
         };
         const recuperado = formulario.querySelector("[data-borrador]"), otra = formulario.querySelector("[data-otra-guardada]");
-        // «Atrás» puede mostrar una hoja anterior al guardado. Sin respuesta, quedan borrador y aviso.
+        // «Atrás» puede mostrar una hoja anterior al guardado. Sin respuesta, quedan borrador y aviso. «mostrado» es el texto
+        // del que parte lo que se escriba mientras responde.
         const confirmar = mostrado => {
             porConfirmar = true;
-            const turno = ++consulta;
+            const turno = ++consulta, preguntada = generacion;
             notaVigente().then(leida => {
                 if (leida === null || turno !== consulta || enviado) return; // lo enviado o descartado después manda
+                // Se escribió o se volvió a la hoja mientras respondía: esa nota pudo cambiar después. No toca nada y se
+                // pregunta por lo de ahora.
+                if (preguntada !== generacion) return confirmar(mostrado);
                 porConfirmar = false;
                 texto.defaultValue = leida.nota; // desde aquí, el aviso y «salir» comparan con la nota de verdad
                 vigente = leida.partida;
@@ -329,10 +338,13 @@
             }).catch(() => { /* ídem */ });
         };
         window.addEventListener("pageshow", event => {
-            // Restaurada de la caché de retroceso: si se envió desde ella, puede que su nota ya sea la guardada.
             const salio = enviado;
             enviado = false;
-            if (marca && salio && event.persisted) confirmar(texto.value);
+            if (!event.persisted) return;
+            generacion += 1;
+            porConfirmar = true;
+            // Si se envió desde ella, puede que su nota ya sea la guardada.
+            if (marca && salio) confirmar(texto.value);
         });
         // Aplicar colores no envía el texto: la advertencia de salida sigue en pie.
         formulario.addEventListener("submit", event => {
@@ -343,19 +355,20 @@
         try {
             const borrador = marca ? sessionStorage.getItem(clave) : null;
             const carga = performance.getEntriesByType("navigation")[0]?.type ?? "navigate";
+            porConfirmar = carga === "back_forward";
             // Una página de rechazo recién llegada trae el último texto. Si es la de antes (atrás o
             // recargar), no pisa un borrador más nuevo ni resucita uno ya guardado o descartado: su texto queda en
             // esa página, que avisa al salir.
             if (marca && pendiente && (carga === "navigate" || (carga === "reload" && borrador === texto.value))) {
                 apuntar();
                 sessionStorage.setItem(rechazo, "1");
-            } else if (borrador !== null && !archivado(borrador)) {
+            } else if (borrador !== null && (!archivado(borrador) || porConfirmar && !pendiente)) {
                 texto.value = borrador;
                 mio = sello();
                 partida.value = mio?.split("|")[0] ?? "";
                 recuperado.hidden = false;
-                otra.hidden = partida.value === vigente;
-                if (carga === "back_forward") confirmar(borrador);
+                otra.hidden = porConfirmar || partida.value === vigente;
+                if (porConfirmar) confirmar(borrador);
             } else if (!pendiente) olvidar();
         } catch { /* ídem */ }
         document.querySelector("[data-descartar]")?.addEventListener("click", event => {
