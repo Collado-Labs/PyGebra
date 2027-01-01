@@ -301,6 +301,9 @@ class PruebasWorkflowRelease(unittest.TestCase):
         self.assertRegex(resultado, r"(?m)^    if: \$\{\{ always\(\) \}\}$")
         self.assertIn("permissions: {}", resultado)
         self.assertNotIn("uses:", resultado)
+        # Lo único condicional del dictamen es rechazar la cancelación; exigir los resultados, no.
+        self.assertEqual(re.findall(r"(?m)^ +(?:- )?if: (.+)$", resultado), ["${{ always() }}", "${{ cancelled() }}"])
+        self.assertRegex(resultado, r"if: \$\{\{ cancelled\(\) \}\}\n +run: exit 1\n")
         self.assertIn("PRUEBAS: ${{ needs.windows_python.result }}", resultado)
         self.assertIn("DISTRIBUCION: ${{ needs.windows.result }}", resultado)
         self.assertIn('[[ "$PRUEBAS" == success && "$DISTRIBUCION" == success ]]', resultado)
