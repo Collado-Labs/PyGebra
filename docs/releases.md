@@ -734,7 +734,8 @@ no invalida al candidato.
 CI conserva todas las comprobaciones:
 
 - Ubuntu: lockfile, entorno locked, suite completa, Django y compilación.
-- Windows: la suite completa y el empaquetado se ejecutan en paralelo.
+- Windows: la suite completa, [repartida en dos grupos](pruebas.md#suite-de-windows-en-dos-grupos),
+  y el empaquetado se ejecutan en paralelo.
   El empaquetado incluye el [build de aplicación e instalador](../scripts/build_windows.ps1),
   y el [smoke de instalación/desinstalación](../scripts/test_windows_distribution.ps1),
   con dos aperturas, accesos directos, recursos y cálculos por HTTP. Un segundo

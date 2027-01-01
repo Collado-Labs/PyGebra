@@ -21,6 +21,29 @@ El [registro de pruebas por hito](registro-pruebas.md) conserva las validaciones
 fecha de cada versión y de cada PR. No hace falta leerlo para verificar un cambio;
 consúltalo cuando toques esa área.
 
+## Suite de Windows en dos grupos
+
+En CI, la suite de Windows se reparte entre dos ejecutores y Ubuntu la corre completa.
+[`scripts/reparto_pruebas.py`](../scripts/reparto_pruebas.py) hace el descubrimiento
+habitual, asigna módulos completos al grupo menos cargado y deja en
+`build/pruebas-windows/` lo que cada grupo descubrió y ejecutó. Para reproducirlo:
+
+```bash
+uv run --locked python -m unittest discover -v                 # la suite en serie
+uv run --locked python -m scripts.reparto_pruebas 1            # grupo 1
+uv run --locked python -m scripts.reparto_pruebas 2            # grupo 2
+uv run --locked python -m scripts.reparto_pruebas verificar    # ambos equivalen a la serie
+```
+
+`Suite Python de Windows` solo pasa si pasan ambos grupos y la verificación: mismo SHA,
+entorno y descubrimiento, cada prueba ejecutada en un único grupo y ninguna ausente,
+sobrante, repetida u omitida sin un `@skip` que lo declare. Un módulo nuevo entra solo.
+La tabla `SEGUNDOS` del script únicamente equilibra los grupos; actualízala si sus
+tiempos, que imprime la verificación, se separan.
+
+Para volver a la serie, revierte el commit que introdujo el reparto: los nombres de los
+checks no cambian.
+
 ## Navegador en CI
 
 Cada runner DOM (`tests/<nombre>_browser.py` + `.js`) sirve la app real con una

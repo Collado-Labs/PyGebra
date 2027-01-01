@@ -231,7 +231,7 @@ class PruebasWorkflowRelease(unittest.TestCase):
     def test_checkout_y_assets_anclados_al_sha_del_evento(self):
         self.assertIn("ref: ${{ github.sha }}", self.validar)
         self.assertIn("fetch-depth: 0", self.validar)
-        self.assertEqual(self.ci.count("ref: ${{ github.sha }}"), 4)
+        self.assertEqual(self.ci.count("ref: ${{ github.sha }}"), 5)
         self.assertIn("needs.validar.outputs.commit", self.publicar)
         self.assertIn("needs.validar.outputs.tag", self.publicar)
         self.assertIn('-f object="$COMMIT"', self.publicar)
@@ -245,7 +245,7 @@ class PruebasWorkflowRelease(unittest.TestCase):
         self.assertRegex(bloque(self.release, "permissions"), r"contents:\s*read")
         self.assertRegex(bloque(self.ci, "permissions"), r"contents:\s*read")
         self.assertNotIn("actions/checkout@", self.publicar)
-        self.assertEqual((self.validar + self.ci).count("persist-credentials: false"), 5)
+        self.assertEqual((self.validar + self.ci).count("persist-credentials: false"), 6)
         self.assertNotIn("pull_request_target", self.release + self.ci)
 
     def test_ci_cubre_develop_y_pr_main_sin_duplicar_push_main(self):
@@ -261,11 +261,28 @@ class PruebasWorkflowRelease(unittest.TestCase):
                         "uv run --locked python -m compileall -q actualizador backend frontend tests main.py manage.py desktop.py"):
             self.assertIn(command, self.ci)
         jobs = bloque(self.ci, "jobs")
+        linux = bloque(jobs, "verificaciones")
+        grupos = bloque(jobs, "windows_grupos")
         python = bloque(jobs, "windows_python")
         windows = bloque(jobs, "windows")
         resultado = bloque(jobs, "windows_resultado")
-        self.assertIn("uv run --locked python -m unittest discover -v", python)
-        for job in (python, windows):
+        self.assertIn("uv run --locked python -m unittest discover -v", linux)
+        # La suite de Windows se reparte; el check conserva su nombre y exige ambos grupos
+        # y que lo ejecutado sea exactamente lo descubierto.
+        self.assertIn("grupo: [1, 2]", grupos)
+        self.assertIn("fail-fast: false", grupos)
+        self.assertIn("uv run --locked python scripts/obtener_typst.py", grupos)
+        for job in (linux, grupos):
+            self.assertIn('PYGEBRA_REQUIERE_TYPST: "1"', job)
+        self.assertIn("uv run --locked python -m scripts.reparto_pruebas ${{ matrix.grupo }}", grupos)
+        self.assertIn("if-no-files-found: error", grupos)
+        self.assertRegex(python, r"(?m)^    name: Suite Python de Windows$")
+        self.assertRegex(python, r"(?m)^    needs: windows_grupos$")
+        self.assertRegex(python, r"(?m)^    if: \$\{\{ always\(\) \}\}$")
+        self.assertIn("GRUPOS: ${{ needs.windows_grupos.result }}", python)
+        self.assertIn("python3 -m scripts.reparto_pruebas verificar pruebas-windows", python)
+        self.assertIn('[[ "$GRUPOS" == success ]]', python)
+        for job in (grupos, windows):
             self.assertIn("runs-on: windows-2025", job)
             self.assertNotRegex(job, r"(?m)^    needs:")
         self.assertIn("name: Distribución de Windows", resultado)

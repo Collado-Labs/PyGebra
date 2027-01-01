@@ -99,10 +99,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  windows_python:
-    name: Suite Python de Windows
+  windows_grupos:
+    name: Suite Python de Windows (grupo ${{ matrix.grupo }} de 2)
     runs-on: windows-2025
     timeout-minutes: 40
+    strategy:
+      # Un grupo fallido no oculta el diagnóstico del otro.
+      fail-fast: false
+      matrix:
+        grupo: [1, 2]
     steps:
       - name: Clonar el repositorio
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,10 +126,50 @@ jobs:
       - name: Obtener Typst para la exportación a PDF
         run: uv run --locked python scripts/obtener_typst.py
 
-      - name: Ejecutar las pruebas en Windows
+      - name: Ejecutar las pruebas del grupo
         env:
           PYGEBRA_REQUIERE_TYPST: "1"
-        run: uv run --locked python -m unittest discover -v
+        run: uv run --locked python -m scripts.reparto_pruebas ${{ matrix.grupo }}
+
+      - name: Conservar lo descubierto y lo ejecutado
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pruebas-windows-${{ matrix.grupo }}
+          path: build/pruebas-windows/grupo-${{ matrix.grupo }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  windows_python:
+    # Solo pasa si ambos grupos pasan y juntos ejecutaron la suite completa de este SHA.
+    name: Suite Python de Windows
+    needs: windows_grupos
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Descargar lo que ejecutó cada grupo
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: pruebas-windows-*
+          path: pruebas-windows
+          merge-multiple: true
+
+      - name: Exigir ambos grupos y la cobertura completa
+        shell: bash
+        env:
+          GRUPOS: ${{ needs.windows_grupos.result }}
+        run: |
+          printf 'Grupos de la suite de Windows: %s\n' "$GRUPOS"
+          python3 -m scripts.reparto_pruebas verificar pruebas-windows
+          [[ "$GRUPOS" == success ]]
 
   windows:
     name: Empaquetado y pruebas del instalador de Windows
