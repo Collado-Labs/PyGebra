@@ -41,8 +41,13 @@ sobrante, repetida u omitida sin un `@skip` que lo declare. Un módulo nuevo ent
 La tabla `SEGUNDOS` del script únicamente equilibra los grupos; actualízala si sus
 tiempos, que imprime la verificación, se separan.
 
-Para volver a la serie, revierte el commit que introdujo el reparto: los nombres de los
-checks no cambian.
+Medido el 2027-01-01 en cuatro pares sobre el mismo commit, el último control requerido
+terminó entre 3:21 y 7:15 min antes que en serie (mediana 6:14, 46 %), sin más minutos
+de máquina apreciables. El límite actual es el grupo más lento, seguido de Ubuntu.
+
+Para volver a la serie, revierte el PR que introdujo el reparto
+([#212](https://github.com/Collado-Labs/PyGebra/issues/212)): los nombres de los checks
+no cambian y no hay que tocar las reglas de las ramas.
 
 ## Navegador en CI
 
