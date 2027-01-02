@@ -21,6 +21,44 @@ El [registro de pruebas por hito](registro-pruebas.md) conserva las validaciones
 fecha de cada versión y de cada PR. No hace falta leerlo para verificar un cambio;
 consúltalo cuando toques esa área.
 
+## Suite de Windows en dos grupos
+
+En CI, la suite de Windows se reparte entre dos ejecutores y Ubuntu la corre completa.
+[`scripts/reparto_pruebas.py`](../scripts/reparto_pruebas.py) hace el descubrimiento
+habitual, asigna módulos completos al grupo menos cargado y deja en
+`build/pruebas-windows/` lo que cada grupo descubrió y ejecutó. Para reproducirlo:
+
+```bash
+uv run --locked python -m unittest discover -v                 # la suite en serie
+uv run --locked python -m scripts.reparto_pruebas 1            # grupo 1
+uv run --locked python -m scripts.reparto_pruebas 2            # grupo 2
+uv run --locked python -m scripts.reparto_pruebas verificar    # ambos equivalen a la serie
+```
+
+`Suite Python de Windows` solo pasa si pasan ambos grupos y la verificación: mismo SHA,
+entorno y descubrimiento, cada prueba ejecutada una sola vez y con el resultado que
+declara (`ok`, `@skip` con su motivo o `@expectedFailure`). Un módulo nuevo entra solo.
+En el CI se añade `--ci`, que exige además el SHA del evento, Windows, el Python de
+`.python-version` y Typst obligatorio.
+
+El reparto rechaza lo que no puede garantizar, aunque la serie lo admita:
+
+- una `unittest.TestSuite` con ejecución propia en `load_tests` (la ordinaria sí vale);
+- dos pruebas con el mismo identificador, por ejemplo al importar una clase de pruebas;
+- un módulo que lanza `SkipTest` al importarse: usa `@skipUnless` en sus clases;
+- una omisión decidida al ejecutar, con `skipTest()` o en `setUpClass`.
+
+La tabla `SEGUNDOS` del script únicamente equilibra los grupos; actualízala si sus
+tiempos, que imprime la verificación, se separan.
+
+Medido el 2027-01-01 en cuatro pares sobre el commit `c7ab7ea`, el último control requerido
+terminó entre 3:21 y 7:15 min antes que en serie (mediana 6:14, 46 %), sin más minutos
+de máquina apreciables. El límite actual es el grupo más lento, seguido de Ubuntu.
+
+Para volver a la serie, revierte el PR que introdujo el reparto
+([#220](https://github.com/Collado-Labs/PyGebra/pull/220)): los nombres de los checks
+no cambian y no hay que tocar las reglas de las ramas.
+
 ## Navegador en CI
 
 Cada runner DOM (`tests/<nombre>_browser.py` + `.js`) sirve la app real con una
